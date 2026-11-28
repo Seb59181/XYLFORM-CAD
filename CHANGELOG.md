@@ -5,6 +5,14 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.7.1 — 28 novembre 2026
+
+Xylform CAD 1.7.1 : la version installée et la recherche des mises à jour dans l'Aide.
+
+- **À propos** en tête de l'**Aide** (bouton **?** ou **F1**) : numéro de la version installée et type d'installation (installée, portable ou navigateur). Le numéro figure aussi dans le titre de l'Aide et dans l'infobulle du bouton **?**.
+- **Rechercher les mises à jour** depuis l'Aide : vérification immédiate sur GitHub, le résultat s'affiche (à jour, nouvelle version disponible ou erreur). Case **Vérifier à chaque démarrage** pour régler la vérification automatique.
+- Boutons **Quoi de neuf** et **Toutes les versions** dans le même encadré.
+
 ## 1.7.0 — 28 novembre 2026
 
 Xylform CAD 1.7.0 : échange avec les logiciels BIM par le format ouvert IFC, en import et en export.

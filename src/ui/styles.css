@@ -1989,6 +1989,70 @@ input[type='radio'] {
   min-height: 0;
 }
 
+.help-about {
+  margin-bottom: 10px;
+}
+
+.help-version {
+  font-size: 14px;
+  margin: 4px 0 8px;
+}
+
+.help-edition {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.help-about-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.help-about-actions button {
+  padding: 5px 12px;
+  border-radius: 3px;
+  background: var(--bg3);
+  border: 1px solid var(--line);
+}
+
+.help-about-actions button:hover:not(:disabled) {
+  background: var(--bg4);
+}
+
+.help-about-actions button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.help-about-actions button.primary:hover:not(:disabled) {
+  background: #1aa7e8;
+}
+
+.help-update {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.help-update-success {
+  color: #6fcf73;
+}
+
+.help-update-error {
+  color: #ff7a6e;
+}
+
+.help-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
 .help-keys {
   width: 100%;
   border-collapse: collapse;
