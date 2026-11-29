@@ -16,6 +16,7 @@ import { PropertiesPanel } from './panels/Properties';
 import { UnderlaysPanel } from './panels/Underlays';
 import { PartsPanel } from './panels/Parts';
 import { Ribbon } from './Ribbon';
+import { MenuBar } from './MenuBar';
 import { DocTabs, StartPage, closeFromUi, switchTo } from './DocTabs';
 import { comboOf, comboProblem } from './shortcuts';
 import { StatusBar } from './StatusBar';
@@ -77,6 +78,7 @@ function Chrome() {
   if (app.cleanScreen) return null;
   return (
     <>
+      {app.settings.menuBar && <MenuBar />}
       <Ribbon />
       <DocTabs />
     </>

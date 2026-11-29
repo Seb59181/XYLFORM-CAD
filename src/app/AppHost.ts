@@ -122,6 +122,8 @@ export interface Settings {
   threadMode: 'export' | 'always';
   /** Barre d'onglets des dessins (sous le ruban). */
   fileTabs: boolean;
+  /** Barre de menus déroulants (Fichier, Édition… Aide) au-dessus du ruban. */
+  menuBar: boolean;
   /** Disposition des fenêtres de vue et vue de chaque fenêtre secondaire. */
   viewports: ViewportLayout;
   viewportViews: StandardView[];
@@ -167,6 +169,7 @@ const DEFAULT_SETTINGS: Settings = {
   holeComp: 0,
   threadMode: 'export',
   fileTabs: true,
+  menuBar: true,
   viewports: '1',
   viewportViews: ['TOP', 'FRONT', 'RIGHT'],
   statusHidden: [],

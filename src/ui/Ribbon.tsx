@@ -370,6 +370,7 @@ const TABS: Tab[] = [
           },
         ],
         small: [
+          { label: 'Barre de menus', icon: 'menu', action: (app) => app.set('menuBar', !app.settings.menuBar), active: (app) => app.settings.menuBar, tip: 'Menus Fichier, Édition, Vue… au-dessus du ruban' },
           { label: 'Onglets des dessins', icon: 'file-tabs', action: (app) => app.set('fileTabs', !app.settings.fileTabs), active: (app) => app.settings.fileTabs },
           { label: 'Écran épuré', icon: 'fullscreen', action: (app) => app.toggleCleanScreen(), tip: 'Masque le ruban et les onglets (Ctrl+0)' },
           { label: 'Démarrage', icon: 'start', action: (app) => app.showStart(true) },
@@ -1084,6 +1085,7 @@ export function Ribbon() {
             {t.label}
           </button>
         ))}
+        <CurrentLayerBar />
       </div>
       {!collapsed && (
         <div className="rb-panels" ref={rowRef}>
@@ -1100,7 +1102,21 @@ export function Ribbon() {
 // Contrôles intégrés au ruban
 // ---------------------------------------------------------------------------
 
-function LayerCombo() {
+/** Calque courant (ou celui des objets sélectionnés), toujours visible à droite des onglets du ruban. */
+function CurrentLayerBar() {
+  const app = useHost(['doc', 'selection']);
+  const n = app.selection.size;
+  return (
+    <div className="rb-layer">
+      <span className="rb-layer-label" title={n ? `Calque courant : ${app.doc.currentLayer}` : undefined}>
+        {n ? `Calque de la sélection (${n})` : 'Calque courant'}
+      </span>
+      <LayerCombo bar />
+    </div>
+  );
+}
+
+function LayerCombo({ bar = false }: { bar?: boolean }) {
   const app = useHost(['doc', 'selection']);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -1156,12 +1172,32 @@ function LayerCombo() {
     );
   };
   return (
-    <div className="layer-combo" ref={ref}>
+    <div className={`layer-combo ${bar ? 'bar' : ''}`} ref={ref}>
       <div className="lc-current" onClick={() => setOpen(!open)} title={sel.length ? 'Calque des objets sélectionnés (choisir pour les déplacer)' : 'Calque courant'}>
         {shown ? row(shown.name, false) : <span className="lc-name">{shownName}</span>}
         <Icon name="chevron" size={12} />
       </div>
-      {open && <div className="lc-list">{doc.layers.map((l) => row(l.name, true))}</div>}
+      {open && (
+        <div className="lc-list">
+          {sel.length > 0 && <div className="lc-hint">Choisir un calque y déplace la sélection</div>}
+          {doc.layers.map((l) => (
+            <div key={l.name} className={l.name === doc.currentLayer ? 'lc-cur' : undefined} title={l.name === doc.currentLayer ? 'Calque courant' : undefined}>
+              {row(l.name, true)}
+            </div>
+          ))}
+          {sel.length > 0 && shown && shown.name !== doc.currentLayer && (
+            <div
+              className="lc-make"
+              onClick={() => {
+                setOpen(false);
+                doc.setCurrentLayer(shown.name);
+              }}
+            >
+              Rendre « {shown.name} » courant
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

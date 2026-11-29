@@ -7,7 +7,11 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.8.0 — 29 novembre 2026
 
-Xylform CAD 1.8.0 : rendu photoréaliste plus propre et plus réaliste, ouverture rapide des grands dessins avec barre d'avancement, contrôle complet du code.
+Xylform CAD 1.8.0 : barre de menus classique, calque courant toujours visible, propriétés des cotes au clic droit, rendu photoréaliste plus propre et plus réaliste, ouverture rapide des grands dessins avec barre d'avancement, contrôle complet du code.
+
+- **Barre de menus** au-dessus du ruban : **Fichier, Édition, Vue, Insertion, Format, Outils, Dessin, Cotation, Modifier, Fenêtre, Aide**. Toutes les commandes s'y retrouvent par thème, avec leurs raccourcis clavier ; le menu Fenêtre liste les dessins ouverts. Elle se masque ou s'affiche dans **Vue › Interface › Barre de menus**.
+- **Calque courant toujours visible** à droite des onglets du ruban, quel que soit l'onglet ouvert : avec des objets sélectionnés, la même liste affiche **le calque des objets sélectionnés** (« \*VARIE\* » s'ils sont sur plusieurs calques) et choisir un autre calque les y déplace. Le calque courant est coché dans la liste ; **Rendre « … » courant** reprend le calque de la sélection comme calque courant. Activer, geler ou verrouiller un calque directement depuis la liste.
+- **Clic droit sur une cote** : la cote est sélectionnée et le menu propose **Propriétés de la cote…** (style, tolérance et écarts, texte remplacé, hauteur du texte, axe des cotes ordonnées), le choix direct du **style de cote** et de la **tolérance**, **Modifier le texte…** et **Valeur mesurée seule**. Aussi par la commande **`PROPCOTE`** et le menu Cotation.
 
 - **Rendu lancer de rayons (`RAYONS`) nettement plus propre et plus réaliste** :
   - **Débruitage intelligent** : le grain est lissé à l'aide d'une image de guidage (normales, profondeur et couleur propre des matières) tracée sans bruit à la caméra du rendu. Arêtes, coins, ombres nettes et dessin des textures (bois, briques, carrelage, pelouse) restent nets ; les points trop brillants isolés (« lucioles ») disparaissent. Une image propre s'obtient en quelques dizaines de passes au lieu de plusieurs centaines ; le lissage s'efface de lui-même quand l'image converge.

@@ -158,6 +158,46 @@ input[type='radio'] {
   border-bottom: 1px solid var(--line-soft);
 }
 
+/* --- Barre de menus déroulants (Fichier, Édition… Aide) --- */
+.menubar {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  height: 26px;
+  padding: 0 6px;
+  background: var(--bg0);
+  border-bottom: 1px solid var(--line-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+}
+
+.menubar::-webkit-scrollbar {
+  display: none;
+}
+
+.mb-item {
+  background: none;
+  border: none;
+  border-radius: 4px;
+  margin: 2px 0;
+  padding: 0 9px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.mb-item:hover,
+.mb-item.on {
+  background: var(--bg2, rgba(255, 255, 255, 0.08));
+}
+
+.mb-item.on {
+  color: var(--text-hi, var(--text));
+}
+
 .tb-logo {
   width: 24px;
   height: 24px;
@@ -604,6 +644,62 @@ input[type='radio'] {
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* Calque courant à droite des onglets du ruban (toujours visible) */
+.rb-layer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 12px;
+}
+
+.rb-layer-label {
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.layer-combo.bar {
+  width: 240px;
+}
+
+.layer-combo.bar .lc-current {
+  height: 24px;
+  border-color: var(--accent);
+}
+
+.layer-combo.bar .lc-list {
+  left: auto;
+  min-width: 280px;
+}
+
+.lc-cur .lc-name {
+  font-weight: 600;
+}
+
+.lc-cur .lc-name::after {
+  content: ' ✓';
+  color: var(--accent);
+}
+
+.lc-hint {
+  padding: 3px 6px 5px;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.lc-make {
+  margin-top: 3px;
+  padding: 5px 6px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.lc-make:hover {
+  background: var(--bg3);
 }
 
 /* --- Zone de dessin ------------------------------------------------------------- */
