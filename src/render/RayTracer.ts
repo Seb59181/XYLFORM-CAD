@@ -7,16 +7,32 @@
  * Le moteur reprend la scène de la vue (solides, matériaux, textures), les lumières du dessin et
  * l'ambiance (LUMIERES). Il travaille dans son propre canevas WebGL, à la taille de l'image
  * demandée, découpé en tuiles pour que l'interface reste fluide pendant le calcul.
+ *
+ * Qualité (Xylform CAD 1.8) : débruitage guidé par la géométrie et les matières
+ * (GuidedDenoiser), ciel physique accordé au soleil en extérieur, tonalité photographique au
+ * choix, profondeur de champ, verre d'épaisseur réelle (vitrages), métaux sans reflets parasites.
  */
 import * as THREE from 'three';
-import { DenoiseMaterial, GradientEquirectTexture, PhysicalSpotLight, WebGLPathTracer } from 'three-gpu-pathtracer';
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { GradientEquirectTexture, PhysicalCamera, PhysicalSpotLight, WebGLPathTracer } from 'three-gpu-pathtracer';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { RenderMaterial } from '../core/materials';
 import { pointIntensity, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
-import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings, RaytraceStatus } from '../app/AppHost';
+import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings, RaytraceStatus, RaytraceToneMapping } from '../app/AppHost';
 import { environmentScene, type CadViewport } from './CadViewport';
-import { tilesFor } from './raytraceMath';
+import { GuidedDenoiser } from './GuidedDenoiser';
+import { plateThickness, tilesFor } from './raytraceMath';
+
+const TONE_MAPPINGS: Record<RaytraceToneMapping, THREE.ToneMapping> = {
+  agx: THREE.AgXToneMapping,
+  aces: THREE.ACESFilmicToneMapping,
+  neutral: THREE.NeutralToneMapping,
+};
+
+/**
+ * Exposition de base de chaque tonalité : à réglage égal, à peu près la même luminosité moyenne
+ * (la courbe « douce » assombrit un peu les tons moyens).
+ */
+const TONE_GAIN: Record<RaytraceToneMapping, number> = { agx: 1.45, aces: 1, neutral: 0.9 };
 
 /** Couleur et aspect du sol (le sol reçoit ombres, reflets et lumière renvoyée). */
 const FLOORS: Record<Exclude<RaytraceFloor, 'none'>, { color: string; roughness: number; clearcoat?: number }> = {
@@ -27,8 +43,12 @@ const FLOORS: Record<Exclude<RaytraceFloor, 'none'>, { color: string; roughness:
   wood: { color: '#8a6440', roughness: 0.6 },
 };
 
-/** Matériau du lancer de rayons tiré du matériau de la vue (et de la bibliothèque : verre…). */
-export function physicalFrom(src: THREE.MeshStandardMaterial, lib: RenderMaterial | undefined, modelRadius: number): THREE.MeshPhysicalMaterial {
+/**
+ * Matériau du lancer de rayons tiré du matériau de la vue (et de la bibliothèque : verre…).
+ * `thickness` : épaisseur réelle de l'objet traversé (vitrage : quelques mm), sinon une part du
+ * modèle.
+ */
+export function physicalFrom(src: THREE.MeshStandardMaterial, lib: RenderMaterial | undefined, modelRadius: number, thickness?: number): THREE.MeshPhysicalMaterial {
   const p = new THREE.MeshPhysicalMaterial({
     color: src.color.clone(),
     map: src.map,
@@ -47,13 +67,23 @@ export function physicalFrom(src: THREE.MeshStandardMaterial, lib: RenderMateria
     p.clearcoat = ps.clearcoat;
     p.clearcoatRoughness = ps.clearcoatRoughness;
   }
+  if (p.metalness > 0.5) {
+    // métal parfaitement lisse : reflets en pointes de lumière (« lucioles ») ; poli réel ≥ 0,04
+    p.roughness = Math.max(p.roughness, 0.04);
+  } else if (!lib?.transmission) {
+    // diélectriques (peintures, plastiques, bois, pierre) : reflet de Fresnel physique (n ≈ 1,5)
+    p.ior = 1.5;
+    p.specularIntensity = 1;
+  }
   if (lib?.transmission) {
     // vraie réfraction : matière épaisse (non « film mince »), teinte qui s'accentue avec l'épaisseur
+    const t = thickness && thickness > 0 ? thickness : modelRadius * 0.1;
     p.transmission = lib.transmission;
     p.ior = lib.ior ?? 1.5;
-    p.thickness = Math.max(modelRadius * 0.1, 1e-3);
+    p.thickness = Math.max(t, 1e-3);
     p.attenuationColor = src.color.clone();
-    p.attenuationDistance = Math.max(modelRadius * (lib.attenuation ?? 2), 1e-3);
+    // atténuation rapportée à l'épaisseur : une vitre reste claire, un bloc épais se teinte
+    p.attenuationDistance = Math.max(Math.min(modelRadius * (lib.attenuation ?? 2), t * 40 * (lib.attenuation ?? 2)), 1e-3);
     p.color.lerp(new THREE.Color(1, 1, 1), 0.6);
     p.side = THREE.DoubleSide;
   } else if (src.transparent && src.opacity < 1) {
@@ -63,11 +93,21 @@ export function physicalFrom(src: THREE.MeshStandardMaterial, lib: RenderMateria
   return p;
 }
 
+/** Épaisseur réelle d'un objet en verre (unités de la scène). */
+function thicknessOf(mesh: THREE.Mesh): number | undefined {
+  const g = mesh.geometry;
+  const pos = g.getAttribute('position');
+  if (!pos || !(pos.array instanceof Float32Array) || pos.itemSize !== 3 || 'isInterleavedBufferAttribute' in pos) return undefined;
+  const scale = Math.cbrt(Math.abs(mesh.matrixWorld.determinant())) || 1;
+  return plateThickness(pos.array, g.index ? g.index.array : null, scale);
+}
+
 /** Carte d'environnement (cube) d'une ambiance, rendue avec le renderer du lancer de rayons. */
-function environmentCube(renderer: THREE.WebGLRenderer, kind: EnvironmentKind): { texture: THREE.CubeTexture; dispose: () => void } {
-  const rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: false });
+function environmentCube(renderer: THREE.WebGLRenderer, kind: EnvironmentKind, sun?: THREE.Vector3): { texture: THREE.CubeTexture; dispose: () => void } {
+  const rt = new THREE.WebGLCubeRenderTarget(sun ? 1024 : 512, { type: THREE.HalfFloatType, generateMipmaps: false });
   const cam = new THREE.CubeCamera(0.1, 100, rt);
-  const scene = kind === 'studio' ? new RoomEnvironment() : environmentScene(kind);
+  // extérieur : ciel physique accordé au soleil de la scène (sans disque solaire : déjà une lampe)
+  const scene = sun ? environmentScene('outdoor', { sun, sunDisc: false, turbidity: 2.6 }) : kind === 'studio' ? new RoomEnvironment() : environmentScene(kind);
   const tm = renderer.toneMapping;
   renderer.toneMapping = THREE.NoToneMapping;
   try {
@@ -93,6 +133,8 @@ export interface RayTracerSource {
   materialOf: (handle: string) => RenderMaterial | undefined;
   /** Couleur de l'écran (fond « couleur de l'écran »). */
   screenColor: string;
+  /** Millimètres par unité du dessin (profondeur de champ à l'échelle réelle) ; défaut 1. */
+  mmPerUnit?: number;
 }
 
 /**
@@ -116,9 +158,13 @@ export class RayTracer implements RaytraceJob {
   private elapsed = 0;
   private lastTick = 0;
   private settings: RaytraceSettings;
-  private denoiseQuad: FullScreenQuad | null = null;
+  private denoiser: GuidedDenoiser | null = null;
+  /** Passe entière déjà débruitée (on ne refait le filtre qu'une fois par passe complète). */
+  private denoisedAt = -1;
   private readonly center = new THREE.Vector3();
   private radius = 1;
+  /** Direction du soleil (vers le soleil), pour accorder le ciel physique. */
+  private sunDir: THREE.Vector3 | null = null;
 
   constructor(
     private readonly src: RayTracerSource,
@@ -131,8 +177,7 @@ export class RayTracer implements RaytraceJob {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(W, H, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = src.env.exposure / 100;
+    this.applyTone();
     this.renderer.setClearColor(0x000000, 0);
     this.camera = this.snapshotCamera(W / H);
     this.tracer = new WebGLPathTracer(this.renderer);
@@ -150,10 +195,14 @@ export class RayTracer implements RaytraceJob {
     this.tracer.renderToCanvasCallback = (target, renderer, quad) => {
       const auto = renderer.autoClear;
       renderer.autoClear = false;
-      if (this.settings.denoise && this.tracer.samples >= 1) {
-        const dq = (this.denoiseQuad ??= new FullScreenQuad(new DenoiseMaterial({ sigma: 2.5, kSigma: 1, threshold: 0.12, premultipliedAlpha: renderer.getContextAttributes().premultipliedAlpha })));
-        (dq.material as DenoiseMaterial & { map: THREE.Texture | null }).map = target.texture;
-        dq.render(renderer);
+      const n = Math.floor(this.tracer.samples);
+      const dn = this.denoiser;
+      if (this.settings.denoise && dn && n >= 1) {
+        // filtre refait à chaque passe complète (les tuiles d'une passe en cours sont ignorées)
+        if (n !== this.denoisedAt) {
+          this.denoisedAt = n;
+          dn.run(target.texture, n);
+        } else dn.present();
       } else quad.render(renderer);
       renderer.autoClear = auto;
     };
@@ -209,13 +258,16 @@ export class RayTracer implements RaytraceJob {
   }
 
   /** Réglages qui ne demandent pas de reconstruire la scène. */
-  update(p: Partial<Pick<RaytraceSettings, 'bounces' | 'denoise' | 'maxSamples' | 'exposure'>>): void {
-    const restart = (p.bounces !== undefined && p.bounces !== this.settings.bounces) || (p.exposure !== undefined && p.exposure !== this.settings.exposure);
+  update(p: Partial<Pick<RaytraceSettings, 'bounces' | 'denoise' | 'maxSamples' | 'exposure' | 'toneMapping' | 'fStop'>>): void {
+    // l'exposition et la tonalité s'appliquent à l'affichage : pas besoin de recalculer
+    const restart = (p.bounces !== undefined && p.bounces !== this.settings.bounces) || (p.fStop !== undefined && (p.fStop || 0) !== (this.settings.fStop || 0));
     this.settings = { ...this.settings, ...p };
     this.tracer.bounces = this.settings.bounces;
-    if (this.settings.exposure !== undefined) this.renderer.toneMappingExposure = this.settings.exposure / 100;
+    this.applyTone();
+    if (p.fStop !== undefined && this.status !== 'building') this.applyFocus();
     if (restart) {
       this.tracer.reset();
+      this.denoisedAt = -1;
       this.elapsed = 0;
     }
     if (this.status === 'done' && (restart || !(this.settings.maxSamples > 0) || this.samples < this.settings.maxSamples)) {
@@ -238,8 +290,7 @@ export class RayTracer implements RaytraceJob {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
     this.frame = null;
     this.tracer.dispose();
-    this.denoiseQuad?.dispose();
-    (this.denoiseQuad?.material as THREE.Material | undefined)?.dispose();
+    this.denoiser?.dispose();
     for (const d of this.disposers) d();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -291,7 +342,9 @@ export class RayTracer implements RaytraceJob {
     const c = vp.activeCamera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
     c.updateMatrixWorld();
     if ((c as THREE.PerspectiveCamera).isPerspectiveCamera) {
-      const p = (c as THREE.PerspectiveCamera).clone(false);
+      // caméra physique : profondeur de champ possible (ouverture, distance de mise au point)
+      const p = new PhysicalCamera();
+      p.copy(c as THREE.PerspectiveCamera, false);
       p.aspect = aspect;
       p.updateProjectionMatrix();
       p.updateMatrixWorld();
@@ -335,10 +388,12 @@ export class RayTracer implements RaytraceJob {
     const mats = new Map<string, THREE.MeshPhysicalMaterial>();
     for (const { mesh, mat } of solids) {
       const lib = this.src.materialOf(String(mesh.userData.handle));
-      const key = `${mat.uuid}|${lib?.id ?? ''}`;
+      // verre : épaisseur réelle de la pièce (vitrage, bouteille…), arrondie pour partager les matériaux
+      const thick = lib?.transmission ? thicknessOf(mesh) : undefined;
+      const key = `${mat.uuid}|${lib?.id ?? ''}|${thick !== undefined ? thick.toPrecision(2) : ''}`;
       let pm = mats.get(key);
       if (!pm) {
-        pm = physicalFrom(mat, lib, r);
+        pm = physicalFrom(mat, lib, r, thick);
         mats.set(key, pm);
       }
       const copy = new THREE.Mesh(mesh.geometry, pm);
@@ -363,7 +418,8 @@ export class RayTracer implements RaytraceJob {
 
     this.addLights(c, r);
     this.applyEnvironment(env, this.settings.background);
-    this.renderer.toneMappingExposure = (this.settings.exposure ?? env.exposure) / 100;
+    this.applyTone();
+    this.applyFocus();
 
     // structure d'accélération des rayons (BVH) : calculée d'un bloc, après l'affichage de l'état
     this.progress = 0.5;
@@ -371,7 +427,33 @@ export class RayTracer implements RaytraceJob {
     await new Promise((r) => setTimeout(r, 30));
     if (this.disposed) return;
     this.tracer.setScene(scene, this.camera);
+    // images de guidage du débruitage (normales, profondeur, couleur propre), tracées une fois
+    if (this.disposed) return;
+    this.denoiser = new GuidedDenoiser(this.renderer, this.canvas.width, this.canvas.height);
+    this.denoiser.renderGuides(scene, this.camera);
     this.progress = 1;
+  }
+
+  /** Tonalité photographique et exposition (à l'affichage, sans recalcul). */
+  private applyTone(): void {
+    const tm = this.settings.toneMapping ?? 'aces';
+    this.renderer.toneMapping = TONE_MAPPINGS[tm];
+    this.renderer.toneMappingExposure = ((this.settings.exposure ?? this.src.env.exposure) / 100) * TONE_GAIN[tm];
+  }
+
+  /** Profondeur de champ : mise au point sur le point visé, ouverture à l'échelle réelle. */
+  private applyFocus(): void {
+    const cam = this.camera as PhysicalCamera;
+    if (!(cam instanceof PhysicalCamera)) return;
+    const f = this.settings.fStop ?? 0;
+    cam.focusDistance = Math.max(cam.position.distanceTo(this.src.vp.controls.target), 1e-3);
+    cam.apertureBlades = 6;
+    if (f > 0) {
+      // le moteur compte l'ouverture en mm pour une scène en mètres : on le ramène aux unités du dessin
+      const unitsPerMeter = 1000 / (this.src.mmPerUnit ?? 1);
+      cam.fStop = f / unitsPerMeter;
+    } else cam.fStop = Infinity; // ouverture nulle : tout est net (calcul de flou désactivé)
+    this.tracer.setCamera(cam);
   }
 
   /** Lumières du dessin (+ soleil par défaut), avec une taille réelle : ombres douces exactes. */
@@ -381,6 +463,7 @@ export class RayTracer implements RaytraceJob {
     const lampRadius = r * (0.005 + 0.12 * soft);
     const on = lights.filter((l) => l.on);
     const sun = (dir: THREE.Vector3, illuminance: number, color: THREE.ColorRepresentation) => {
+      this.sunDir ??= dir.clone().normalize();
       // soleil = projecteur très lointain de taille apparente réglable (0,3° à 5°)
       const D = r * 400;
       const l = new PhysicalSpotLight(color, illuminance * D * D, 0, Math.atan((r * 90) / D), 0, 2);
@@ -432,16 +515,19 @@ export class RayTracer implements RaytraceJob {
   /** Éclairage d'environnement et fond. */
   private applyEnvironment(env: RenderEnvironment, background: RaytraceBackground): void {
     const scene = this.scene;
-    const cube = environmentCube(this.renderer, env.environment);
+    // ciel physique : ambiance extérieure, ou fond « ciel » demandé (soleil haut dans le ciel requis)
+    const skyLit = (env.environment === 'outdoor' || background === 'sky') && !!this.sunDir && this.sunDir.z > 0.02;
+    const cube = environmentCube(this.renderer, skyLit ? 'outdoor' : env.environment, skyLit ? this.sunDir! : undefined);
     this.disposers.push(cube.dispose);
-    const base = env.environment === 'night' ? 0.12 : env.environment === 'outdoor' ? 0.8 : 1;
+    const base = skyLit ? 1 : env.environment === 'night' ? 0.12 : env.environment === 'outdoor' ? 0.8 : 1;
     scene.environment = cube.texture;
     scene.environmentIntensity = (base * env.envIntensity) / 100;
     scene.environmentRotation.set(Math.PI / 2, 0, 0);
     scene.backgroundRotation.set(Math.PI / 2, 0, 0);
-    if (background === 'environment') {
+    if (background === 'environment' || background === 'sky') {
       scene.background = cube.texture;
-      scene.backgroundBlurriness = 0.35;
+      // ciel net (on voit les nuances de l'horizon), ambiance de studio floutée
+      scene.backgroundBlurriness = skyLit ? 0 : 0.35;
       scene.backgroundIntensity = Math.max(0.05, scene.environmentIntensity);
     } else if (background === 'studio') {
       const g = new GradientEquirectTexture(64);

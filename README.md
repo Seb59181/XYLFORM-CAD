@@ -377,8 +377,11 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   et **rugosité**, dans une fenêtre à vignettes avec recherche. Les textures sont calculées par
   `scripts/textures/generer.py` (aucune photo tierce). `TEXTURE` peut aussi tirer un relief d'une photo importée.
 - **Rendu lancer de rayons** (`RAYONS`) : tracé de chemins sur la carte graphique, avec lumière
-  globale, reflets et réfractions physiques (verre, PETG), ombres douces exactes ; l'image s'affine
-  passe après passe et s'enregistre en PNG jusqu'en 4K (fond transparent possible).
+  globale, reflets et réfractions physiques (verre d'épaisseur réelle, PETG), ombres douces exactes ;
+  débruitage intelligent guidé par la géométrie et les matières (image propre en quelques dizaines de
+  passes, textures et arêtes nettes), ciel physique accordé au soleil, tonalité Photo / Douce / Neutre,
+  profondeur de champ ; l'image s'affine passe après passe et s'enregistre en PNG jusqu'en 4K (fond
+  transparent possible).
 - **Personnaliser** (`PERSONNALISER`, onglet Vue) : raccourcis clavier sur mesure (Ctrl, Alt, Maj +
   touche ou F1 à F12 → n'importe quelle commande avec ses options) et onglet de ruban « Mon onglet »
   (clic droit sur un bouton du ruban → Ajouter à Mon onglet).
@@ -410,7 +413,8 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
 - **Plans DWG/DXF** : textes et MTEXT à leur justification exacte (centré, milieu, droite, haut…),
   retour à la ligne des MTEXT sur la largeur de leur cadre, interligne, facteur de largeur des styles,
   attributs de blocs, multilignes de repère, tableaux.
-- **Fichiers** : `.xcad` (format natif, solides B-rep exacts ; les anciens `.ncad` s'ouvrent aussi), DWG R13 à 2018+ (lecture), DXF (lecture et
+- **Fichiers** : `.xcad` (format natif, solides B-rep exacts + copie du maillage d'affichage pour une
+  ouverture rapide, avec barre d'avancement ; les anciens `.ncad` s'ouvrent aussi), DWG R13 à 2018+ (lecture), DXF (lecture et
   écriture), STEP AP203/AP214 (lecture et écriture), STL binaire/ASCII et 3MF (lecture et écriture : unités,
   couleurs, un objet par solide), IFC2X3 / IFC4 (lecture et écriture), SVG (vue de dessus), PNG (capture).
 

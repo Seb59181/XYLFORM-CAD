@@ -561,7 +561,8 @@ function parseEntities(raws: Raw[], blocks: Map<string, { base: Vec3; raws: Raw[
       continue;
     }
     if (r.type === 'VERTEX' || r.type === 'SEQEND') continue;
-    out.push(...convert(r, blocks, depth, skipped));
+    // un bloc éclaté peut compter des centaines de milliers d’objets : pas d’étalement
+    for (const x of convert(r, blocks, depth, skipped)) out.push(x);
   }
   return out;
 }

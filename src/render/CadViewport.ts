@@ -1306,7 +1306,12 @@ class AoPass extends GTAOPass {
 }
 
 /** Scènes d'ambiance (Y vers le haut) dont on tire les cartes d'environnement. */
-export function environmentScene(kind: EnvironmentKind): THREE.Scene {
+/**
+ * `sun` : direction du soleil (repère du dessin, Z vers le haut) pour accorder le ciel à la lampe
+ * soleil ; `sunDisc: false` : ciel sans disque solaire (le lancer de rayons a déjà son soleil, un
+ * second compterait la lumière deux fois).
+ */
+export function environmentScene(kind: EnvironmentKind, opts: { sun?: THREE.Vector3; sunDisc?: boolean; turbidity?: number } = {}): THREE.Scene {
   const scene = new THREE.Scene();
   const basic = (color: THREE.ColorRepresentation, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.BackSide });
   const panel = (w: number, h: number, color: THREE.ColorRepresentation, k: number, pos: [number, number, number], rot: [number, number, number] = [0, 0, 0]) => {
@@ -1317,15 +1322,27 @@ export function environmentScene(kind: EnvironmentKind): THREE.Scene {
   };
   if (kind === 'outdoor') {
     const sky = new Sky();
+    if (opts.sunDisc === false) {
+      const sh = Sky.SkyShader as unknown as { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
+      const frag = sh.fragmentShader.replace(/L0\s*\+=\s*\(\s*vSunE\s*\*\s*19000\.0\s*\*\s*Fex\s*\)\s*\*\s*sundisk\s*;/, '');
+      (sky.material as THREE.ShaderMaterial).dispose();
+      sky.material = new THREE.ShaderMaterial({ name: 'SkyNoSun', uniforms: THREE.UniformsUtils.clone(sh.uniforms), vertexShader: sh.vertexShader, fragmentShader: frag, side: THREE.BackSide, depthWrite: false });
+    }
     sky.scale.setScalar(80);
-    const u = sky.material.uniforms;
-    u.turbidity!.value = 3;
+    const u = (sky.material as THREE.ShaderMaterial).uniforms;
+    u.turbidity!.value = opts.turbidity ?? 3;
     u.rayleigh!.value = 1.2;
     u.mieCoefficient!.value = 0.004;
     u.mieDirectionalG!.value = 0.8;
     u.up!.value.set(0, 1, 0);
-    const el = THREE.MathUtils.degToRad(35), az = THREE.MathUtils.degToRad(-60);
-    u.sunPosition!.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    if (opts.sun) {
+      // repère du dessin (Z en haut) → repère du ciel (Y en haut) : (x, y, z) → (x, z, −y)
+      const d = opts.sun.clone().normalize();
+      u.sunPosition!.value.set(d.x, d.z, -d.y);
+    } else {
+      const el = THREE.MathUtils.degToRad(35), az = THREE.MathUtils.degToRad(-60);
+      u.sunPosition!.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    }
     scene.add(sky);
     // sol : herbe sèche et gravier, plus clair vers l'horizon
     const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x6f6a58).multiplyScalar(0.55), side: THREE.DoubleSide }));

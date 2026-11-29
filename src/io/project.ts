@@ -1,7 +1,8 @@
 /**
  * Format natif `.xcad` (anciennement `.sebcad`, toujours lu) : archive ZIP contenant `document.json` (entités, calques, contraintes,
  * paramètres, variables) et un fichier B-rep binaire OpenCascade par solide (`solids/<handle>.brep`).
- * Les maillages d'affichage ne sont pas stockés : ils sont recalculés à l'ouverture.
+ * Une copie du maillage d'affichage de chaque solide (`meshes/<handle>.bin`, Xylform CAD ≥ 1.8)
+ * évite de remailler à l'ouverture ; absente ou abîmée, le solide est remaillé.
  * Les fonds de plan sont embarqués (`underlays/<id>.json` ou image) : le dessin reste lisible
  * même si le fichier source a été déplacé.
  */
@@ -11,6 +12,7 @@ import type { Constraint } from '../core/constraints/types';
 import type { AppHost } from '../app/AppHost';
 import type { DisplayMesh, SolidResult } from '../kernel/protocol';
 import { hasRealThread } from '../app/history';
+import { decodeDisplay, encodeDisplay, hasMesh } from './meshCache';
 import { sanitizeEnv, sanitizeLight, type LightDef, type RenderEnvironment, type TextureDef } from '../core/render';
 
 interface ProjectJson {
@@ -19,7 +21,8 @@ interface ProjectJson {
   /** Filetages réels en aperçu cosmétique possible (SebCad ≥ 1.10, Xylform CAD). */
   threadPreview?: boolean;
   fileName: string;
-  entities: (Entity | (Omit<Extract<Entity, { type: '3DSOLID' }>, 'display' | 'shapeId'> & { brep: string }))[];
+  /** `mesh` (Xylform CAD ≥ 1.8) : copie du maillage d'affichage, `meshes/<handle>.bin`. */
+  entities: (Entity | StoredSolid)[];
   layers: LayerDef[];
   currentLayer: string;
   constraints: Constraint[];
@@ -40,6 +43,14 @@ interface ProjectJson {
   textures?: (Omit<TextureDef, 'data'> & { content: string })[];
 }
 
+type StoredSolid = Omit<Extract<Entity, { type: '3DSOLID' }>, 'display' | 'shapeId'> & { brep: string; mesh?: string };
+
+/** Solides envoyés au noyau par paquets : peu d'allers-retours, progression régulière. */
+const LOAD_BATCH = 24;
+
+/** Avancement de l'ouverture : `done` sur `total` solides chargés. */
+export type LoadProgress = (done: number, total: number) => void;
+
 type StoredUnderlay = Omit<UnderlayDef, 'entities' | 'layers' | 'image'> & {
   /** Contenu vectoriel (entités + calques) ou image. */
   content?: string;
@@ -59,8 +70,14 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
       const data = app.brepCache?.get(e.shapeId) ?? (await app.kernel.call<Uint8Array>({ op: 'saveBrep', shapeId: e.shapeId }));
       const path = `solids/${e.handle}.brep`;
       files[path] = data;
-      const { display: _d, shapeId: _s, ...rest } = e;
-      entities.push({ ...rest, brep: path });
+      const { display, shapeId: _s, ...rest } = e;
+      // maillage d'affichage : ouverture rapide (compression légère, ce sont des nombres)
+      let mesh: string | undefined;
+      if (hasMesh(display)) {
+        mesh = `meshes/${e.handle}.bin`;
+        files[mesh] = [encodeDisplay(display), { level: 1 }];
+      }
+      entities.push({ ...rest, brep: path, ...(mesh ? { mesh } : {}) });
     } else entities.push(e);
   }
   const json: ProjectJson = {
@@ -113,31 +130,62 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
   return zipSync(files, { level: 6 });
 }
 
-export async function loadProject(app: AppHost, data: Uint8Array, fileName: string, log: (m: string) => void = () => undefined): Promise<void> {
+export async function loadProject(app: AppHost, data: Uint8Array, fileName: string, log: (m: string) => void = () => undefined, progress?: LoadProgress): Promise<void> {
   const files = unzipSync(data);
   const raw = files['document.json'];
   if (!raw) throw new Error('Fichier de dessin invalide (document.json absent).');
   const json = JSON.parse(strFromU8(raw)) as ProjectJson;
   if (!['xcad', 'sebcad', 'novacad'].includes(json.format)) throw new Error('Ce fichier n’est pas un dessin Xylform CAD.');
-  const entities: Entity[] = [];
-  const solids = json.entities.filter((e) => 'brep' in e);
+  const solids = json.entities.filter((e): e is StoredSolid => 'brep' in e);
+  const loaded = new Map<string, Entity>();
   if (solids.length) {
     log(`Chargement de ${solids.length} solide(s)…`);
+    progress?.(0, solids.length);
     await app.ensureKernel();
-  }
-  for (const e of json.entities) {
-    if ('brep' in e) {
+    const present: { e: StoredSolid; bin: Uint8Array; display: DisplayMesh | null }[] = [];
+    for (const e of solids) {
       const bin = files[e.brep];
       if (!bin) {
         log(`Solide ${e.handle} : données B-rep absentes, ignoré.`);
         continue;
       }
-      const r = await app.kernel.call<SolidResult>({ op: 'loadBrep', data: bin });
-      app.brepCache?.set(r.shapeId, bin);
-      const { brep: _b, ...rest } = e;
+      const cached = e.mesh && files[e.mesh] ? decodeDisplay(files[e.mesh]!) : null;
+      present.push({ e, bin, display: cached });
+    }
+    const accept = (p: (typeof present)[number], r: SolidResult) => {
+      app.brepCache?.set(r.shapeId, p.bin);
+      const { brep: _b, mesh: _m, ...rest } = p.e;
       // dessins antérieurs à la 1.10 : les filetages réels étaient toujours construits exacts
       const old = !json.threadPreview && hasRealThread(rest.history) ? { threadsReal: true } : {};
-      entities.push({ ...rest, ...old, type: '3DSOLID', shapeId: r.shapeId, display: r.display as DisplayMesh });
+      const display = p.display && !r.display.positions.length ? p.display : (r.display as DisplayMesh);
+      loaded.set(p.e.handle, { ...rest, ...old, type: '3DSOLID', shapeId: r.shapeId, display } as Entity);
+    };
+    let done = solids.length - present.length;
+    for (let i = 0; i < present.length; i += LOAD_BATCH) {
+      const chunk = present.slice(i, i + LOAD_BATCH);
+      const items = chunk.map((p) => ({ data: p.bin, display: !p.display }));
+      try {
+        const rs = await app.kernel.call<SolidResult[]>({ op: 'loadBreps', items });
+        chunk.forEach((p, j) => accept(p, rs[j]!));
+      } catch {
+        // un solide illisible ne doit pas empêcher d'ouvrir les autres
+        for (const p of chunk) {
+          try {
+            accept(p, await app.kernel.call<SolidResult>({ op: 'loadBrep', data: p.bin, display: !p.display }));
+          } catch (e) {
+            log(`Solide ${p.e.name || p.e.handle} : illisible (${(e as Error).message}), ignoré.`);
+          }
+        }
+      }
+      done += chunk.length;
+      progress?.(done, solids.length);
+    }
+  }
+  const entities: Entity[] = [];
+  for (const e of json.entities) {
+    if ('brep' in e) {
+      const s = loaded.get(e.handle);
+      if (s) entities.push(s);
     } else entities.push(e as Entity);
   }
   const underlays: Record<string, UnderlayDef> = {};

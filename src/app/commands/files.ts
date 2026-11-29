@@ -190,22 +190,39 @@ function mergeLayers(app: AppHost, layers: LayerDef[], entities: NewEntity[]): L
 }
 
 async function openFile(ctx: CommandContext, app: AppHost, file: File): Promise<void> {
-  const ext = extension(file.name);
   app.fileHandle = null;
-  if (isProject(file.name)) {
-    await loadProject(app, new Uint8Array(await file.arrayBuffer()), file.name, (m) => ctx.print(m));
-    // version bureau : « Enregistrer » réécrit le fichier ouvert
-    const path = pathOf(file);
-    if (path && extension(file.name) === 'xcad') app.fileHandle = { path, name: file.name };
-  } else {
-    const { entities, layers } = await readForeign(app, ctx, file);
-    const merged = [...layers];
-    for (const e of entities) if (e.layer && !merged.some((l) => l.name === e.layer)) merged.push({ name: e.layer, color: '#ffffff', lineweight: 0.25, visible: true, frozen: false, locked: false });
-    const withHandles = entities.map((e, i) => ({ ...e, layer: e.layer ?? '0', handle: (0x100 + i).toString(16).toUpperCase() }) as Entity);
-    app.doc.load({ entities: withHandles, layers: merged, constraints: [], fileName: `${baseName(file.name)}.xcad` });
+  // grand dessin (maison, assemblage) : barre d'avancement pendant l'ouverture
+  const busy = app.ui.busy(`Ouverture de « ${file.name} »…`);
+  try {
+    if (isProject(file.name)) {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const stopKernel = app.kernel.status === 'ready' ? undefined : app.kernel.onProgress((step) => busy.progress(null, `Démarrage du noyau 3D : ${step}`));
+      try {
+        await loadProject(app, data, file.name, (m) => ctx.print(m), (done, total) => {
+          stopKernel?.();
+          busy.progress(total ? (0.95 * done) / total : null, `Ouverture de « ${file.name} » : ${done} / ${total} solide(s)`);
+        });
+      } finally {
+        stopKernel?.();
+      }
+      // version bureau : « Enregistrer » réécrit le fichier ouvert
+      const path = pathOf(file);
+      if (path && extension(file.name) === 'xcad') app.fileHandle = { path, name: file.name };
+    } else {
+      const { entities, layers } = await readForeign(app, ctx, file);
+      const merged = [...layers];
+      for (const e of entities) if (e.layer && !merged.some((l) => l.name === e.layer)) merged.push({ name: e.layer, color: '#ffffff', lineweight: 0.25, visible: true, frozen: false, locked: false });
+      const withHandles = entities.map((e, i) => ({ ...e, layer: e.layer ?? '0', handle: (0x100 + i).toString(16).toUpperCase() }) as Entity);
+      app.doc.load({ entities: withHandles, layers: merged, constraints: [], fileName: `${baseName(file.name)}.xcad` });
+    }
+    app.selection.clear();
+    busy.progress(1, `Affichage de « ${file.name} »…`);
+    ctx.print(`« ${file.name} » ouvert : ${app.doc.size} objet(s).`);
+    busy('ok', `Ouvert : ${file.name}`);
+  } catch (e) {
+    busy('error');
+    throw e;
   }
-  app.selection.clear();
-  ctx.print(`« ${file.name} » ouvert : ${app.doc.size} objet(s).`);
   setTimeout(() => app.viewport?.zoomExtents(), 50);
 }
 

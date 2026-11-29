@@ -48,6 +48,7 @@ function exec(k: OccKernel, r: KernelRequest): unknown {
     case 'meshBody': return k.meshBody(r.positions, r.indices, r.closed);
     case 'convertToSolid': return k.convertToSolid(r.shapeId, r.merge);
     case 'saveBrep': return k.saveBrep(r.shapeId);
-    case 'loadBrep': return k.loadBrep(r.data);
+    case 'loadBrep': return k.loadBrep(r.data, r.display !== false);
+    case 'loadBreps': return r.items.map((it) => k.loadBrep(it.data, it.display !== false));
   }
 }

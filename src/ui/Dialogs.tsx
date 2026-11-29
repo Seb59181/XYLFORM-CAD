@@ -49,7 +49,7 @@ export function UiRoot() {
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [busy, setBusy] = useState<{ id: number; message: string; state: 'run' | 'ok' } | null>(null);
+  const [busy, setBusy] = useState<{ id: number; message: string; state: 'run' | 'ok'; fraction?: number | null } | null>(null);
 
   useEffect(() => {
     const push = (d: Dialog) => setDialogs((ds) => [...ds, d]);
@@ -64,17 +64,24 @@ export function UiRoot() {
         const t0 = performance.now();
         setBusy({ id, message, state: 'run' });
         let ended = false;
-        return (outcome, doneMessage) => {
+        const end = (outcome: 'ok' | 'cancel' | 'error', doneMessage?: string) => {
           if (ended) return;
           ended = true;
           // le cercle reste au moins 1 s : on voit que l'action a eu lieu
           const wait = Math.max(0, 1000 - (performance.now() - t0));
           window.setTimeout(() => {
             if (outcome !== 'ok') return setBusy((b) => (b?.id === id ? null : b));
-            setBusy((b) => (b?.id === id ? { id, message: doneMessage ?? b.message, state: 'ok' } : b));
+            setBusy((b) => (b?.id === id ? { id, message: doneMessage ?? b.message, state: 'ok', fraction: b.fraction == null ? b.fraction : 1 } : b));
             window.setTimeout(() => setBusy((b) => (b?.id === id ? null : b)), 900);
           }, wait);
         };
+        return Object.assign(end, {
+          progress: (fraction: number | null, msg?: string) => {
+            if (ended) return;
+            const f = fraction == null ? null : Math.max(0, Math.min(1, fraction));
+            setBusy((b) => (b?.id === id ? { ...b, fraction: f, message: msg ?? b.message } : b));
+          },
+        });
       },
       openFile: (accept) =>
         new Promise((resolve) => {
@@ -242,7 +249,15 @@ export function UiRoot() {
             ) : (
               <span className="busy-spinner" aria-hidden="true" />
             )}
-            <span>{busy.message}</span>
+            <div className="busy-text">
+              <span>{busy.message}</span>
+              {busy.fraction != null && (
+                <div className="busy-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(busy.fraction * 100)}>
+                  <div className="busy-bar-fill" style={{ width: `${(busy.fraction * 100).toFixed(1)}%` }} />
+                  <span className="busy-pct">{Math.round(busy.fraction * 100)} %</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

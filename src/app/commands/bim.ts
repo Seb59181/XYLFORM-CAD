@@ -232,8 +232,9 @@ export async function readIfcEntities(app: AppHost, ctx: CommandContext, name: s
     const k = 1 / MM_PER_UNIT[unitOf(app)];
     const entities: NewEntity[] = [];
     const layerColors = new Map<string, string>();
-    let open = 0, n = 0;
+    let open = 0, n = 0, seen = 0;
     for (const el of r.elements) {
+      if (++seen % 10 === 0) end.progress(seen / r.elements.length, `Import IFC : ${seen} / ${r.elements.length} éléments`);
       const pos = new Float64Array(el.positions.length);
       for (let i = 0; i < pos.length; i++) pos[i] = el.positions[i]! * k;
       const mesh = cleanMesh({ positions: pos, indices: el.indices }).mesh;

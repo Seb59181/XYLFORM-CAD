@@ -5,6 +5,23 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.8.0 — 29 novembre 2026
+
+Xylform CAD 1.8.0 : rendu photoréaliste plus propre et plus réaliste, ouverture rapide des grands dessins avec barre d'avancement, contrôle complet du code.
+
+- **Rendu lancer de rayons (`RAYONS`) nettement plus propre et plus réaliste** :
+  - **Débruitage intelligent** : le grain est lissé à l'aide d'une image de guidage (normales, profondeur et couleur propre des matières) tracée sans bruit à la caméra du rendu. Arêtes, coins, ombres nettes et dessin des textures (bois, briques, carrelage, pelouse) restent nets ; les points trop brillants isolés (« lucioles ») disparaissent. Une image propre s'obtient en quelques dizaines de passes au lieu de plusieurs centaines ; le lissage s'efface de lui-même quand l'image converge.
+  - **Ciel physique accordé au soleil** : en extérieur (ambiance Extérieur de `LUMIERES`, ou fond **Ciel physique** dans la fenêtre du rendu), le ciel est calculé pour la position réelle du soleil de la scène (bleu en hauteur, clair vers l'horizon, plus chaud côté soleil) ; il éclaire la maquette et se voit à travers les vitrages.
+  - **Tonalité** au choix : **Photo** (contrastée, par défaut), **Douce** (garde le détail des ciels et des contre-jours), **Neutre** (couleurs exactes des matières). Tonalité et exposition s'appliquent tout de suite, sans relancer le calcul.
+  - **Profondeur de champ** (f/1,4 à f/11) : flou d'objectif à l'échelle réelle du dessin, mise au point sur le centre de la vue.
+  - **Verre d'épaisseur réelle** : l'épaisseur de chaque vitrage est mesurée sur la pièce, quelle que soit son orientation ; une vitre reste claire, un bloc de verre épais se teinte.
+  - Matières : reflet physique des peintures, plastiques, bois et pierres ; métaux polis sans reflets parasites.
+- **Ouverture des grands dessins jusqu'à 4 fois plus rapide** (maison 3D, assemblage) : le `.xcad` garde une copie du maillage d'affichage de chaque solide, les solides sont relus par paquets et ne sont plus recontrôlés à l'ouverture (ils l'ont été à leur création). Mesuré jusqu'à l'affichage : maison de 300 solides 7,9 s → 3,2 s, de 1000 solides 24 s → 9 s. Les dessins des versions précédentes s'ouvrent aussi plus vite (≈ 2 fois) ; ils gagnent le reste une fois réenregistrés.
+- **Barre d'avancement à l'ouverture** : nombre de solides chargés et pourcentage, démarrage du noyau 3D ; aussi pendant l'import d'un fichier IFC.
+- Reprise après un arrêt du calcul 3D (Échap, bouton Arrêter) plus rapide sur les grands dessins.
+- Un solide illisible dans un fichier n'empêche plus d'ouvrir le reste du dessin (il est signalé et ignoré).
+- Contrôle du code : DXF/DWG contenant un bloc de plusieurs centaines de milliers d'objets et sélection d'arêtes par côté sur un très gros corps maillé (scripts) ne peuvent plus faire planter la commande.
+
 ## 1.7.1 — 28 novembre 2026
 
 Xylform CAD 1.7.1 : la version installée et la recherche des mises à jour dans l'Aide.
