@@ -12,6 +12,8 @@ import { RenderDialog, type RenderPanelResult } from './RenderDialog';
 import { Icon } from './icons';
 import { CustomizeDialog } from './Customize';
 import { useApp } from './context';
+import { desktop } from '../io/desktop';
+import { APP_VERSION } from '../app/changelog';
 
 let modalOpen = false;
 /** Vrai quand une boîte de dialogue ou un menu capte le clavier. */
@@ -750,7 +752,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
   const fold = (s: string) => s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const shown = f ? commands.filter((c) => [c.name, c.localName, ...(c.aliases ?? []), c.description ?? ''].some((s) => fold(s).includes(f))) : commands;
   return (
-    <Frame title="Aide de Xylform CAD, by Seb." onClose={onClose} wide>
+    <Frame title={`Aide de Xylform CAD ${APP_VERSION}, by Seb.`} onClose={onClose} wide>
       <div className="help">
         <div className="help-commands">
           <input ref={ref} className="modal-input" placeholder={`Rechercher parmi ${commands.length} commandes…`} value={filter} onChange={(e) => setFilter(e.target.value)} />
@@ -776,6 +778,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           </div>
         </div>
         <div className="help-side">
+          <AboutBlock onClose={onClose} />
           <div className="modal-label">Raccourcis</div>
           <table className="help-keys">
             <tbody>
@@ -805,6 +808,78 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </Frame>
+  );
+}
+
+/** « À propos » en tête de l'aide : version installée, recherche de mise à jour, nouveautés. */
+function AboutBlock({ onClose }: { onClose: () => void }) {
+  const app = useApp();
+  const [info, setInfo] = useState<{ packaged: boolean; portable: boolean; updates: boolean } | null>(null);
+  const [state, setState] = useState<{ text: string; kind: 'info' | 'success' | 'error' } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [auto, setAuto] = useState(!!app.settings.autoUpdate);
+  useEffect(() => {
+    let live = true;
+    desktop?.appInfo?.().then((i) => live && setInfo(i), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const edition = !desktop ? 'version navigateur' : !info ? 'version Windows' : info.portable ? 'version portable' : info.packaged ? 'version installée' : 'lancée depuis les sources';
+  const check = async () => {
+    if (!desktop?.checkUpdates) {
+      setState({ text: 'Dans le navigateur, rechargez la page pour avoir la dernière version.', kind: 'info' });
+      return;
+    }
+    setChecking(true);
+    setState({ text: 'Recherche d’une mise à jour…', kind: 'info' });
+    try {
+      const r = await desktop.checkUpdates(true);
+      if (!r.ok) setState({ text: `Recherche impossible : ${r.reason ?? 'erreur inconnue'}`, kind: 'error' });
+      else if (r.downloaded) setState({ text: `La mise à jour ${r.downloaded} est téléchargée : elle s’installera à la fermeture.`, kind: 'success' });
+      else if (r.busy) setState({ text: 'Téléchargement de la mise à jour en cours…', kind: 'info' });
+      else setState({ text: 'Recherche terminée : le résultat s’affiche dans une fenêtre.', kind: 'success' });
+    } catch (e) {
+      setState({ text: `Recherche impossible : ${(e as Error).message ?? e}`, kind: 'error' });
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <div className="help-about">
+      <div className="modal-label">À propos</div>
+      <div className="help-version">
+        Xylform CAD <b>{APP_VERSION}</b> <span className="help-edition">({edition})</span>
+      </div>
+      <div className="help-about-actions">
+        <button className="btn primary" disabled={checking} onClick={() => void check()} title="Vérifie sur GitHub si une version plus récente est publiée">
+          Rechercher les mises à jour
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            onClose();
+            app.run('QUOIDENEUF');
+          }}
+        >
+          Quoi de neuf
+        </button>
+        <a className="news-all" href="https://github.com/Seb59181/XYLFORM-CAD/releases" target="_blank" rel="noreferrer">
+          Toutes les versions
+        </a>
+      </div>
+      {state && <div className={`help-update help-update-${state.kind}`}>{state.text}</div>}
+      {desktop?.checkUpdates && (
+        <label className="help-auto">
+          <input type="checkbox" checked={auto}
+            onChange={(e) => {
+              setAuto(e.target.checked);
+              app.set('autoUpdate', e.target.checked);
+            }}
+           /> Vérifier à chaque démarrage
+        </label>
+      )}
+    </div>
   );
 }
 

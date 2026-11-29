@@ -2,6 +2,7 @@
  * Fenêtre principale : barre de titre avec accès rapide, ruban, zone de dessin, palettes
  * (Propriétés, Calques, Paramètres, Fonds de plan), barre d'état et raccourcis clavier globaux.
  */
+import { APP_VERSION } from '../app/changelog';
 import { useEffect, useRef, useState } from 'react';
 import type { AppHost, PanelName } from '../app/AppHost';
 import { focusCommandLine, isCommandLine } from './CommandLine';
@@ -141,7 +142,7 @@ function TitleBar() {
         <button className="tb-btn" title={app.settings.uiTheme === 'light' ? 'Barres en thème sombre' : 'Barres en thème clair'} onClick={() => app.set('uiTheme', app.settings.uiTheme === 'light' ? 'dark' : 'light')}>
           <Icon name={app.settings.uiTheme === 'light' ? 'moon' : 'sun'} size={18} />
         </button>
-        <button className="tb-btn" title="Aide (F1)" onClick={() => app.ui.showHelp()}>
+        <button className="tb-btn" title={`Aide (F1) : version ${APP_VERSION}, mises à jour`} onClick={() => app.ui.showHelp()}>
           <Icon name="help" size={18} />
         </button>
       </div>
