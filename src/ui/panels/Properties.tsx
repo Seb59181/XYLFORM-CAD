@@ -395,14 +395,31 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
             </span>
           </Row>
           <Row label="Matériau">
-            <select className="pp-input" value={e.material ?? ''} onChange={(ev) => set({ material: ev.target.value || undefined })}>
+            <select className="pp-input" value={e.material ?? ''} title="Aspect au rendu (styles Réaliste, Photoréaliste et images de rendu)" onChange={(ev) => set({ material: ev.target.value || undefined })}>
               <option value="">Aucun (couleur seule)</option>
-              {MATERIALS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
+              {(['Métaux', 'Plastiques', 'Autres'] as const).map((g) => (
+                <optgroup key={g} label={g}>
+                  {MATERIALS.filter((m) => m.group === g).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
+          </Row>
+          <Row label="Matière réaliste">
+            <span className="pp-ro" title={e.texture ? `Motif de ${f4(e.texture.size)} mm` : 'Aucune image plaquée'}>
+              {e.texture ? (app.doc.textures[e.texture.ref]?.name ?? 'Image') : 'Aucune'}
+            </span>
+            <button className="pp-mini" title="Bibliothèque de matières réalistes (MATIERES)" onClick={() => app.run('MATIERES')}>
+              Choisir…
+            </button>
+            {e.texture && (
+              <button className="pp-mini" title="Retirer l’image plaquée" onClick={() => set({ texture: undefined })}>
+                ✕
+              </button>
+            )}
           </Row>
           <Row label="Classe IFC (BIM)">
             <select

@@ -110,6 +110,8 @@ export interface Settings {
   propsFloating: boolean;
   /** Fenêtre libre des Propriétés affichée (si `propsFloating`). */
   propsWindow: boolean;
+  /** Un clic sur un objet (hors commande) affiche ses Propriétés. */
+  propsOnClick: boolean;
   /**
    * Compensation des trous imprimés (mm sur le Ø) : ajoutée aux nouveaux trous de passage,
    * lamés, fraisés (PERCAGE) et aux trous des pièces de la bibliothèque. 0 = cotes exactes.
@@ -166,6 +168,7 @@ const DEFAULT_SETTINGS: Settings = {
   autosaveMinutes: 5,
   propsFloating: false,
   propsWindow: false,
+  propsOnClick: true,
   holeComp: 0,
   threadMode: 'export',
   fileTabs: true,

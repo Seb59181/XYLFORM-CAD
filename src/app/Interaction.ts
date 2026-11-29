@@ -1137,7 +1137,11 @@ export class Interaction {
     const hit = this.pickAt(x, y, { filter: spec?.filter });
     if (hit) {
       if (shift) app.selection.remove([hit.handle]);
-      else app.selection.add([hit.handle]);
+      else {
+        app.selection.add([hit.handle]);
+        // clic sur un objet hors commande : ses propriétés s'affichent
+        if (!spec && app.settings.propsOnClick !== false && app.settings.panel !== 'properties' && !(app.settings.propsFloating && app.settings.propsWindow)) app.set('panel', 'properties');
+      }
       return;
     }
     if (this.boxStart) {

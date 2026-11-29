@@ -311,7 +311,8 @@ export class SceneSync {
     const tex = new THREE.Texture();
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(8, this.vp.renderer.capabilities.getMaxAnisotropy());
+    // filtrage anisotrope maximal : pas de moirage des motifs fins (briques, carrelage) vus en biais
+    tex.anisotropy = this.vp.renderer.capabilities.getMaxAnisotropy();
     t = { tex, serial: ++this.texSerial };
     this.texCache.set(def, t);
     const max = Math.min(4096, this.vp.renderer.capabilities.maxTextureSize);
@@ -1316,7 +1317,7 @@ function dataTexture(data: Uint8Array, width: number, height: number): THREE.Dat
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = 16; // limité au maximum de la carte graphique
   t.needsUpdate = true;
   return t;
 }
