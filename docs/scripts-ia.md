@@ -26,6 +26,29 @@ dans le script sont bienvenus).
 - Noms de commandes en français (`BOITE`, `SOUSTRACTION`…) ; les noms anglais précédés de `_`
   marchent aussi (`_BOX`, `_SUBTRACT`).
 
+### Variables, calculs et boucles (Xylform CAD ≥ 1.9)
+
+- `SOIT nom = expression` (ou `VAR`) : variable numérique. `{expression}` dans une ligne est
+  remplacé par sa valeur : `CYLINDRE {x},{y},0 D {d} 10`. Opérations `+ - * / ^ %`,
+  comparaisons, `et`/`ou`/`non`, fonctions `sin cos tan` (degrés), `racine abs min max
+  arrondi plancher plafond`, `pi`.
+- `POUR i DE 1 A 5 [PAS 2]` … `FIN` : répète les lignes avec `i` de 1 à 5.
+- `REPETER 4` … `FIN` : répète 4 fois (compteur `REP`, de 1 à 4).
+- `SI expression` … `SINON` … `FIN` : lignes conditionnelles.
+
+Exemple (plaque percée de 4 × 3 trous) :
+
+```
+SOIT pas = 20
+plaque = BOITE 0,0,0 100,80,6
+POUR i DE 1 A 4
+  POUR j DE 1 A 3
+    t = CYLINDRE {i*pas},{j*pas},-1 D 5 8
+    SOUSTRACTION $plaque $t
+  FIN
+FIN
+```
+
 ## 2. Nommer et désigner les objets (indispensable)
 
 On ne peut pas cliquer : on **nomme** les objets à leur création, puis on les **désigne** par leur nom.

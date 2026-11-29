@@ -72,7 +72,7 @@ describe('analyse d’imprimabilité', () => {
 describe('interface de la visserie', () => {
   const threaded = PARTS.filter((p) => p.params.some((q) => q.key === 'thread'));
   it('Filetage : Aucun ou Réel seulement, avec aide', () => {
-    expect(threaded.map((p) => p.id).sort()).toEqual(['boulon', 'ecrou', 'tige', 'vis-chc', 'vis-h']);
+    expect(threaded.map((p) => p.id).sort()).toEqual(['boulon', 'ecrou', 'tige', 'tige-gaz-pouces', 'vis-chc', 'vis-h']);
     for (const p of threaded) {
       const t = p.params.find((q) => q.key === 'thread')!;
       expect(t.options!.map((o) => o.value)).toEqual(['simple', 'reel']);

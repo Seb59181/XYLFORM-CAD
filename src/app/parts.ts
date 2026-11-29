@@ -866,7 +866,7 @@ const rackPart: PartDef = {
     { key: 'h', label: 'Hauteur jusqu’à la ligne primitive', value: 10, min: 1, unit: 'mm' },
     { key: 'b', label: 'Épaisseur', value: 8, min: 0.5, unit: 'mm' },
     { key: 'alpha', label: 'Angle de pression', value: 20, min: 14.5, step: 0.5, unit: '°' },
-    { key: 'jeu', label: 'Jeu d’impression (épaisseur de dent)', value: 0.15, min: 0, step: 0.05, unit: 'mm' },
+    { key: 'jeu', label: 'Jeu d’impression (épaisseur de dent)', value: 0.15, min: 0, step: 0.05, unit: 'mm', help: 'Retiré de l’épaisseur de chaque dent : la crémaillère glisse sur le pignon imprimé sans se bloquer.' },
   ],
   title: (v) => `Crémaillère m${v.m} L${v.L}`,
   preview: (v) => {
@@ -962,7 +962,7 @@ const snapBoxPart: PartDef = {
     { key: 'f', label: 'Épaisseur du fond et du couvercle', value: 2, min: 0.6, step: 0.2, unit: 'mm' },
     { key: 'r', label: 'Rayon des angles', value: 4, min: 0, unit: 'mm' },
     { key: 'lip', label: 'Hauteur de la lèvre', value: 6, min: 2, unit: 'mm' },
-    { key: 'gap', label: 'Jeu de la lèvre par côté', value: 0.2, min: 0, step: 0.05, unit: 'mm' },
+    { key: 'gap', label: 'Jeu de la lèvre par côté', value: 0.2, min: 0, step: 0.05, unit: 'mm', help: 'Espace entre la lèvre du couvercle et la paroi du boîtier, de chaque côté : 0,2 mm pour un emboîtement ferme en impression.' },
     { key: 'clip', label: 'Saillie des bourrelets', value: 0.5, min: 0.1, step: 0.1, unit: 'mm', help: 'Plus de saillie = fermeture plus ferme. 0,4 à 0,6 mm en PLA/PETG.' },
   ],
   title: (v) => `Boîtier ${v.L}×${v.l}×${v.H}`,
@@ -1106,7 +1106,7 @@ const clampPart: PartDef = {
     { key: 'h', label: 'Distance au mur (sous le tube)', value: 5, min: 0, unit: 'mm' },
     { key: 'open', label: 'Ouverture du clip (40 à 170°)', value: 100, min: 40, unit: '°', help: 'Angle de l’ouverture en haut : plus petite = le clip tient mieux mais se met plus difficilement.' },
     { key: 'vis', label: 'Ø du trou de vis', value: 4.5, min: 0, unit: 'mm', hole: true },
-    { key: 'jeu', label: 'Jeu sur le Ø du tube', value: 0.4, min: 0, step: 0.1, unit: 'mm' },
+    { key: 'jeu', label: 'Jeu sur le Ø du tube', value: 0.4, min: 0, step: 0.1, unit: 'mm', help: 'Ajouté au Ø du tube pour que le collier se referme sans forcer : 0,4 mm sur le Ø.' },
   ],
   title: (v) => `Collier Ø${v.D}`,
   preview: (v) => {

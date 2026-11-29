@@ -95,7 +95,7 @@ export function isoTolerance(code: string, d: number): Tolerance | null {
     } else {
       // alésages A à H : EI = −es de l'arbre de même lettre
       if (dev.kind !== 'es') return null;
-      lower = -v;
+      lower = -v || 0; // pas de « -0 »
       upper = lower + it;
     }
   }

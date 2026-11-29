@@ -660,6 +660,11 @@ const TABS: Tab[] = [
           { label: 'Vérifier', icon: 'print3d', cmd: 'VERIFSOLIDE', tip: 'Vérifie que les solides sont valides et étanches avant impression' },
           { label: 'Imprimabilité', icon: 'interfere', cmd: 'IMPRIMABILITE', tip: 'Chevauchements, parois trop fines et porte-à-faux colorés dans la vue' },
         ],
+        small: [
+          { label: 'Estimation', icon: 'massprop', cmd: 'ESTIMATION', tip: 'Temps d’impression, masse et coût de filament estimés (PLA, PETG, ABS…)' },
+          { label: 'Découpe plateau', icon: 'slice', cmd: 'DECOUPEPLATEAU', tip: 'Découpe une pièce trop grande pour le plateau, avec trous et goupilles d’assemblage' },
+          { label: 'Ajustement', icon: 'hole', cmd: 'AJUSTEMENT', tip: 'Ajustements normalisés H7/g6, H7/p6… : tolérances, jeu ou serrage' },
+        ],
       },
       {
         title: 'BIM',
