@@ -199,12 +199,13 @@ export function featureParams(f: Feature): FeatureParam[] {
     ];
     if (s.type === 'counterbore') out.push(num('cbDiameter', 'Ø du lamage', s.cbDiameter ?? 0), num('cbDepth', 'Prof. du lamage', s.cbDepth ?? 0));
     if (s.type === 'countersink') out.push(num('csDiameter', 'Ø fraisure (90°)', s.csDiameter ?? 0));
+    if (s.type === 'nut') out.push(num('nutS', 'Logement : ouverture sur plats', s.nutS ?? 0, { hint: 'écrou + jeu d’impression (0,15 mm par côté)' }), num('nutDepth', 'Logement : profondeur', s.nutDepth ?? 0));
     if (s.type === 'tapped') out.push({ key: 'thread', label: 'Filetage réel (lent)', type: 'checkbox', value: !!s.thread });
     if (s.type === 'tapped' && s.thread) {
       if (s.gap === undefined && s.clearance) out.push(num('clearance', 'Jeu d’impression (Ø, ancien)', s.clearance, { allowZero: true, hint: 'ancienne méthode : agrandit le Ø du filet' }));
       out.push(num('gap', 'Jeu d’impression par côté', s.gap ?? 0, { allowZero: true, hint: 'perpendiculaire aux flancs du filet (plafonné à 0,2 × pas)' }));
     }
-    if (s.type === 'simple' || s.type === 'counterbore' || s.type === 'countersink') out.push(num('comp', 'Compensation impression (Ø)', s.comp ?? 0, { allowZero: true, hint: 'agrandit le trou imprimé (OPTIONS : valeur par défaut)' }));
+    if (s.type === 'simple' || s.type === 'counterbore' || s.type === 'countersink' || s.type === 'nut') out.push(num('comp', 'Compensation impression (Ø)', s.comp ?? 0, { allowZero: true, hint: 'agrandit le trou imprimé (OPTIONS : valeur par défaut)' }));
     return out;
   }
   return [];
@@ -374,6 +375,12 @@ export async function holeTools(k: Kernel, spec: HoleSpec, at: Vec3[], normal: V
   for (const o of at) {
     const P = (r: number, z: number) => add(o, add(scale(u, r), scale(w, z)));
     out.push(await k({ op: 'revolve', profile: { kind: 'poly', points: prof.map(([r, z]) => P(r, z)), closed: true }, axisStart: o, axisEnd: add(o, w), angleDeg: 360, startDeg: 0 }));
+    if (spec.type === 'nut' && spec.nutS && spec.nutDepth) {
+      // logement hexagonal (z local = axe dans la matière), dépasse de 0,5 au-dessus de la face
+      const R = spec.nutS / Math.sqrt(3);
+      const hex = await k({ op: 'pyramid', center: { x: 0, y: 0, z: -0.5 }, sides: 6, radius: R, topRadius: R, height: spec.nutDepth + 0.5, rotation: Math.PI / 6 });
+      out.push(await k({ op: 'transform', shapeId: hex.shapeId, matrix: holeMatrix(o, normal) }));
+    }
   }
   return out;
 }

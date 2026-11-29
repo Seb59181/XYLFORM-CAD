@@ -1509,6 +1509,36 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M5 7h6v14h10V7h6v19H5z" fill={F2} />
     </>
   ),
+  'part-gear': (
+    <>
+      <path d="M14 2h4l1 4 3 1.3 3.5-2.2 2.8 2.8-2.2 3.5L27.3 14l4 1v4l-4 1-1.3 3 2.2 3.5-2.8 2.8-3.5-2.2-3 1.3-1 4h-4l-1-4-3-1.3-3.5 2.2-2.8-2.8 2.2-3.5L4.7 20l-4-1v-4l4-1 1.3-3-2.2-3.5 2.8-2.8 3.5 2.2 3-1.3z" fill={F2} />
+      <circle cx={16} cy={16} r={4} fill="#20262e" />
+    </>
+  ),
+  'part-rack': (
+    <>
+      <path d="M2 30V18h2l2-5h3l2 5h2l2-5h3l2 5h2l2-5h3l2 5h3v12z" fill={F2} />
+    </>
+  ),
+  'part-spring': (
+    <>
+      <path d="M8 4h16M8 28h16" stroke={F1} strokeWidth={2.5} />
+      <path d="M8 4l16 4-16 4 16 4-16 4 16 4-16 4" fill="none" stroke={F2} strokeWidth={2.5} />
+    </>
+  ),
+  'part-snapbox': (
+    <>
+      <path d="M4 14l12-6 12 6v10l-12 6-12-6z" fill={F2} />
+      <path d="M3 10l13-6.5L29 10l-13 6.5z" fill={F1} />
+      <path d="M8 17v3M24 17v3" stroke={A} strokeWidth={2} />
+    </>
+  ),
+  'part-clamp': (
+    <>
+      <path d="M9 24a9 9 0 1 1 14 0" fill="none" stroke={F2} strokeWidth={4} />
+      <path d="M8 24h16v5H8z" fill={F1} />
+    </>
+  ),
   'part-box': (
     <>
       <path d="M4 12l12-6 12 6v12l-12 6-12-6z" fill={F2} />

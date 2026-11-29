@@ -85,6 +85,16 @@ export function Viewport() {
         app.emit('settings');
       },
       setWorkPlane: (z) => vp.setUcs(new THREE.Matrix4().makeTranslation(0, 0, z)),
+      setWorkFrame: (f) => {
+        if (!f) return vp.setUcs(new THREE.Matrix4().makeTranslation(0, 0, app.processor.elevation));
+        const m = new THREE.Matrix4().makeBasis(v3(f.u), v3(f.v), v3(f.n));
+        m.setPosition(f.origin.x, f.origin.y, f.origin.z);
+        vp.setUcs(m);
+      },
+      lookFrom: (dir, target) => {
+        if (target) vp.controls.target.set(target.x, target.y, target.z);
+        vp.lookFrom(dir);
+      },
       setGridUnit: (step) => vp.setGridUnit(step),
       viewDirection: () => {
         const d = new THREE.Vector3().subVectors(vp.activeCamera.position, vp.controls.target).normalize();

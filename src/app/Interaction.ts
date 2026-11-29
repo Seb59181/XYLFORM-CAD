@@ -220,6 +220,12 @@ export class Interaction {
       const s = Math.abs(den) < 1e-12 ? 0 : (bb * e - c * d) / den;
       return { x: b.x + u.x * s, y: b.y + u.y * s, z: b.z + u.z * s };
     }
+    if (spec?.workPlane) {
+      const w = spec.workPlane;
+      const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(w.normal.x, w.normal.y, w.normal.z), new THREE.Vector3(w.origin.x, w.origin.y, w.origin.z));
+      const hit = new THREE.Vector3();
+      if (Math.abs(pl.normal.dot(ray.direction)) > 0.02 && ray.intersectPlane(pl, hit)) return { x: hit.x, y: hit.y, z: hit.z };
+    }
     const z = spec?.basePoint?.z ?? this.app.processor.elevation;
     const dir = ray.direction;
     if (Math.abs(dir.z) > 0.08) {
@@ -505,6 +511,13 @@ export class Interaction {
     // accroché à un objet plus haut ou plus bas (sinon le profil n'est plus plan)
     const b = spec?.planar ? spec.basePoint : undefined;
     if (b && r.point.z !== b.z) return { ...r, point: { ...r.point, z: b.z } };
+    // plan de travail incliné : le point accroché est ramené sur le plan
+    const w = spec?.workPlane;
+    if (w) {
+      const n = w.normal, p = r.point;
+      const d = (p.x - w.origin.x) * n.x + (p.y - w.origin.y) * n.y + (p.z - w.origin.z) * n.z;
+      if (Math.abs(d) > 1e-9) return { ...r, point: { x: p.x - n.x * d, y: p.y - n.y * d, z: p.z - n.z * d } };
+    }
     return r;
   }
 

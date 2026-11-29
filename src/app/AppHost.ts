@@ -242,6 +242,10 @@ export interface ViewportApi {
   setSection(s: { origin: Vec3; normal: Vec3 } | null, live?: boolean): void;
   /** Plan de travail (grille, icône SCU) à la hauteur z. */
   setWorkPlane(z: number): void;
+  /** Plan de travail incliné (esquisse sur une face) : origine et axes u, v, n ; null = plan XY à l'élévation. */
+  setWorkFrame?(f: { origin: Vec3; u: Vec3; v: Vec3; n: Vec3 } | null): void;
+  /** Regarde depuis la direction `dir` (cible → caméra), centrée sur `target`. */
+  lookFrom?(dir: Vec3, target?: Vec3): void;
   /** Pas de la grille (0 = adaptatif). */
   setGridUnit(step: number): void;
   /** Direction unitaire cible → caméra. */
