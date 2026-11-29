@@ -127,6 +127,8 @@ export type Entity =
       rotation?: number;
       textOverride?: string;
       textHeight?: number;
+      /** Taille d'affichage de la cote (texte, flèches) ; absente = celle du style. */
+      dimScale?: number;
     })
   /** `primitive` : primitive d'origine (cotes modifiables dans la palette Propriétés). */
   | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo })
@@ -314,6 +316,8 @@ export interface DimStyleDef {
   name: string;
   arrow?: 'closed' | 'open' | 'oblique' | 'dot' | 'none';
   arrowSize?: number;
+  /** Taille d'affichage des cotes du style (texte et flèches), 1 = normale. */
+  scale?: number;
   decimals?: number;
   sep?: '.' | ',';
   prefix?: string;
