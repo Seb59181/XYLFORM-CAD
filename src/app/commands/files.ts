@@ -7,12 +7,13 @@ import type { Entity, LayerDef, NewEntity } from '../../core/document/Document';
 import { mergeMeshes, type IndexedMesh } from '../../core/mesh/IndexedMesh';
 import { NonManifoldError } from '../../core/mesh/ManifoldCheck';
 import { curvePoints, dimensionGeometry, dimensionLabel, hatchSegments, TEXT_CAP, textBox, textLayout } from '../../core/entities/geometry';
-import { readDxf, writeDxf } from '../../io/dxf';
+import { isPendingSolid, readDxf, writeDxf } from '../../io/dxf';
+import type { SabMesh } from '../../io/acis/sab';
 import { exportStlBinary } from '../../io/exporters/StlExporter';
 import { exportThreeMf } from '../../io/exporters/ThreeMfExporter';
 import type { LengthUnit } from '../../io/exporters/PrintPreparation';
 import { desktop, fileFromDesktop, pathOf } from '../../io/desktop';
-import { isMeshFile, readMeshFile } from '../../io/meshImport';
+import { finalize, isMeshFile, readMeshFile } from '../../io/meshImport';
 import { baseName, extension, saveFile } from '../../io/fileAccess';
 import { cadText, underlayKind } from '../../io/underlays';
 import { attachUnderlay } from './underlays';
@@ -132,11 +133,27 @@ async function readForeign(app: AppHost, ctx: CommandContext, file: File): Promi
   const ext = extension(file.name);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (ext === 'dxf' || ext === 'dwg') {
-    const r = readDxf(await cadText(bytes, ext, (m) => ctx.print(m)));
+    const text = await cadText(bytes, ext, (m) => ctx.print(m));
+    // DWG 2013+ : volumes 3D relus dans le magasin de données du fichier
+    let solids: Map<string, SabMesh> | undefined;
+    if (ext === 'dwg') {
+      try {
+        const { readDwgSolids } = await import('../../io/acis/dwgSolids');
+        const s = readDwgSolids(bytes);
+        if (s?.meshes.size) {
+          solids = s.meshes;
+          ctx.print(`${s.meshes.size} volume(s) 3D trouvé(s) dans le DWG${s.failed ? ` (${s.failed} illisible(s))` : ''}.`);
+        }
+      } catch (e) {
+        ctx.print(`Volumes 3D du DWG non lus : ${(e as Error).message}`);
+      }
+    }
+    const r = readDxf(text, solids);
+    const entities = await createPendingSolids(app, ctx, r.entities);
     const skipped = Object.entries(r.skipped);
-    ctx.print(`${r.entities.length} objet(s) lu(s), ${r.layers.length} calque(s).`);
+    ctx.print(`${entities.length} objet(s) lu(s), ${r.layers.length} calque(s).`);
     if (skipped.length) ctx.print(`Non importés : ${skipped.map(([k, n]) => `${k} ×${n}`).join(', ')}`);
-    return { entities: r.entities, layers: r.layers };
+    return { entities, layers: r.layers };
   }
   if (ext === 'step' || ext === 'stp') {
     await app.ensureKernel(ctx);
@@ -149,6 +166,31 @@ async function readForeign(app: AppHost, ctx: CommandContext, file: File): Promi
   if (ext === 'ifc') return readIfcEntities(app, ctx, file.name, bytes);
   if (isMeshFile(file.name)) return { entities: await readMesh(app, ctx, file.name, bytes), layers: [] };
   throw new Error(`Format non pris en charge : .${ext}`);
+}
+
+/** Volumes lus dans un DWG : créés dans le noyau comme corps maillés (un seul passage). */
+async function createPendingSolids(app: AppHost, ctx: CommandContext, entities: NewEntity[]): Promise<NewEntity[]> {
+  const pending = entities.filter(isPendingSolid);
+  if (!pending.length) return entities;
+  await app.ensureKernel(ctx);
+  const out: NewEntity[] = [];
+  let made = 0, failed = 0;
+  for (const e of entities) {
+    if (!isPendingSolid(e)) {
+      out.push(e);
+      continue;
+    }
+    try {
+      const m = finalize(e.name, { positions: Float64Array.from(e.display.positions), indices: e.display.indices }, 1);
+      const r = await app.kernel.call<SolidResult>({ op: 'meshBody', positions: m.mesh.positions, indices: m.mesh.indices, closed: m.closed });
+      out.push({ ...e, shapeId: r.shapeId, display: r.display });
+      made++;
+    } catch {
+      failed++;
+    }
+  }
+  ctx.print(`${made} volume(s) 3D importé(s)${failed ? `, ${failed} ignoré(s)` : ''}.`);
+  return out;
 }
 
 /**

@@ -291,7 +291,8 @@ const dimStyle = cmd('DIMSTYLE', 'STYLECOTE', ['DST', 'STYLESCOTE'], 'Styles de 
     title: `Style de cote « ${name} »`,
     fields: [
       { key: 'arrow', label: 'Flèches', type: 'select', value: st.arrow ?? 'closed', options: ARROWS },
-      { key: 'scale', label: 'Taille d’affichage (×)', type: 'number', value: st.scale ?? 1, min: 0.01, step: 0.25, hint: 'agrandit texte et flèches de toutes les cotes du style (ex. 2 = deux fois plus grand)' },
+      { key: 'scale', label: 'Échelle d’annotation (taille texte et flèches ×)', type: 'number', value: st.scale ?? 1, min: 0.01, step: 0.25, hint: 'plan imprimé au 1:50 → 50 ; agrandit texte et flèches de toutes les cotes du style' },
+      { key: 'measureScale', label: 'Facteur de mesure (valeur × facteur)', type: 'number', value: st.measureScale ?? 1, min: 0.0001, step: 1, hint: 'plan dessiné réduit au 1:50 → 50 pour afficher les vraies longueurs ; 1 = longueur dessinée' },
       { key: 'arrowSize', label: 'Taille des flèches', type: 'number', value: st.arrowSize ?? app.sysvars.DIMASZ, min: 0, step: 0.5 },
       { key: 'decimals', label: 'Décimales', type: 'number', value: st.decimals ?? app.sysvars.DIMDEC, min: 0, max: 8, step: 1 },
       { key: 'sep', label: 'Séparateur décimal', type: 'select', value: st.sep ?? '.', options: [{ value: '.', label: 'Point (12.5)' }, { value: ',', label: 'Virgule (12,5)' }] },
@@ -309,6 +310,7 @@ const dimStyle = cmd('DIMSTYLE', 'STYLECOTE', ['DST', 'STYLESCOTE'], 'Styles de 
     arrow: v.arrow as DimStyleDef['arrow'],
     arrowSize: Number(v.arrowSize),
     scale: Number(v.scale) > 0 && Number(v.scale) !== 1 ? Number(v.scale) : undefined,
+    measureScale: Number(v.measureScale) > 0 && Number(v.measureScale) !== 1 ? Number(v.measureScale) : undefined,
     decimals: Math.round(Number(v.decimals)),
     sep: v.sep as '.' | ',',
     prefix: String(v.prefix) || undefined,
@@ -321,6 +323,15 @@ const dimStyle = cmd('DIMSTYLE', 'STYLECOTE', ['DST', 'STYLESCOTE'], 'Styles de 
   doc.changed();
   ctx.print(`Style de cote courant : ${name}.`);
 });
+
+/** Échelles d'annotation courantes : facteur de taille des textes et flèches. */
+export const ANNOT_SCALES = [
+  ...[1, 2, 5, 10, 20, 25, 50, 75, 100, 200, 500].map((n) => ({ value: String(n), label: n === 1 ? '1:1 (taille normale)' : `1:${n}` })),
+  { value: '0.5', label: '2:1' },
+  { value: '0.2', label: '5:1' },
+  { value: 'custom', label: 'Personnalisée…' },
+];
+export const scaleChoice = (s: number) => (ANNOT_SCALES.some((o) => o.value === String(s)) ? String(s) : 'custom');
 
 /**
  * Propriétés d'une cote (clic droit sur la cote, ou PROPCOTE) : style, tolérance et ses écarts,
@@ -346,7 +357,9 @@ export async function editDimensionProps(app: AppHost, handles: string[]): Promi
             { key: 'tolMinus', label: 'Écart inférieur', type: 'number' as const, value: d.tolMinus ?? style?.tolMinus ?? 0.1, step: 0.01, hint: 'valeur positive = en dessous de la cote' },
           ]),
       { key: 'text', label: leader ? 'Texte' : 'Texte remplacé', type: 'text', value: d.textOverride ?? '', hint: leader ? '' : '<> = valeur mesurée ; vide = valeur seule (ex. « <> H7 », « 4× Ø<> »)' },
-      { key: 'scale', label: 'Taille d’affichage (×)', type: 'number', value: d.dimScale ?? style?.scale ?? 1, min: 0.01, step: 0.25, hint: 'agrandit texte et flèches ensemble (ex. 2 = deux fois plus grand)' },
+      { key: 'scale', label: 'Échelle d’annotation (taille ×)', type: 'select', value: scaleChoice(d.dimScale ?? style?.scale ?? 1), options: ANNOT_SCALES },
+      { key: 'scaleCustom', label: 'Taille personnalisée (×)', type: 'number', value: d.dimScale ?? style?.scale ?? 1, min: 0.01, step: 0.25, hint: 'utilisée si l’échelle est « Personnalisée »' },
+      ...(leader ? [] : [{ key: 'measure', label: 'Facteur de mesure (valeur ×)', type: 'number' as const, value: d.measureScale ?? style?.measureScale ?? 1, min: 0.0001, step: 1, hint: 'plan dessiné réduit au 1:50 → 50 ; 1 = longueur dessinée' }]),
       { key: 'height', label: 'Hauteur du texte', type: 'number', value: d.textHeight ?? Number(app.sysvars.DIMTXT), min: 0.01, step: 0.5 },
       ...(d.dimType === 'ordinate' ? [{ key: 'axis', label: 'Axe mesuré', type: 'select' as const, value: d.ordAxis ?? 'x', options: [{ value: 'x', label: 'X (repère vertical)' }, { value: 'y', label: 'Y (repère horizontal)' }] }] : []),
     ],
@@ -356,7 +369,8 @@ export async function editDimensionProps(app: AppHost, handles: string[]): Promi
   const tol = leader ? undefined : ((String(v.tol) || undefined) as Dim['tol']);
   const text = String(v.text ?? '');
   const height = Number(v.height);
-  const sc = Number(v.scale);
+  const sc = v.scale === 'custom' ? Number(v.scaleCustom) : Number(v.scale);
+  const ms = Number(v.measure);
   app.doc.transaction(dims.length > 1 ? 'Propriétés des cotes' : 'Propriétés de la cote', () => {
     for (const e of dims) {
       app.doc.replaceEntity(e.handle, {
@@ -365,6 +379,7 @@ export async function editDimensionProps(app: AppHost, handles: string[]): Promi
         textOverride: text === '' || text === '<>' ? undefined : text,
         ...(height > 0 ? { textHeight: height } : {}),
         ...(sc > 0 ? { dimScale: sc === (app.doc.dimStyles[v.style === 'Standard' ? 'Standard' : String(v.style)]?.scale ?? 1) ? undefined : sc } : {}),
+        ...(!leader && ms > 0 ? { measureScale: ms === (app.doc.dimStyles[v.style === 'Standard' ? 'Standard' : String(v.style)]?.measureScale ?? 1) ? undefined : ms } : {}),
         ...(e.dimType === 'ordinate' && v.axis ? { ordAxis: v.axis as 'x' | 'y' } : {}),
       } as Partial<NewEntity>);
     }

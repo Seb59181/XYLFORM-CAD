@@ -8,9 +8,10 @@
 import { LINETYPE_IDS, LINETYPES, linetypeFromDxf } from '../core/linetypes';
 import type { Vec3 } from '../core/commands/types';
 import type { Entity, HatchPattern, LayerDef, NewEntity, TextAlign, TextVAlign } from '../core/document/Document';
-import { dimensionGeometry, dimensionLabel, ellipsePoints, hatchSegments, splineFit, splinePoints, textLayout, textWidth, transformEntity } from '../core/entities/geometry';
+import { curvePoints, dimensionGeometry, dimensionLabel, ellipsePoints, hatchSegments, splineFit, splinePoints, textLayout, textWidth, transformEntity } from '../core/entities/geometry';
 import { polylineSamples } from '../core/entities/bulge';
-import { multiply, rotationZ, scaling, translation, type Affine } from '../core/math/affine';
+import { apply, determinant, multiply, rotationZ, scaling, translation, type Affine } from '../core/math/affine';
+import type { SabMesh } from './acis/sab';
 import { aciToHex, hexToAci, trueColorToHex } from './aci';
 
 // ===========================================================================
@@ -225,7 +226,50 @@ function hatchFromRaw(r: Raw, layer: string, color?: string): NewEntity | null {
   };
 }
 
+/** Entités dont les coordonnées sont dans le système de l'objet (OCS, codes 210-230). */
+const OCS_TYPES = new Set(['CIRCLE', 'ARC', 'LWPOLYLINE', 'TEXT', 'ATTRIB', 'SOLID', 'TRACE', 'INSERT', 'HATCH']);
+
+/** Miroir X (vue de dessus d'un objet d'extrusion −Z). */
+const MIRROR_X: Affine = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
+/** Applique une transformation à une entité importée (texte : position et sens de lecture). */
+function transformNew(e: NewEntity, m: Affine): NewEntity {
+  if (e.type === '3DSOLID' && !e.shapeId) {
+    // volume pas encore créé dans le noyau : on transforme son maillage
+    const src = e.display.positions;
+    const out = new Float32Array(src.length);
+    for (let k = 0; k < src.length; k += 3) {
+      const q = apply(m, { x: src[k]!, y: src[k + 1]!, z: src[k + 2]! });
+      out[k] = q.x;
+      out[k + 1] = q.y;
+      out[k + 2] = q.z;
+    }
+    let indices = e.display.indices;
+    if (determinant(m) < 0) {
+      indices = indices.slice();
+      for (let k = 0; k < indices.length; k += 3) [indices[k + 1], indices[k + 2]] = [indices[k + 2]!, indices[k + 1]!];
+    }
+    return { ...e, display: { ...e.display, positions: out, indices } };
+  }
+  if (e.type === 'TEXT' && m === MIRROR_X) return { ...e, position: { ...e.position, x: -e.position.x }, rotation: Math.PI - e.rotation };
+  return { ...e, ...transformEntity({ ...e, handle: '' } as Entity, m) } as NewEntity;
+}
+
+/**
+ * Entité invisible (code 60) ou d'une couche d'extrusion −Z : la plupart des plans dessinés en
+ * miroir ont des cercles, arcs et polylignes « vus de dessous » ; on les remet dans le repère
+ * général (sinon ils apparaissent ailleurs, symétriques par rapport à l'axe Y).
+ */
 function convert(r: Raw, blocks: Map<string, { base: Vec3; raws: Raw[] }>, depth: number, skipped: Record<string, number>): NewEntity[] {
+  if (f(r, 60) === 1) return [];
+  const out = convertOcs(r, blocks, depth, skipped);
+  if (!OCS_TYPES.has(r.type)) return out;
+  const nz = f(r, 230, 1), nx = f(r, 210), ny = f(r, 220);
+  if (nz > -0.5 || Math.abs(nx) > 0.1 || Math.abs(ny) > 0.1) return out;
+  return out.map((e) => transformNew(e, MIRROR_X));
+}
+
+function convertOcs(r: Raw, blocks: Map<string, { base: Vec3; raws: Raw[] }>, depth: number, skipped: Record<string, number>): NewEntity[] {
   const layer = s(r, 8, '0');
   const color = colorOf(r);
   const base = { layer, color };
@@ -316,44 +360,194 @@ function convert(r: Raw, blocks: Map<string, { base: Vec3; raws: Raw[] }>, depth
     }
     case 'INSERT':
     case 'ACAD_TABLE':
-    case 'DIMENSION': {
-      if (depth > 8) return [];
+    case 'DIMENSION':
+    case 'ARC_DIMENSION':
+    case 'LARGE_RADIAL_DIMENSION': {
+      if (depth > 12) return [];
       const name = s(r, 2);
-      const blk = blocks.get(name);
+      const blk = blocks.get(name) ?? blocks.get(name.toUpperCase());
+      const isDim = r.type !== 'INSERT' && r.type !== 'ACAD_TABLE';
       if (!blk) {
+        // cote sans bloc d'affichage (fichier converti) : refaite à partir de ses points
+        if (isDim) {
+          const d = dimensionFromRaw(r, base);
+          if (d) return [d];
+        }
         skipped[r.type] = (skipped[r.type] ?? 0) + 1;
         return [];
       }
-      let m: Affine;
-      if (r.type === 'DIMENSION') m = translation({ x: 0, y: 0, z: 0 });
-      else {
-        const ins = P(f(r, 10), f(r, 20), f(r, 30));
-        const sx = f(r, 41, 1), sy = f(r, 42, sx), rot = (f(r, 50) * Math.PI) / 180;
-        // échelle non uniforme approchée par sa moyenne (les cercles restent des cercles)
-        const sc = (Math.abs(sx) + Math.abs(sy)) / 2;
-        m = multiply(translation(ins), multiply(rotationZ(P(0, 0), rot), multiply(scaling(P(0, 0), sc), translation({ x: -blk.base.x, y: -blk.base.y, z: -blk.base.z }))));
-        if (sx < 0 !== sy < 0) m = multiply(m, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+      const content = parseEntities(blk.raws, blocks, skipped, depth + 1);
+      if (isDim) {
+        const out: NewEntity[] = [];
+        for (const e of content) {
+          // les points de définition des cotes (calque DEFPOINTS) ne sont pas des objets visibles
+          if (e.type === 'POINT') continue;
+          out.push({ ...e, layer: e.layer === '0' ? layer : e.layer, color: e.color ?? color } as NewEntity);
+        }
+        return out;
       }
+      const ins = P(f(r, 10), f(r, 20), f(r, 30));
+      const sx = f(r, 41, 1) || 1, sy = f(r, 42, sx) || 1, sz = f(r, 43, sx) || 1, rot = (f(r, 50) * Math.PI) / 180;
+      // réseau (MINSERT) : colonnes et rangées dans le repère tourné du bloc
+      const cols = Math.max(1, Math.min(500, f(r, 70, 1) || 1)), rows = Math.max(1, Math.min(500, f(r, 71, 1) || 1));
+      const dc = f(r, 44), dr = f(r, 45);
+      const c = Math.cos(rot), sn = Math.sin(rot);
+      const uniform = Math.abs(Math.abs(sx) - Math.abs(sy)) <= 1e-6 * Math.max(Math.abs(sx), Math.abs(sy));
+      const b = blk.base;
       const out: NewEntity[] = [];
-      for (const e of parseEntities(blk.raws, blocks, skipped, depth + 1)) {
-        // les points de définition des cotes (calque DEFPOINTS) ne sont pas des objets visibles
-        if (r.type === 'DIMENSION' && e.type === 'POINT') continue;
-        // calque 0 dans un bloc = calque de l'insertion (règle DXF)
-        const ent = { ...e, layer: e.layer === '0' ? layer : e.layer, color: e.color ?? color } as NewEntity;
-        out.push({ ...ent, ...transformEntity({ ...ent, handle: '' } as Entity, m) } as NewEntity);
+      for (let ci = 0; ci < cols; ci++)
+        for (let ri = 0; ri < rows; ri++) {
+          const ox = ins.x + c * ci * dc - sn * ri * dr, oy = ins.y + sn * ci * dc + c * ri * dr;
+          // M = T(ins) · R(rot) · S(sx, sy, sz) · T(−base)
+          const m: Affine = [c * sx, -sn * sy, 0, ox - (c * sx * b.x - sn * sy * b.y), sn * sx, c * sy, 0, oy - (sn * sx * b.x + c * sy * b.y), 0, 0, sz, ins.z - sz * b.z];
+          for (const e of content) {
+            // calque 0 dans un bloc = calque de l'insertion (règle DXF) ; couleur DuBloc = celle de l'insertion
+            let ent = { ...e, layer: e.layer === '0' ? layer : e.layer, color: e.color ?? color } as NewEntity;
+            // échelle non uniforme : les courbes deviennent des polylignes déformées exactement
+            if (!uniform && (ent.type === 'CIRCLE' || ent.type === 'ARC' || ent.type === 'ELLIPSE' || (ent.type === 'POLYLINE' && ent.bulges?.some((x) => x !== 0)))) {
+              const pls = curvePoints({ ...ent, handle: '' } as Entity);
+              for (const pl of pls) if (pl.length >= 2) out.push(transformNew({ type: 'POLYLINE', points: pl, closed: false, layer: ent.layer, color: ent.color } as NewEntity, m));
+              continue;
+            }
+            ent = transformNew(ent, m);
+            out.push(ent);
+          }
+        }
+      return out;
+    }
+    case 'LEADER': {
+      const pts: Vec3[] = [];
+      for (let i = 0; i < r.pairs.length; i++) if (r.pairs[i]!.code === 10) pts.push(P(parseFloat(r.pairs[i]!.value), parseFloat(r.pairs[i + 1]?.code === 20 ? r.pairs[i + 1]!.value : '0'), z));
+      if (pts.length < 2) return [];
+      const out: NewEntity[] = [{ ...base, type: 'POLYLINE', points: pts, closed: false }];
+      if (f(r, 71, 1) !== 0) {
+        const a = pts[0]!, q = pts[1]!, L = Math.hypot(q.x - a.x, q.y - a.y);
+        if (L > 1e-9) {
+          const ux = (q.x - a.x) / L, uy = (q.y - a.y) / L, sz = Math.min(L / 3, 2.5);
+          const t = P(a.x + ux * sz, a.y + uy * sz, a.z);
+          out.push({ ...base, type: 'HATCH', pattern: 'SOLID', scale: 1, angle: 0, boundaries: [[a, P(t.x - uy * sz * 0.18, t.y + ux * sz * 0.18, a.z), P(t.x + uy * sz * 0.18, t.y - ux * sz * 0.18, a.z)]] });
+        }
       }
       return out;
     }
+    case 'MLINE':
+      return mlineFromRaw(r, base);
+    case 'XLINE':
+    case 'RAY': {
+      // droite de construction : un long segment (10 fois l'étendue courante n'est pas connue ici)
+      const o = P(f(r, 10), f(r, 20), f(r, 30)), d = P(f(r, 11), f(r, 21), f(r, 31));
+      const L = 1e5;
+      const a = r.type === 'RAY' ? o : P(o.x - d.x * L, o.y - d.y * L, o.z - d.z * L);
+      return [{ ...base, type: 'LINE', start: a, end: P(o.x + d.x * L, o.y + d.y * L, o.z + d.z * L), guide: true }];
+    }
     case 'POLYLINE':
       return []; // traité avec ses VERTEX dans parseEntities
+    case '3DSOLID':
+    case 'REGION':
+    case 'BODY':
+    case 'SURFACE':
+    case 'PLANESURFACE':
+    case 'EXTRUDEDSURFACE':
+    case 'REVOLVEDSURFACE':
+    case 'LOFTEDSURFACE':
+    case 'SWEPTSURFACE': {
+      // volumes et surfaces des DWG 2013+ : géométrie relue à part (magasin de données du fichier)
+      const m = solidMeshes?.get(s(r, 5).toUpperCase());
+      if (!m) {
+        skipped[r.type] = (skipped[r.type] ?? 0) + 1;
+        return [];
+      }
+      return [pendingSolid(m, r.type === '3DSOLID' ? 'Volume' : r.type === 'REGION' ? 'Région' : 'Surface', base.layer, base.color ?? m.color)];
+    }
+    case 'ATTDEF':
+    case 'VIEWPORT':
+    case 'SEQEND':
+    case 'VERTEX':
+      return []; // définitions d'attributs, fenêtres de présentation : rien à dessiner
     default:
       skipped[r.type] = (skipped[r.type] ?? 0) + 1;
       return [];
   }
 }
 
+/** Cote refaite à partir de ses points de définition (bloc d'affichage absent). */
+function dimensionFromRaw(r: Raw, base: { layer: string; color?: string }): NewEntity | null {
+  const kind = f(r, 70) & 7;
+  const p10 = P(f(r, 10), f(r, 20), f(r, 30));
+  const p13 = P(f(r, 13), f(r, 23), f(r, 33)), p14 = P(f(r, 14), f(r, 24), f(r, 34));
+  const p15 = P(f(r, 15), f(r, 25), f(r, 35));
+  const text = s(r, 1);
+  const override = text && text !== '<>' ? { textOverride: decodeMText(text) } : {};
+  if (kind === 0 || kind === 1) {
+    if (Math.hypot(p14.x - p13.x, p14.y - p13.y) < 1e-12) return null;
+    const rot = (f(r, 50) * Math.PI) / 180;
+    return { ...base, type: 'DIMENSION', dimType: kind === 0 ? 'linear' : 'aligned', p1: p13, p2: p14, offsetPoint: p10, ...(kind === 0 && rot ? { rotation: rot } : {}), ...override } as NewEntity;
+  }
+  if (kind === 3 || kind === 4) {
+    // diamètre : 10 et 15 opposés ; rayon : 10 = centre, 15 = point de l'arc
+    const c = kind === 3 ? P((p10.x + p15.x) / 2, (p10.y + p15.y) / 2, p10.z) : p10;
+    return { ...base, type: 'DIMENSION', dimType: kind === 3 ? 'diameter' : 'radius', p1: c, p2: p15, offsetPoint: p15, ...override } as NewEntity;
+  }
+  return null;
+}
+
+/**
+ * Multiligne (murs dessinés en MLINE) : une polyligne par élément, décalée le long des
+ * directions d'onglet de chaque sommet.
+ */
+function mlineFromRaw(r: Raw, base: { layer: string; color?: string }): NewEntity[] {
+  const ps = r.pairs;
+  const n = f(r, 73, 2) || 2;
+  const closed = (f(r, 71) & 2) === 2;
+  const lines: Vec3[][] = Array.from({ length: n }, () => []);
+  for (let i = 0; i < ps.length; i++) {
+    if (ps[i]!.code !== 11) continue;
+    const v = P(parseFloat(ps[i]!.value), parseFloat(ps[i + 1]?.value ?? '0'), parseFloat(ps[i + 2]?.code === 31 ? ps[i + 2]!.value : '0'));
+    let j = i + 1;
+    while (j < ps.length && ps[j]!.code !== 13) j++;
+    if (j >= ps.length) break;
+    const miter = P(parseFloat(ps[j]!.value), parseFloat(ps[j + 1]?.value ?? '0'));
+    j++;
+    for (let e = 0; e < n; e++) {
+      while (j < ps.length && ps[j]!.code !== 74 && ps[j]!.code !== 11) j++;
+      if (j >= ps.length || ps[j]!.code !== 74) break;
+      const cnt = parseInt(ps[j]!.value, 10);
+      j++;
+      const params: number[] = [];
+      for (let k = 0; k < cnt && j < ps.length; j++) if (ps[j]!.code === 41) params.push(parseFloat(ps[j]!.value)), k++;
+      const off = params[0] ?? 0;
+      lines[e]!.push(P(v.x + miter.x * off, v.y + miter.y * off, v.z));
+    }
+    i = j - 1;
+  }
+  return lines.filter((l) => l.length >= 2).map((points) => ({ ...base, type: 'POLYLINE', points, closed }) as NewEntity);
+}
+
 /** Styles de texte du fichier (table STYLE) : facteur de largeur. */
 let textStyles = new Map<string, { widthFactor: number; height: number }>();
+/** Maillages des volumes du DWG en cours de lecture, par handle. */
+let solidMeshes: Map<string, SabMesh> | null = null;
+
+/**
+ * Volume importé d'un DWG, en attente de création dans le noyau (`shapeId` vide) : l'appelant
+ * le remplace par un corps maillé (voir `isPendingSolid`).
+ */
+function pendingSolid(m: SabMesh, name: string, layer: string, color?: string): NewEntity {
+  const z = { x: 0, y: 0, z: 0 };
+  return {
+    type: '3DSOLID',
+    name,
+    layer,
+    ...(color ? { color } : {}),
+    shapeId: '',
+    display: { positions: m.positions, indices: m.indices, faceIds: new Uint32Array(0), edgePoints: new Float32Array(0), edgeOffsets: new Uint32Array(0), volume: 0, area: 0, bbox: { min: z, max: z }, faceCount: m.faces, edgeCount: 0, solidCount: 1 },
+  } as NewEntity;
+}
+
+/** Volume lu dans un DWG mais pas encore créé dans le noyau. */
+export function isPendingSolid(e: NewEntity): e is Extract<NewEntity, { type: '3DSOLID' }> {
+  return e.type === '3DSOLID' && !e.shapeId;
+}
 
 const H_ALIGN: TextAlign[] = ['left', 'center', 'right'];
 
@@ -556,8 +750,12 @@ function parseEntities(raws: Raw[], blocks: Map<string, { base: Vec3; raws: Raw[
         skipped['MAILLAGE'] = (skipped['MAILLAGE'] ?? 0) + 1;
         continue;
       }
-      if (verts.length >= 2)
-        out.push({ type: 'POLYLINE', points: verts, closed: (flags & 1) === 1, bulges: bulges.some((b) => b !== 0) ? bulges : undefined, layer: s(r, 8, '0'), color: colorOf(r) });
+      if (verts.length >= 2 && f(r, 60) !== 1) {
+        let pl: NewEntity = { type: 'POLYLINE', points: verts, closed: (flags & 1) === 1, bulges: bulges.some((b) => b !== 0) ? bulges : undefined, layer: s(r, 8, '0'), color: colorOf(r) };
+        // polyligne 2D d'extrusion −Z (OCS) : remise dans le repère général
+        if (!(flags & 8) && f(r, 230, 1) < -0.5) pl = transformNew(pl, MIRROR_X);
+        out.push(pl);
+      }
       continue;
     }
     if (r.type === 'VERTEX' || r.type === 'SEQEND') continue;
@@ -567,7 +765,8 @@ function parseEntities(raws: Raw[], blocks: Map<string, { base: Vec3; raws: Raw[
   return out;
 }
 
-export function readDxf(text: string): DxfImport {
+export function readDxf(text: string, solids?: Map<string, SabMesh>): DxfImport {
+  solidMeshes = solids ?? null;
   const pairs = pairsOf(text);
   const layers: LayerDef[] = [];
   const blocks = new Map<string, { base: Vec3; raws: Raw[] }>();
@@ -614,8 +813,12 @@ export function readDxf(text: string): DxfImport {
         } else cur?.raws.push(r);
       }
     } else if (name === 'ENTITIES') {
-      const raws = splitEntities(pairs, i + 2, end).filter((r) => !s(r, 67) || s(r, 67) === '0'); // espace objet uniquement
-      entities = parseEntities(raws, blocks, skipped);
+      const all = splitEntities(pairs, i + 2, end);
+      // espace objet ; si le dessin n'est que dans l'espace papier (présentation), on prend celui-ci
+      const model = all.filter((r) => !s(r, 67) || s(r, 67) === '0');
+      const hasModel = model.some((r) => !['VIEWPORT', 'SEQEND', 'VERTEX', 'ATTRIB'].includes(r.type));
+      entities = parseEntities(hasModel ? model : all.filter((r) => r.type !== 'VIEWPORT'), blocks, skipped);
+      if (!hasModel && all.length) skipped['(dessin pris dans l’espace papier)'] = 1;
     }
     i = end;
   }

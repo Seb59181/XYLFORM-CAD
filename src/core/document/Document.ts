@@ -129,6 +129,8 @@ export type Entity =
       textHeight?: number;
       /** Taille d'affichage de la cote (texte, flèches) ; absente = celle du style. */
       dimScale?: number;
+      /** Échelle de mesure de la cote (valeur affichée × facteur) ; absente = celle du style. */
+      measureScale?: number;
     })
   /** `primitive` : primitive d'origine (cotes modifiables dans la palette Propriétés). */
   | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo })
@@ -318,6 +320,11 @@ export interface DimStyleDef {
   arrowSize?: number;
   /** Taille d'affichage des cotes du style (texte et flèches), 1 = normale. */
   scale?: number;
+  /**
+   * Échelle de mesure : la valeur affichée = longueur dessinée × ce facteur (plan dessiné à
+   * l'échelle 1:50 → 50). 1 par défaut.
+   */
+  measureScale?: number;
   decimals?: number;
   sep?: '.' | ',';
   prefix?: string;
