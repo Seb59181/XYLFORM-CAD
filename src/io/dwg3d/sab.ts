@@ -179,7 +179,7 @@ export function sabToMesh(data: Uint8Array, start = 0): SabMesh | null {
   const parsed = parseSab(data, start);
   if (!parsed) return null;
   const { recs, header } = parsed;
-  // ASM / ACIS 7+ : un pointeur supplémentaire après l'identifiant
+  // format 7 et suivants : un pointeur supplémentaire après l'identifiant
   const o = header.version >= 700 ? 1 : 0;
   const at = (i: number): Rec | undefined => (i >= 0 ? recs[i] : undefined);
   const ptr = (r: Rec | undefined, i: number) => {

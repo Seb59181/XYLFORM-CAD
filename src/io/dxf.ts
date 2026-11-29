@@ -11,7 +11,7 @@ import type { Entity, HatchPattern, LayerDef, NewEntity, TextAlign, TextVAlign }
 import { curvePoints, dimensionGeometry, dimensionLabel, ellipsePoints, hatchSegments, splineFit, splinePoints, textLayout, textWidth, transformEntity } from '../core/entities/geometry';
 import { polylineSamples } from '../core/entities/bulge';
 import { apply, determinant, multiply, rotationZ, scaling, translation, type Affine } from '../core/math/affine';
-import type { SabMesh } from './acis/sab';
+import type { SabMesh } from './dwg3d/sab';
 import { aciToHex, hexToAci, trueColorToHex } from './aci';
 
 // ===========================================================================

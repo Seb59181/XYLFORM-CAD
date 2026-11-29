@@ -8,7 +8,7 @@ import { isPendingSolid, readDxf } from '../src/io/dxf';
 import { dimensionLabel } from '../src/core/entities/geometry';
 import { standardHole } from '../src/core/geometry/holes';
 import type { Entity } from '../src/core/document/Document';
-import type { SabMesh } from '../src/io/acis/sab';
+import type { SabMesh } from '../src/io/dwg3d/sab';
 
 /** DXF minimal à partir de groupes (code, valeur). */
 const dxf = (sections: { blocks?: string[][]; entities: string[][] }) => {

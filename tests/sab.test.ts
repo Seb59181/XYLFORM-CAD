@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseSab, sabToMesh } from '../src/io/acis/sab';
-import { acdsBlobs } from '../src/io/acis/dwgSolids';
+import { parseSab, sabToMesh } from '../src/io/dwg3d/sab';
+import { acdsBlobs } from '../src/io/dwg3d/dwgSolids';
 
 /** Écrit un bloc SAB minimal (format ASM 7+) : un cube de côté `a` décalé par une transformation. */
 function cubeSab(a: number, shift: [number, number, number]): Uint8Array {

@@ -8,7 +8,7 @@ import { mergeMeshes, type IndexedMesh } from '../../core/mesh/IndexedMesh';
 import { NonManifoldError } from '../../core/mesh/ManifoldCheck';
 import { curvePoints, dimensionGeometry, dimensionLabel, hatchSegments, TEXT_CAP, textBox, textLayout } from '../../core/entities/geometry';
 import { isPendingSolid, readDxf, writeDxf } from '../../io/dxf';
-import type { SabMesh } from '../../io/acis/sab';
+import type { SabMesh } from '../../io/dwg3d/sab';
 import { exportStlBinary } from '../../io/exporters/StlExporter';
 import { exportThreeMf } from '../../io/exporters/ThreeMfExporter';
 import type { LengthUnit } from '../../io/exporters/PrintPreparation';
@@ -138,7 +138,7 @@ async function readForeign(app: AppHost, ctx: CommandContext, file: File): Promi
     let solids: Map<string, SabMesh> | undefined;
     if (ext === 'dwg') {
       try {
-        const { readDwgSolids } = await import('../../io/acis/dwgSolids');
+        const { readDwgSolids } = await import('../../io/dwg3d/dwgSolids');
         const s = readDwgSolids(bytes);
         if (s?.meshes.size) {
           solids = s.meshes;
