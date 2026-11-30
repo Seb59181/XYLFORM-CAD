@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { promptAxis, type PromptSpec, type Vec3 } from '../core/commands/types';
-import type { Entity } from '../core/document/Document';
+import type { Entity, NewEntity } from '../core/document/Document';
 import { intersectionsWith } from '../core/entities/edit';
 import { constrainDyn, dynLayout } from '../core/commands/dynInput';
 import { SNAP_LABEL, snapPoints, type SnapKind } from '../core/entities/geometry';
@@ -23,6 +23,7 @@ import { ask } from '../core/commands';
 import { cmd, outlines } from './commands/helpers';
 import type { AppHost, MenuItem } from './AppHost';
 import { editConstraintExpression } from './commands/constraints';
+import { editDimensionProps } from './commands/dimensions';
 
 export interface OverlayState {
   cursor: { x: number; y: number } | null;
@@ -1197,6 +1198,19 @@ export class Interaction {
    */
   private onRightDown(e: PointerEvent): void {
     if (this.right) clearTimeout(this.right.timer);
+    // clic droit sur une cote (hors commande) : son menu tout de suite, avec ses propriétés
+    if (this.app.processor.isIdle && !this.app.input && !this.navMode) {
+      const p = this.local(e);
+      this.updateMatrix();
+      const hit = this.pickAt(p.x, p.y, { filter: (h) => this.app.doc.get(h)?.type === 'DIMENSION' });
+      if (hit) {
+        this.right = null;
+        // la cote rejoint la sélection (plusieurs cotes sélectionnées : réglées ensemble)
+        if (!this.app.selection.has(hit.handle)) this.app.selection.set([hit.handle]);
+        this.showMenu(e.clientX, e.clientY);
+        return;
+      }
+    }
     const delay = this.app.settings.rightClickDelay;
     const at = { x: e.clientX, y: e.clientY };
     if (delay <= 0) {
@@ -1277,6 +1291,41 @@ export class Interaction {
     }
 
     const sel = app.selection.list();
+    const dims = sel.filter((h) => app.doc.get(h)?.type === 'DIMENSION');
+    if (dims.length) {
+      // cote(s) sélectionnée(s) : réglages en tête du menu
+      const first = app.doc.get(dims[0]!) as Extract<Entity, { type: 'DIMENSION' }>;
+      const setAll = (patch: Partial<NewEntity>, label: string) => app.doc.transaction(label, () => dims.forEach((h) => app.doc.replaceEntity(h, patch)));
+      items.push({ label: dims.length > 1 ? `Propriétés des ${dims.length} cotes…` : 'Propriétés de la cote…', icon: 'pal-props', action: () => void editDimensionProps(app, dims) });
+      items.push({
+        label: 'Style de cote',
+        children: [
+          ...Object.keys(app.doc.dimStyles).map((n) => ({ label: n, checked: (first.dimStyle ?? 'Standard') === n, action: () => setAll({ dimStyle: n === 'Standard' ? undefined : n } as Partial<NewEntity>, 'Style de cote') })),
+          { label: '', separator: true },
+          { label: 'Gérer les styles…', action: () => app.run('STYLECOTE') },
+        ],
+      });
+      if (first.dimType !== 'leader')
+        items.push({
+          label: 'Tolérance',
+          children: (
+            [
+              ['', 'Celle du style'],
+              ['none', 'Aucune'],
+              ['symmetric', 'Symétrique (±)'],
+              ['deviation', 'Écarts (+/−)'],
+              ['limits', 'Limites (max / min)'],
+            ] as const
+          ).map(([v, label]) => ({ label, checked: (first.tol ?? '') === v, action: () => setAll({ tol: v || undefined } as Partial<NewEntity>, 'Tolérance de cote') })),
+        });
+      items.push({
+        label: 'Modifier le texte…',
+        action: () =>
+          void app.ui.prompt('Texte de la cote', first.textOverride ?? '<>', '<> = valeur mesurée').then((t) => t !== null && setAll({ textOverride: t === '<>' || t === '' ? undefined : t } as Partial<NewEntity>, 'Texte de cote')),
+      });
+      items.push({ label: 'Valeur mesurée seule', disabled: !dims.some((h) => (app.doc.get(h) as typeof first).textOverride), action: () => setAll({ textOverride: undefined } as Partial<NewEntity>, 'Texte de cote') });
+      sep();
+    }
     const last = proc.lastCommandName;
     const recent = [...proc.history.entries()].reverse().map((c) => c.trim().toUpperCase()).filter((c, i, a) => c && a.indexOf(c) === i).slice(0, 8);
     items.push({ label: last ? `Répéter ${last}` : 'Répéter', action: () => proc.submit(''), shortcut: 'Entrée', disabled: !last });

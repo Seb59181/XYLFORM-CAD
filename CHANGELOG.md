@@ -5,6 +5,28 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.8.0 — 29 novembre 2026
+
+Xylform CAD 1.8.0 : barre de menus classique, calque courant toujours visible, propriétés des cotes au clic droit, rendu photoréaliste plus propre et plus réaliste, ouverture rapide des grands dessins avec barre d'avancement, contrôle complet du code.
+
+- **Barre de menus** au-dessus du ruban : **Fichier, Édition, Vue, Insertion, Format, Outils, Dessin, Cotation, Modifier, Fenêtre, Aide**. Toutes les commandes s'y retrouvent par thème, avec leurs raccourcis clavier ; le menu Fenêtre liste les dessins ouverts. Elle se masque ou s'affiche dans **Vue › Interface › Barre de menus**.
+- **Calque courant toujours visible** à droite des onglets du ruban, quel que soit l'onglet ouvert : avec des objets sélectionnés, la même liste affiche **le calque des objets sélectionnés** (« \*VARIE\* » s'ils sont sur plusieurs calques) et choisir un autre calque les y déplace. Le calque courant est coché dans la liste ; **Rendre « … » courant** reprend le calque de la sélection comme calque courant. Activer, geler ou verrouiller un calque directement depuis la liste.
+- **Clic droit sur une cote** : la cote est sélectionnée et le menu propose **Propriétés de la cote…** (style, tolérance et écarts, texte remplacé, hauteur du texte, axe des cotes ordonnées), le choix direct du **style de cote** et de la **tolérance**, **Modifier le texte…** et **Valeur mesurée seule**. Aussi par la commande **`PROPCOTE`** et le menu Cotation.
+- **Taille d'affichage des cotes** : un facteur (×) agrandit ou réduit ensemble le texte et les flèches d'une cote, réglable dans **Propriétés de la cote…** (clic droit), dans la palette Propriétés, et pour toutes les cotes d'un style dans **Gérer les styles…** (une cote garde son propre réglage s'il en a un). Repris par l'impression, le PDF, le SVG et la décomposition.
+
+- **Rendu lancer de rayons (`RAYONS`) nettement plus propre et plus réaliste** :
+  - **Débruitage intelligent** : le grain est lissé à l'aide d'une image de guidage (normales, profondeur et couleur propre des matières) tracée sans bruit à la caméra du rendu. Arêtes, coins, ombres nettes et dessin des textures (bois, briques, carrelage, pelouse) restent nets ; les points trop brillants isolés (« lucioles ») disparaissent. Une image propre s'obtient en quelques dizaines de passes au lieu de plusieurs centaines ; le lissage s'efface de lui-même quand l'image converge.
+  - **Ciel physique accordé au soleil** : en extérieur (ambiance Extérieur de `LUMIERES`, ou fond **Ciel physique** dans la fenêtre du rendu), le ciel est calculé pour la position réelle du soleil de la scène (bleu en hauteur, clair vers l'horizon, plus chaud côté soleil) ; il éclaire la maquette et se voit à travers les vitrages.
+  - **Tonalité** au choix : **Photo** (contrastée, par défaut), **Douce** (garde le détail des ciels et des contre-jours), **Neutre** (couleurs exactes des matières). Tonalité et exposition s'appliquent tout de suite, sans relancer le calcul.
+  - **Profondeur de champ** (f/1,4 à f/11) : flou d'objectif à l'échelle réelle du dessin, mise au point sur le centre de la vue.
+  - **Verre d'épaisseur réelle** : l'épaisseur de chaque vitrage est mesurée sur la pièce, quelle que soit son orientation ; une vitre reste claire, un bloc de verre épais se teinte.
+  - Matières : reflet physique des peintures, plastiques, bois et pierres ; métaux polis sans reflets parasites.
+- **Ouverture des grands dessins jusqu'à 4 fois plus rapide** (maison 3D, assemblage) : le `.xcad` garde une copie du maillage d'affichage de chaque solide, les solides sont relus par paquets et ne sont plus recontrôlés à l'ouverture (ils l'ont été à leur création). Mesuré jusqu'à l'affichage : maison de 300 solides 7,9 s → 3,2 s, de 1000 solides 24 s → 9 s. Les dessins des versions précédentes s'ouvrent aussi plus vite (≈ 2 fois) ; ils gagnent le reste une fois réenregistrés.
+- **Barre d'avancement à l'ouverture** : nombre de solides chargés et pourcentage, démarrage du noyau 3D ; aussi pendant l'import d'un fichier IFC.
+- Reprise après un arrêt du calcul 3D (Échap, bouton Arrêter) plus rapide sur les grands dessins.
+- Un solide illisible dans un fichier n'empêche plus d'ouvrir le reste du dessin (il est signalé et ignoré).
+- Contrôle du code : DXF/DWG contenant un bloc de plusieurs centaines de milliers d'objets et sélection d'arêtes par côté sur un très gros corps maillé (scripts) ne peuvent plus faire planter la commande.
+
 ## 1.7.1 — 28 novembre 2026
 
 Xylform CAD 1.7.1 : la version installée et la recherche des mises à jour dans l'Aide.

@@ -12,6 +12,8 @@ import { promptAxis } from '../core/commands/types';
 import { dynLayout, splitDyn } from '../core/commands/dynInput';
 import { CadViewport, type StandardView } from '../render/CadViewport';
 import { SceneSync } from '../render/SceneSync';
+import { drawingUnit } from '../app/printCheck';
+import { MM_PER_UNIT, type LengthUnit } from '../io/exporters/PrintPreparation';
 import type { ViewportLayout, VisualStyle } from '../app/AppHost';
 import { AuxViewport } from './AuxViewport';
 import { CommandLine, PromptText } from './CommandLine';
@@ -106,6 +108,7 @@ export function Viewport() {
               return e && 'material' in e ? materialById(e.material as string | undefined) : undefined;
             },
             screenColor: '#212830',
+            mmPerUnit: MM_PER_UNIT[drawingUnit(app.sysvars.INSUNITS) as LengthUnit] ?? 1,
           },
           settings,
         );

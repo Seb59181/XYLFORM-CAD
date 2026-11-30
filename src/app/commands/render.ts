@@ -177,7 +177,7 @@ const texture = cmd('TEXTURE', 'TEXTURE', ['TEXTURES', 'PLAQUER'], 'Plaque une i
 });
 
 /** Image de couleur d'un matériau de la bibliothèque, ajoutée au dessin une seule fois. */
-async function libraryTextureRef(app: AppHost, lib: LibraryTexture): Promise<string> {
+export async function libraryTextureRef(app: AppHost, lib: LibraryTexture): Promise<string> {
   const known = Object.values(app.doc.textures).find((t) => t.library === lib.id);
   if (known) return known.id;
   const res = await fetch(libraryUrl(lib.id, 'couleur'));
@@ -390,6 +390,8 @@ export function raytraceDefaults(app: AppHost, p: Partial<RaytraceSettings> = {}
     softness: 35,
     denoise: true,
     exposure: env.exposure,
+    toneMapping: 'aces',
+    fStop: 0,
     ...p,
   };
 }

@@ -69,7 +69,7 @@ export function paintPatch(src: Entity, dst: Entity, props: readonly PaintProp[]
     for (const k of ['height', 'widthFactor', 'lineSpacing', 'rotation'] as const) if (dst[k] !== src[k]) p[k] = src[k];
   }
   if (src.type === 'DIMENSION' && dst.type === 'DIMENSION' && has('dimension')) {
-    for (const k of ['dimStyle', 'textHeight', 'tol', 'tolPlus', 'tolMinus'] as const) if (dst[k] !== src[k]) p[k] = src[k];
+    for (const k of ['dimStyle', 'textHeight', 'dimScale', 'tol', 'tolPlus', 'tolMinus'] as const) if (dst[k] !== src[k]) p[k] = src[k];
   }
   if (src.type === 'HATCH' && dst.type === 'HATCH' && has('hatch')) {
     for (const k of ['pattern', 'scale', 'angle', 'color2'] as const) if (dst[k] !== src[k]) p[k] = src[k];

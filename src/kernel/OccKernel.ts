@@ -302,7 +302,7 @@ export class OccKernel {
   }
 
   /** Résumé sans maillage (mode `lazy`). */
-  private summary(shape: any, volume: number, solidCount: number): DisplayMesh {
+  private summary(shape: any, volume: number, solidCount: number, withBox = true): DisplayMesh {
     return {
       positions: new Float32Array(0),
       indices: new Uint32Array(0),
@@ -311,7 +311,7 @@ export class OccKernel {
       edgeOffsets: new Uint32Array(0),
       volume,
       area: 0,
-      bbox: this.bbox(shape),
+      bbox: withBox ? this.bbox(shape) : { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } },
       faceCount: 0,
       edgeCount: 0,
       solidCount,
@@ -1378,7 +1378,13 @@ export class OccKernel {
     return data;
   }
 
-  loadBrep(data: Uint8Array): SolidResult {
+  /**
+   * Solide enregistré : déjà contrôlé (et réparé au besoin) à sa création, il n'est pas recontrôlé
+   * (le contrôle géométrique complet coûtait plus de la moitié du temps d'ouverture d'un dessin).
+   * `withDisplay: false` : le maillage d'affichage est déjà connu (copie enregistrée dans le
+   * fichier, reprise après redémarrage du noyau) : il n'est ni recalculé ni relu.
+   */
+  loadBrep(data: Uint8Array, withDisplay = true): SolidResult {
     const oc = this.oc;
     if (isMeshData(data)) return this.storeMesh(loadMeshBody(data));
     const path = `/load_${Date.now()}.brep`;
@@ -1387,7 +1393,11 @@ export class OccKernel {
     const ok = oc.BinTools.Read_2(shape, path, this.progress());
     oc.FS.unlink(path);
     if (!ok) throw new KernelError('Solide illisible dans le fichier.');
-    return this.finish(shape);
+    if (!withDisplay) {
+      const solids = this.solidCount(shape);
+      return { shapeId: this.store(shape), display: this.summary(shape, 0, solids, false), warnings: [] };
+    }
+    return this.finish(shape, [], undefined, true);
   }
 }
 

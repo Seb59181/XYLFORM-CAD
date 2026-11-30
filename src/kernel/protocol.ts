@@ -68,7 +68,10 @@ export type KernelOp =
   /** Corps maillé → solide B-rep (CONVSOLIDE). */
   | { op: 'convertToSolid'; shapeId: string; merge: boolean }
   | { op: 'saveBrep'; shapeId: string }
-  | { op: 'loadBrep'; data: Uint8Array }
+  /** `display: false` : forme chargée sans maillage d'affichage (déjà connu : ouverture, reprise). */
+  | { op: 'loadBrep'; data: Uint8Array; display?: boolean }
+  /** Plusieurs solides d'un coup (ouverture d'un dessin) : un seul aller-retour avec le noyau. */
+  | { op: 'loadBreps'; items: { data: Uint8Array; display?: boolean }[] }
   /**
    * Projection à lignes cachées (mise en plan) : arêtes vues depuis `dir` (vers l'observateur),
    * exprimées dans le repère de la vue (x = `xDir`, y = dir × xDir).

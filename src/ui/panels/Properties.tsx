@@ -323,6 +323,9 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
           <Row label="Hauteur du texte">
             <NumInput value={e.textHeight ?? app.sysvars.DIMTXT} onCommit={(textHeight) => textHeight > 0 && set({ textHeight })} />
           </Row>
+          <Row label="Taille d’affichage (×)">
+            <NumInput value={e.dimScale ?? app.doc.dimStyleFor(e)?.scale ?? 1} onCommit={(dimScale) => dimScale > 0 && set({ dimScale })} />
+          </Row>
         </>
       );
     case 'UNDERLAY': {

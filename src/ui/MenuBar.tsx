@@ -1,0 +1,537 @@
+/**
+ * Barre de menus déroulants classique, au-dessus du ruban : Fichier, Édition, Vue, Insertion,
+ * Format, Outils, Dessin, Cotation, Modifier, Fenêtre, Aide. Chaque entrée lance une commande
+ * existante (avec ses premières réponses au besoin) ou une action de l'interface ; le ruban reste
+ * disponible. Masquable par Vue › Barre de menus, à réafficher par l'onglet Vue du ruban
+ * (Interface › Barre de menus) ; réglage mémorisé.
+ *
+ * Une fois un menu ouvert, survoler un autre titre l'ouvre à sa place ; Échap ou un clic ailleurs
+ * le ferme.
+ */
+import { useRef, useState } from 'react';
+import type { AppHost, MenuItem } from '../app/AppHost';
+import type { StandardView } from '../render/CadViewport';
+import { useHost } from './context';
+import { ContextMenu } from './Dialogs';
+
+/** Entrée d'un menu : commande (texte ou suite de réponses), action, sous-menu ou séparateur. */
+export interface MenuEntry {
+  label: string;
+  cmd?: string | string[];
+  action?: (app: AppHost) => void;
+  shortcut?: string;
+  icon?: string;
+  checked?: (app: AppHost) => boolean;
+  /** Seulement dans l'espace 3D. */
+  only3d?: boolean;
+  children?: MenuEntry[];
+}
+
+export type MenuDef = { label: string; items: (MenuEntry | '-')[] };
+
+const view = (v: StandardView) => (app: AppHost) => app.viewport?.setView(v);
+const style = (s: AppHost['settings']['visualStyle'], label: string): MenuEntry => ({ label, action: (app) => app.set('visualStyle', s), checked: (app) => app.settings.visualStyle === s, only3d: true });
+
+export const MENUS: MenuDef[] = [
+  {
+    label: 'Fichier',
+    items: [
+      { label: 'Nouveau', cmd: 'NOUVEAU', shortcut: 'Ctrl+N', icon: 'new' },
+      { label: 'Ouvrir…', cmd: 'OUVRIR', shortcut: 'Ctrl+O', icon: 'open' },
+      { label: 'Fermer', cmd: 'FERMER' },
+      { label: 'Fermer tout', cmd: 'FERMERTOUT' },
+      '-',
+      { label: 'Enregistrer', cmd: 'ENREG', shortcut: 'Ctrl+S', icon: 'save' },
+      { label: 'Enregistrer sous…', cmd: 'ENREGSOUS', shortcut: 'Ctrl+Maj+S', icon: 'saveas' },
+      { label: 'Enregistrer tout', cmd: 'ENREGTOUT' },
+      '-',
+      { label: 'Importer (DWG, DXF, STEP, STL, 3MF, IFC)…', cmd: 'IMPORTER', icon: 'import' },
+      { label: 'Attacher un fond de plan…', cmd: 'ATTACHER', icon: 'xref-attach' },
+      {
+        label: 'Exporter',
+        children: [
+          { label: 'STL (impression 3D)…', cmd: 'EXPORTSTL', icon: 'stl' },
+          { label: '3MF (impression 3D)…', cmd: 'EXPORT3MF', icon: '3mf' },
+          { label: 'STEP…', cmd: 'EXPORTSTEP' },
+          { label: 'IFC (BIM)…', cmd: 'EXPORTIFC' },
+          { label: 'DXF…', cmd: 'EXPORTDXF' },
+          { label: 'SVG…', cmd: 'EXPORTSVG' },
+          { label: 'Image PNG de la vue…', cmd: 'CAPTURE' },
+        ],
+      },
+      { label: 'Imprimer / PDF…', cmd: 'EXPORTPDF' },
+      { label: 'Mise en plan', cmd: 'MISEENPLAN', only3d: true },
+      '-',
+      { label: 'Récupération des dessins', cmd: 'RECUPDESSIN' },
+      { label: 'Sauvegarde automatique…', cmd: 'TEMPSSAUV' },
+      { label: 'Purger', cmd: 'PURGER' },
+    ],
+  },
+  {
+    label: 'Édition',
+    items: [
+      { label: 'Annuler', cmd: 'ANNULER', shortcut: 'Ctrl+Z', icon: 'undo' },
+      { label: 'Rétablir', cmd: 'RETABLIR', shortcut: 'Ctrl+Y', icon: 'redo' },
+      '-',
+      { label: 'Couper', cmd: 'COUPERPP', shortcut: 'Ctrl+X' },
+      { label: 'Copier', cmd: 'COPIERPP', shortcut: 'Ctrl+C' },
+      { label: 'Copier avec point de base', cmd: 'COPIERBASE' },
+      { label: 'Coller', cmd: 'COLLERPP', shortcut: 'Ctrl+V' },
+      { label: 'Coller aux coordonnées d’origine', cmd: 'COLLERORIG' },
+      '-',
+      { label: 'Effacer', cmd: 'EFFACER', shortcut: 'Suppr' },
+      { label: 'Tout sélectionner', cmd: 'TOUTSEL', shortcut: 'Ctrl+A' },
+      { label: 'Sélection rapide…', cmd: 'SELECTRAPIDE' },
+      { label: 'Sélectionner les semblables', cmd: 'SELECTSIMILAIRE' },
+      { label: 'Rechercher et remplacer…', cmd: 'RECHERCHER' },
+    ],
+  },
+  {
+    label: 'Vue',
+    items: [
+      { label: 'Régénérer', cmd: 'REGEN' },
+      {
+        label: 'Zoom',
+        children: [
+          { label: 'Étendu', action: (app) => app.viewport?.zoomExtents(), icon: 'zoom-ext' },
+          { label: 'Fenêtre', cmd: ['ZOOM', 'F'], icon: 'zoom-win' },
+          { label: 'Avant', action: (app) => app.viewport?.zoomFactor(1.6), icon: 'zoom-in' },
+          { label: 'Arrière', action: (app) => app.viewport?.zoomFactor(1 / 1.6), icon: 'zoom-out' },
+        ],
+      },
+      { label: 'Panoramique', cmd: 'PAN', icon: 'pan' },
+      {
+        label: 'Vues 3D',
+        only3d: true,
+        children: [
+          { label: 'Dessus', action: view('TOP') },
+          { label: 'Dessous', action: view('BOTTOM') },
+          { label: 'Face', action: view('FRONT') },
+          { label: 'Arrière', action: view('BACK') },
+          { label: 'Gauche', action: view('LEFT') },
+          { label: 'Droite', action: view('RIGHT') },
+          { label: 'Isométrique SO', action: view('SWISO') },
+          { label: 'Isométrique SE', action: view('SEISO') },
+          { label: 'Isométrique NE', action: view('NEISO') },
+          { label: 'Isométrique NO', action: view('NWISO') },
+        ],
+      },
+      { label: 'Vues nommées…', cmd: 'VUESNOMMEES' },
+      {
+        label: 'Projection',
+        only3d: true,
+        children: [
+          { label: 'Perspective', action: (app) => app.set('projection', 'perspective'), checked: (app) => app.settings.projection === 'perspective' },
+          { label: 'Parallèle', action: (app) => app.set('projection', 'orthographic'), checked: (app) => app.settings.projection === 'orthographic' },
+        ],
+      },
+      {
+        label: 'Styles visuels',
+        only3d: true,
+        children: [style('realistic', 'Réaliste'), style('shaded', 'Ombré'), style('wireframe', 'Filaire'), style('xray', 'Rayons X'), style('technical', 'Technique'), style('photo', 'Photoréaliste')],
+      },
+      {
+        label: 'Rendu',
+        only3d: true,
+        children: [
+          { label: 'Rendu de l’image…', cmd: 'RENDU' },
+          { label: 'Lancer de rayons (photo)…', cmd: 'RAYONS', icon: 'raytrace' },
+          { label: 'Lumières et ambiance…', cmd: 'LUMIERES' },
+        ],
+      },
+      { label: 'Présentation', cmd: ['PRESENTATION', 'M'] },
+      '-',
+      { label: 'Isoler les objets', cmd: 'ISOLER' },
+      { label: 'Masquer les objets', cmd: 'MASQUEROBJETS' },
+      { label: 'Afficher tous les objets', cmd: 'AFFICHERTOUT' },
+      '-',
+      { label: 'Espace 2D', action: (app) => app.set('workspace', '2d'), checked: (app) => app.settings.workspace === '2d' },
+      { label: 'Espace 3D', action: (app) => app.set('workspace', '3d'), checked: (app) => app.settings.workspace === '3d' },
+      { label: 'Barre de menus', action: (app) => app.set('menuBar', !app.settings.menuBar), checked: (app) => app.settings.menuBar },
+      { label: 'Onglets des dessins', action: (app) => app.set('fileTabs', !app.settings.fileTabs), checked: (app) => app.settings.fileTabs },
+      { label: 'Écran épuré', action: (app) => app.toggleCleanScreen(), shortcut: 'Ctrl+0' },
+      { label: 'Thème clair', action: (app) => app.set('uiTheme', app.settings.uiTheme === 'light' ? 'dark' : 'light'), checked: (app) => app.settings.uiTheme === 'light' },
+    ],
+  },
+  {
+    label: 'Insertion',
+    items: [
+      { label: 'Bloc…', cmd: 'INSERER' },
+      { label: 'Pièce de la bibliothèque…', cmd: 'INSERERPIECE', only3d: true },
+      { label: 'Mes composants…', cmd: 'MESCOMPOSANTS', only3d: true },
+      '-',
+      { label: 'Fond de plan (DWG, DXF, PDF, image)…', cmd: 'ATTACHER', icon: 'xref-attach' },
+      { label: 'Références externes', cmd: 'REFEXT' },
+      { label: 'Importer…', cmd: 'IMPORTER', icon: 'import' },
+      '-',
+      { label: 'Texte', cmd: 'TEXTE' },
+      { label: 'Texte 3D…', cmd: 'TEXTE3D', only3d: true },
+      { label: 'Lumière', cmd: 'LUMIERE', only3d: true },
+      { label: 'Liaison (assemblage)', cmd: 'LIAISON', only3d: true },
+    ],
+  },
+  {
+    label: 'Format',
+    items: [
+      { label: 'Calques…', cmd: 'CALQUE', icon: 'layers' },
+      { label: 'Calque de l’objet courant', cmd: 'CALCOURANT' },
+      { label: 'Couleur…', cmd: 'COULEUR' },
+      { label: 'Ordre de tracé', cmd: 'ORDRETRACE' },
+      { label: 'Élévation et hauteur', cmd: 'ELEV' },
+      '-',
+      { label: 'Style de cote…', cmd: 'STYLECOTE' },
+      '-',
+      { label: 'Matériau…', cmd: 'MATERIAU', only3d: true },
+      { label: 'Matières réalistes…', cmd: 'MATIERES', only3d: true },
+      { label: 'Texture (image)…', cmd: 'TEXTURE', only3d: true },
+      { label: 'Classe IFC (BIM)…', cmd: 'CLASSEIFC', only3d: true },
+      { label: 'Mode de filetage…', cmd: 'MODEFILETAGE', only3d: true },
+    ],
+  },
+  {
+    label: 'Outils',
+    items: [
+      {
+        label: 'Mesurer',
+        children: [
+          { label: 'Distance', cmd: 'DIST' },
+          { label: 'Aire et périmètre', cmd: 'AIRE' },
+          { label: 'Coordonnées d’un point', cmd: 'ID' },
+          { label: 'Mesure rapide', cmd: 'MESUREGEOM' },
+          { label: 'Rapporteur', cmd: 'RAPPORTEUR' },
+          { label: 'Propriétés de masse', cmd: 'PROPMASSE', only3d: true },
+        ],
+      },
+      { label: 'Liste des propriétés', cmd: 'LISTE' },
+      '-',
+      { label: 'Vérifier le solide', cmd: 'VERIFSOLIDE', only3d: true },
+      { label: 'Contrôle d’imprimabilité', cmd: 'IMPRIMABILITE', only3d: true },
+      { label: 'Interférences', cmd: 'INTERFERENCE', only3d: true },
+      { label: 'Analyse de coupe', cmd: 'ANALYSECOUPE', only3d: true },
+      { label: 'Nomenclature', cmd: 'NOMENCLATURE', only3d: true },
+      '-',
+      { label: 'Script de commandes…', cmd: 'SCRIPT' },
+      { label: 'Connexion IA…', cmd: 'MCP' },
+      { label: 'Paramètres', cmd: 'PARAMETRES' },
+      '-',
+      { label: 'Personnaliser (raccourcis, Mon onglet)…', cmd: 'PERSONNALISER' },
+      { label: 'Options…', cmd: 'OPTIONS' },
+    ],
+  },
+  {
+    label: 'Dessin',
+    items: [
+      { label: 'Ligne', cmd: 'LIGNE', icon: 'line' },
+      { label: 'Ligne de construction', cmd: 'GUIDE' },
+      { label: 'Polyligne', cmd: 'POLYLIGNE', icon: 'pline' },
+      { label: 'Polygone', cmd: 'POLYGONE', icon: 'polygon' },
+      { label: 'Rectangle', cmd: 'RECTANGLE', icon: 'rect' },
+      {
+        label: 'Arc',
+        children: [
+          { label: '3 points', cmd: 'ARC' },
+          { label: 'Centre, départ, fin', cmd: ['ARC', 'C'] },
+        ],
+      },
+      {
+        label: 'Cercle',
+        children: [
+          { label: 'Centre, rayon', cmd: 'CERCLE' },
+          { label: '2 points', cmd: ['CERCLE', '2P'] },
+          { label: '3 points', cmd: ['CERCLE', '3P'] },
+          { label: 'Tangent, tangent, rayon', cmd: ['CERCLE', 'TTR'] },
+        ],
+      },
+      { label: 'Ellipse', cmd: 'ELLIPSE', icon: 'ellipse' },
+      { label: 'Spline', cmd: 'SPLINE', icon: 'spline' },
+      { label: 'Hélice', cmd: 'HELICE' },
+      { label: 'Point', cmd: 'POINT' },
+      { label: 'Hachures…', cmd: 'HACHURES', icon: 'hatch' },
+      { label: 'Texte', cmd: 'TEXTE' },
+      '-',
+      {
+        label: 'Modélisation',
+        only3d: true,
+        children: [
+          { label: 'Boîte', cmd: 'BOITE' },
+          { label: 'Cylindre', cmd: 'CYLINDRE' },
+          { label: 'Cône', cmd: 'CONE' },
+          { label: 'Sphère', cmd: 'SPHERE' },
+          { label: 'Pyramide', cmd: 'PYRAMIDE' },
+          { label: 'Tore', cmd: 'TORE' },
+          { label: 'Esquisse sur une face', cmd: 'ESQUISSE' },
+          { label: 'Extrusion', cmd: 'EXTRUSION' },
+          { label: 'Révolution', cmd: 'REVOLUTION' },
+          { label: 'Balayage', cmd: 'BALAYAGE' },
+          { label: 'Lissage', cmd: 'LISSAGE' },
+          { label: 'Appuyer / tirer', cmd: 'APPUYERTIRER' },
+          { label: 'Épaissir', cmd: 'EPAISSIR' },
+          { label: 'Perçage', cmd: 'PERCAGE' },
+          { label: 'Tôle pliée', cmd: 'TOLE' },
+        ],
+      },
+      {
+        label: 'Surfaces',
+        only3d: true,
+        children: [
+          { label: 'Surface plane', cmd: 'SURFPLANE' },
+          { label: 'Extrusion', cmd: 'SURFEXTRU' },
+          { label: 'Révolution', cmd: 'SURFREVOL' },
+          { label: 'Balayage', cmd: 'SURFBALAYAGE' },
+          { label: 'Lissage', cmd: 'SURFLISSAGE' },
+          { label: 'Réseau de courbes', cmd: 'SURFRESEAU' },
+        ],
+      },
+      {
+        label: 'Contraintes',
+        children: [
+          { label: 'Horizontale', cmd: 'CGHORIZONTAL' },
+          { label: 'Verticale', cmd: 'CGVERTICAL' },
+          { label: 'Parallèle', cmd: 'CGPARALLELE' },
+          { label: 'Perpendiculaire', cmd: 'CGPERPENDICULAIRE' },
+          { label: 'Coïncidente', cmd: 'CGCOINCIDENT' },
+          { label: 'Concentrique', cmd: 'CGCONCENTRIQUE' },
+          { label: 'Tangente', cmd: 'CGTANGENT' },
+          { label: 'Égale', cmd: 'CGEGAL' },
+          { label: 'Fixe', cmd: 'CGFIXE' },
+          { label: 'Automatiques', cmd: 'CONTAUTO' },
+          { label: 'Supprimer les contraintes', cmd: 'SUPPRCONT' },
+          { label: 'Afficher / masquer', cmd: 'CONTRAINTES' },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Cotation',
+    items: [
+      { label: 'Linéaire', cmd: 'COTLIN' },
+      { label: 'Alignée', cmd: 'COTALI' },
+      { label: 'Angulaire', cmd: 'COTANG' },
+      { label: 'Longueur d’arc', cmd: 'COTARC' },
+      { label: 'Rayon', cmd: 'COTRAYON' },
+      { label: 'Diamètre', cmd: 'COTDIA' },
+      { label: 'Coordonnée', cmd: 'COTORD' },
+      { label: 'Continue', cmd: 'COTCONTINUE' },
+      { label: 'Ligne de base', cmd: 'COTLIGNEBASE' },
+      { label: 'Cote 3D', cmd: 'COT3D', only3d: true },
+      '-',
+      { label: 'Ligne de repère', cmd: 'REPERE' },
+      { label: 'Bulle', cmd: 'BULLE' },
+      { label: 'Étiquette', cmd: 'ETIQUETTE' },
+      { label: 'Rappel de trou', cmd: 'RAPPELTROU' },
+      '-',
+      {
+        label: 'Cotes pilotées',
+        children: [
+          { label: 'Alignée', cmd: 'CDALIGNEE' },
+          { label: 'Horizontale', cmd: 'CDHORIZONTALE' },
+          { label: 'Verticale', cmd: 'CDVERTICALE' },
+          { label: 'Rayon', cmd: 'CDRAYON' },
+          { label: 'Diamètre', cmd: 'CDDIAMETRE' },
+          { label: 'Angle', cmd: 'CDANGULAIRE' },
+        ],
+      },
+      { label: 'Propriétés d’une cote…', cmd: 'PROPCOTE', icon: 'pal-props' },
+      { label: 'Cotes associatives', cmd: 'COTASSOC' },
+      { label: 'Style de cote…', cmd: 'STYLECOTE' },
+    ],
+  },
+  {
+    label: 'Modifier',
+    items: [
+      { label: 'Propriétés', cmd: 'PROPRIETES', shortcut: 'Ctrl+1' },
+      { label: 'Copier les propriétés (pinceau)', cmd: 'PINCEAU' },
+      { label: 'Nom de l’objet…', cmd: 'NOMOBJET' },
+      '-',
+      { label: 'Déplacer', cmd: 'DEPLACER' },
+      { label: 'Copier', cmd: 'COPIER' },
+      { label: 'Rotation', cmd: 'ROTATION' },
+      { label: 'Miroir', cmd: 'MIROIR' },
+      { label: 'Échelle', cmd: 'ECHELLE' },
+      { label: 'Étirer', cmd: 'ETIRER' },
+      { label: 'Décaler', cmd: 'DECALER' },
+      {
+        label: 'Réseau',
+        children: [
+          { label: 'Rectangulaire', cmd: 'RESEAURECT' },
+          { label: 'Polaire', cmd: 'RESEAUPOLAIRE' },
+          { label: 'Le long d’une courbe', cmd: 'RESEAUCHEMIN' },
+          { label: 'Réseau 3D', cmd: 'RESEAU3D', only3d: true },
+        ],
+      },
+      '-',
+      { label: 'Ajuster', cmd: 'AJUSTER' },
+      { label: 'Prolonger', cmd: 'PROLONGER' },
+      { label: 'Coupure', cmd: 'COUPURE' },
+      { label: 'Coupure au point', cmd: 'COUPUREPOINT' },
+      { label: 'Joindre', cmd: 'JOINDRE' },
+      { label: 'Raccord', cmd: 'RACCORD' },
+      { label: 'Chanfrein', cmd: 'CHANFREIN' },
+      { label: 'Diviser', cmd: 'DIVISER' },
+      { label: 'Décomposer', cmd: 'DECOMPOS' },
+      { label: 'Aplanir', cmd: 'APLANIR' },
+      '-',
+      {
+        label: 'Opérations 3D',
+        only3d: true,
+        children: [
+          { label: 'Déplacer 3D', cmd: 'DEPLACER3D' },
+          { label: 'Rotation 3D', cmd: 'ROTATION3D' },
+          { label: 'Miroir 3D', cmd: 'MIROIR3D' },
+          { label: 'Raccord d’arêtes', cmd: 'RACCORDBORD' },
+          { label: 'Chanfrein d’arêtes', cmd: 'CHANFREINBORD' },
+          { label: 'Coque', cmd: 'COQUE' },
+          { label: 'Couper par un plan', cmd: 'COUPE' },
+          { label: 'Convertir en solide', cmd: 'CONVSOLIDE' },
+          { label: 'Filetages réels', cmd: 'FILETAGEREEL' },
+        ],
+      },
+      {
+        label: 'Opérations booléennes',
+        only3d: true,
+        children: [
+          { label: 'Union', cmd: 'UNION' },
+          { label: 'Soustraction', cmd: 'SOUSTRACTION' },
+          { label: 'Intersection', cmd: 'INTERSECT' },
+        ],
+      },
+      {
+        label: 'Bloc',
+        children: [
+          { label: 'Créer un bloc…', cmd: 'BLOC' },
+          { label: 'Modifier un bloc…', cmd: 'MODIFBLOC' },
+          { label: 'Fermer l’éditeur de bloc', cmd: 'FERMERBLOC' },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Fenêtre',
+    items: [
+      { label: 'Nouveau dessin', cmd: 'NOUVEAU' },
+      { label: 'Fermer', cmd: 'FERMER' },
+      { label: 'Fermer tout', cmd: 'FERMERTOUT' },
+      '-',
+      {
+        label: 'Fenêtres de vue',
+        children: [
+          { label: 'Une fenêtre', cmd: ['FENETRES', '1'] },
+          { label: 'Deux, côte à côte', cmd: ['FENETRES', '2V'] },
+          { label: 'Deux, l’une sur l’autre', cmd: ['FENETRES', '2H'] },
+          { label: 'Trois', cmd: ['FENETRES', '3'] },
+          { label: 'Quatre', cmd: ['FENETRES', '4'] },
+        ],
+      },
+      {
+        label: 'Palettes',
+        children: [
+          { label: 'Propriétés', action: (app) => app.showPanel('properties'), shortcut: 'Ctrl+1' },
+          { label: 'Calques', action: (app) => app.showPanel('layers') },
+          { label: 'Paramètres', action: (app) => app.showPanel('params') },
+          { label: 'Fonds de plan', action: (app) => app.showPanel('underlays') },
+          { label: 'Navigateur', action: (app) => app.showPanel('browser') },
+          { label: 'Pièces', action: (app) => app.showPanel('parts') },
+        ],
+      },
+      { label: 'Page Démarrage', action: (app) => app.showStart(true) },
+    ],
+  },
+  {
+    label: 'Aide',
+    items: [
+      { label: 'Aide et liste des commandes', action: (app) => app.ui.showHelp(), shortcut: 'F1', icon: 'help' },
+      { label: 'Quoi de neuf', cmd: 'QUOIDENEUF' },
+      { label: 'Rechercher les mises à jour', cmd: 'MISEAJOUR' },
+      '-',
+      { label: 'À propos de Xylform CAD', action: (app) => app.ui.showHelp() },
+    ],
+  },
+];
+
+/** Lance une entrée : commande (avec ses premières réponses) ou action. */
+function runEntry(app: AppHost, e: MenuEntry): void {
+  if (e.action) e.action(app);
+  else if (Array.isArray(e.cmd)) app.runSequence(e.cmd);
+  else if (e.cmd) app.run(e.cmd);
+}
+
+/** Menu déroulant tel qu'affiché : entrées filtrées selon l'espace 2D / 3D. */
+export function menuItems(app: AppHost, items: (MenuEntry | '-')[]): MenuItem[] {
+  const in3d = app.settings.workspace === '3d';
+  const out: MenuItem[] = [];
+  for (const e of items) {
+    if (e === '-') {
+      if (out.length && !out[out.length - 1]!.separator) out.push({ label: '', separator: true });
+      continue;
+    }
+    if (e.only3d && !in3d) continue;
+    out.push({
+      label: e.label,
+      ...(e.icon ? { icon: e.icon } : {}),
+      ...(e.shortcut ? { shortcut: e.shortcut } : {}),
+      ...(e.checked ? { checked: e.checked(app) } : {}),
+      ...(e.children ? { children: menuItems(app, e.children) } : { action: () => runEntry(app, e) }),
+    });
+  }
+  while (out.length && out[out.length - 1]!.separator) out.pop();
+  return out;
+}
+
+/** Fenêtre : liste des dessins ouverts (le dessin actif coché). */
+function windowItems(app: AppHost, base: MenuItem[]): MenuItem[] {
+  if (app.docs.length < 2) return base;
+  const docs: MenuItem[] = app.docs.map((t, i) => ({
+    label: `${i + 1} ${t.doc.fileName}${t.doc.dirty ? ' *' : ''}`,
+    checked: t === app.tab,
+    action: () => app.activate(t),
+  }));
+  return [...base, { label: '', separator: true }, ...docs];
+}
+
+export function MenuBar() {
+  const app = useHost(['settings', 'tabs']);
+  const [open, setOpen] = useState<{ index: number; x: number; y: number } | null>(null);
+  // titre dont le menu vient d'être fermé par ce même clic (pas de réouverture immédiate)
+  const closed = useRef<{ index: number; at: number } | null>(null);
+  const show = (index: number, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setOpen({ index, x: r.left, y: r.bottom });
+  };
+  const items = open ? menuItems(app, MENUS[open.index]!.items) : [];
+  return (
+    <nav className="menubar" role="menubar" aria-label="Menus">
+      {MENUS.map((m, i) => (
+        <button
+          key={m.label}
+          role="menuitem"
+          aria-haspopup="menu"
+          aria-expanded={open?.index === i}
+          className={`mb-item ${open?.index === i ? 'on' : ''}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            const c = closed.current;
+            if (c && c.index === i && performance.now() - c.at < 300) return;
+            show(i, e.currentTarget);
+          }}
+          onMouseEnter={(e) => open && open.index !== i && show(i, e.currentTarget)}
+        >
+          {m.label}
+        </button>
+      ))}
+      {open && (
+        <ContextMenu
+          key={open.index}
+          x={open.x}
+          y={open.y}
+          items={m(open.index) === 'Fenêtre' ? windowItems(app, items) : items}
+          onClose={() => {
+            closed.current = { index: open.index, at: performance.now() };
+            setOpen(null);
+          }}
+        />
+      )}
+    </nav>
+  );
+}
+
+const m = (i: number) => MENUS[i]!.label;

@@ -7,7 +7,7 @@
  * bruit et nombre de passes s'appliquent sans reconstruire la scène.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings } from '../app/AppHost';
+import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings, RaytraceToneMapping } from '../app/AppHost';
 import { baseName, saveFile } from '../io/fileAccess';
 import { remainingMs } from '../render/raytraceMath';
 import { useApp } from './context';
@@ -33,6 +33,7 @@ export const RT_QUALITY: { value: number; label: string }[] = [
 
 const BACKGROUNDS: { value: RaytraceBackground; label: string }[] = [
   { value: 'environment', label: 'Environnement (flou)' },
+  { value: 'sky', label: 'Ciel physique (suit le soleil)' },
   { value: 'studio', label: 'Studio (dégradé clair)' },
   { value: 'white', label: 'Blanc' },
   { value: 'screen', label: 'Couleur de l’écran' },
@@ -46,6 +47,21 @@ const FLOORS: { value: RaytraceFloor; label: string }[] = [
   { value: 'gloss', label: 'Noir brillant (reflets)' },
   { value: 'wood', label: 'Bois' },
   { value: 'none', label: 'Aucun sol' },
+];
+
+const TONES: { value: RaytraceToneMapping; label: string }[] = [
+  { value: 'aces', label: 'Photo (conseillé)' },
+  { value: 'agx', label: 'Douce (ciels, contre-jour)' },
+  { value: 'neutral', label: 'Neutre (couleurs exactes)' },
+];
+
+/** Profondeur de champ : ouverture de l'objectif (nombre f) ; 0 = tout net. */
+const APERTURES: { value: number; label: string }[] = [
+  { value: 0, label: 'Désactivée (tout net)' },
+  { value: 1.4, label: 'f/1,4 (flou très marqué)' },
+  { value: 2.8, label: 'f/2,8 (portrait)' },
+  { value: 5.6, label: 'f/5,6' },
+  { value: 11, label: 'f/11 (léger)' },
 ];
 
 /** Derniers réglages (gardés pendant la session). */
@@ -114,8 +130,8 @@ export function RaytraceDialog({ initial, onClose }: { initial: RaytraceSettings
 
   // réglages appliqués sans reconstruire
   useEffect(() => {
-    jobRef.current?.update({ bounces: s.bounces, denoise: s.denoise, maxSamples: s.maxSamples, exposure: s.exposure });
-  }, [s.bounces, s.denoise, s.maxSamples, s.exposure]);
+    jobRef.current?.update({ bounces: s.bounces, denoise: s.denoise, maxSamples: s.maxSamples, exposure: s.exposure, toneMapping: s.toneMapping, fStop: s.fStop });
+  }, [s.bounces, s.denoise, s.maxSamples, s.exposure, s.toneMapping, s.fStop]);
 
   const close = () => onClose();
   useKeys(null, close);
@@ -221,9 +237,25 @@ export function RaytraceDialog({ initial, onClose }: { initial: RaytraceSettings
               <input type="range" min={10} max={300} step={5} value={s.exposure ?? 100} onChange={(e) => set({ exposure: Number(e.target.value) })} />
               <span>{s.exposure ?? 100} %</span>
             </div>
-            <label className="check form-span" title="Filtre qui lisse le grain restant en gardant les arêtes nettes">
+            <label title="Rendu des lumières fortes et des couleurs : photo = couleurs vives et contrastées ; douce = garde le détail des ciels et des zones très éclairées ; neutre = couleurs des matières exactes">Tonalité</label>
+            <select value={s.toneMapping ?? 'aces'} onChange={(e) => set({ toneMapping: e.target.value as RaytraceToneMapping })}>
+              {TONES.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+            <label title="Flou d'avant-plan et d'arrière-plan d'un objectif photo ; la mise au point se fait sur le centre de la vue (point visé par l'orbite). Vue en perspective seulement.">Profondeur de champ</label>
+            <select value={s.fStop ?? 0} onChange={(e) => set({ fStop: Number(e.target.value) })}>
+              {APERTURES.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+            <label className="check form-span" title="Débruitage guidé par la géométrie et les matières : lisse le grain en gardant arêtes, ombres et textures nettes">
               <input type="checkbox" checked={s.denoise} onChange={(e) => set({ denoise: e.target.checked })} />
-              Lisser le bruit restant
+              Débruitage intelligent
             </label>
           </div>
           <p className="rt-hint">Lumières, environnement : LUMIERES · matériaux (verre, métaux, matière lumineuse) : MATERIAU · matières réalistes (pelouse, bois, pierre…) : MATIERES · images sur les faces : TEXTURE. Cadrez la vue avant d’ouvrir cette fenêtre.</p>

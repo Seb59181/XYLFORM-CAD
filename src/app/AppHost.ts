@@ -122,6 +122,8 @@ export interface Settings {
   threadMode: 'export' | 'always';
   /** Barre d'onglets des dessins (sous le ruban). */
   fileTabs: boolean;
+  /** Barre de menus déroulants (Fichier, Édition… Aide) au-dessus du ruban. */
+  menuBar: boolean;
   /** Disposition des fenêtres de vue et vue de chaque fenêtre secondaire. */
   viewports: ViewportLayout;
   viewportViews: StandardView[];
@@ -167,6 +169,7 @@ const DEFAULT_SETTINGS: Settings = {
   holeComp: 0,
   threadMode: 'export',
   fileTabs: true,
+  menuBar: true,
   viewports: '1',
   viewportViews: ['TOP', 'FRONT', 'RIGHT'],
   statusHidden: [],
@@ -174,7 +177,10 @@ const DEFAULT_SETTINGS: Settings = {
 };
 
 /** Fond de l'image du lancer de rayons. */
-export type RaytraceBackground = 'environment' | 'studio' | 'white' | 'screen' | 'transparent';
+export type RaytraceBackground = 'environment' | 'sky' | 'studio' | 'white' | 'screen' | 'transparent';
+
+/** Tonalité photographique : photo contrastée (défaut), douce (hautes lumières préservées), neutre (couleurs exactes). */
+export type RaytraceToneMapping = 'agx' | 'aces' | 'neutral';
 /** Sol du lancer de rayons (reçoit ombres, reflets et lumière renvoyée). */
 export type RaytraceFloor = 'studio' | 'white' | 'dark' | 'gloss' | 'wood' | 'none';
 
@@ -193,6 +199,13 @@ export interface RaytraceSettings {
   denoise: boolean;
   /** Exposition (%) ; absente = celle de l'ambiance. */
   exposure?: number;
+  /** Tonalité photographique (défaut : photo contrastée). */
+  toneMapping?: RaytraceToneMapping;
+  /**
+   * Profondeur de champ : ouverture de l'objectif (nombre f, 0 = tout net). Mise au point sur le
+   * centre de la vue (point visé par l'orbite).
+   */
+  fStop?: number;
 }
 
 export type RaytraceStatus = 'building' | 'running' | 'paused' | 'done' | 'error';
@@ -212,7 +225,7 @@ export interface RaytraceJob {
   onUpdate: (() => void) | undefined;
   start(): Promise<void>;
   setPaused(p: boolean): void;
-  update(p: Partial<Pick<RaytraceSettings, 'bounces' | 'denoise' | 'maxSamples' | 'exposure'>>): void;
+  update(p: Partial<Pick<RaytraceSettings, 'bounces' | 'denoise' | 'maxSamples' | 'exposure' | 'toneMapping' | 'fStop'>>): void;
   toBlob(): Promise<Blob | null>;
   dispose(): void;
 }
@@ -282,13 +295,24 @@ export interface MeshExportSettings {
   overhang?: number;
 }
 
+/**
+ * Fin d'une activité longue (appel) ; `progress` affiche une barre d'avancement (0 à 1, null =
+ * durée inconnue : cercle seul) et, au besoin, un nouveau message.
+ */
+export type BusyHandle = ((outcome: 'ok' | 'cancel' | 'error', doneMessage?: string) => void) & {
+  progress(fraction: number | null, message?: string): void;
+};
+
+/** Activité sans affichage (tests, scripts sans interface). */
+export const silentBusy = (): BusyHandle => Object.assign(() => undefined, { progress: () => undefined });
+
 export interface UiApi {
   toast(message: string, kind?: 'info' | 'success' | 'error'): void;
   /**
    * Indicateur d'activité (cercle tournant au centre de l'écran, au moins 1 s) ; la fonction
    * renvoyée le termine : coche verte si réussi, rien si annulé.
    */
-  busy(message: string): (outcome: 'ok' | 'cancel' | 'error', doneMessage?: string) => void;
+  busy(message: string): BusyHandle;
   openFile(accept: string): Promise<File | null>;
   prompt(title: string, initial?: string, label?: string): Promise<string | null>;
   confirm(message: string, title?: string, labels?: { ok: string; cancel: string }): Promise<boolean>;
@@ -425,7 +449,7 @@ const KEEP_SELECTION = new Set(['GRIP_EDIT', 'PROPERTIES', 'LIST', 'MASSPROP', '
 
 const fallbackUi: UiApi = {
   toast: (m) => console.info(m),
-  busy: () => () => undefined,
+  busy: silentBusy,
   openFile: async () => null,
   prompt: async (_t, initial) => initial ?? null,
   confirm: async () => true,
@@ -1057,7 +1081,7 @@ export class AppHost {
       const data = cache.get(e.shapeId);
       try {
         if (data) {
-          const r = await this.kernel.call<SolidResult>({ op: 'loadBrep', data });
+          const r = await this.kernel.call<SolidResult>({ op: 'loadBrep', data, display: false });
           this.brepCache.set(r.shapeId, data);
           map.set(e.shapeId, r.shapeId);
         } else if (e.history) {

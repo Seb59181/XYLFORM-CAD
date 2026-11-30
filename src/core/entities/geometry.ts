@@ -234,6 +234,7 @@ export type TolMode = 'none' | 'symmetric' | 'deviation' | 'limits';
 export interface DimStyleLike {
   arrow?: ArrowKind;
   arrowSize?: number;
+  scale?: number;
   decimals?: number;
   sep?: '.' | ',';
   prefix?: string;
@@ -257,6 +258,12 @@ export function dimStyleOf(e: Dimension): DimStyleLike {
   if (e.tolPlus !== undefined) st.tolPlus = e.tolPlus;
   if (e.tolMinus !== undefined) st.tolMinus = e.tolMinus;
   return st;
+}
+
+/** Facteur de taille d'affichage d'une cote : le sien, sinon celui de son style, sinon 1. */
+export function dimScaleOf(e: Dimension): number {
+  const s = e.dimScale ?? dimStyleResolver?.(e)?.scale ?? 1;
+  return Number.isFinite(s) && s > 0 ? s : 1;
 }
 
 let entityLookup: ((handle: string) => Entity | undefined) | null = null;
@@ -314,7 +321,7 @@ function styleArrows(lines: Vec3[][], kind: ArrowKind, size: number): { lines: V
  */
 export function dimensionGeometry(e: Dimension, arrow = 2.5): { lines: Vec3[][]; fills: Vec3[][]; textPos: Vec3; angle: number; value: number } {
   const st = dimStyleOf(e);
-  const size = st.arrowSize ?? arrow;
+  const size = (st.arrowSize ?? arrow) * dimScaleOf(e);
   const g = rawDimensionGeometry(e, size);
   return { ...g, ...styleArrows(g.lines, st.arrow ?? 'closed', size) };
 }
@@ -360,7 +367,7 @@ function aligned3dGeometry(e: Dimension, arrow: number) {
   const head = (tip: Vec3, dirv: Vec3): Vec3[] =>
     markArrow([add(tip, add(scale(dirv, arrow), scale(n, arrow * 0.3))), tip, add(tip, add(scale(dirv, arrow), scale(n, -arrow * 0.3)))], tip, dirv, n);
   const lines: Vec3[][] = [[e.p1, add(a, scale(n, 1.25))], [e.p2, add(b, scale(n, 1.25))], [a, b], head(a, u), head(b, scale(u, -1))];
-  return { lines, textPos: add(lerp(a, b, 0.5), scale(n, 1.2 + (e.textHeight ?? 2.5) * 0.6)), angle: 0, value: L };
+  return { lines, textPos: add(lerp(a, b, 0.5), scale(n, (1.2 + (e.textHeight ?? 2.5) * 0.6) * dimScaleOf(e))), angle: 0, value: L };
 }
 
 /** Sens du palier d'un repère : vers la droite si le coude est à droite de la flèche. */
@@ -373,7 +380,7 @@ function balloonRadius(text: string, h: number): number {
 
 /** Repère : flèche en p1, ligne jusqu'au coude p2, palier horizontal (ou bulle) puis le texte. */
 function leaderGeometry(e: Dimension, arrow: number) {
-  const h = e.textHeight ?? 2.5;
+  const h = (e.textHeight ?? 2.5) * dimScaleOf(e);
   const s = leaderSide(e);
   const d = sub(e.p2, e.p1);
   const L = len(d);
@@ -651,6 +658,7 @@ export interface DimensionLabel {
 
 export function dimensionLabel(e: Dimension, height: number, arrow = 2.5, precision = 2): DimensionLabel {
   const g = dimensionGeometry(e, arrow);
+  height *= dimScaleOf(e);
   const text = dimensionText(e, precision);
   const readable = (a: number) => {
     let r = Math.atan2(Math.sin(a), Math.cos(a));

@@ -291,6 +291,7 @@ const dimStyle = cmd('DIMSTYLE', 'STYLECOTE', ['DST', 'STYLESCOTE'], 'Styles de 
     title: `Style de cote « ${name} »`,
     fields: [
       { key: 'arrow', label: 'Flèches', type: 'select', value: st.arrow ?? 'closed', options: ARROWS },
+      { key: 'scale', label: 'Taille d’affichage (×)', type: 'number', value: st.scale ?? 1, min: 0.01, step: 0.25, hint: 'agrandit texte et flèches de toutes les cotes du style (ex. 2 = deux fois plus grand)' },
       { key: 'arrowSize', label: 'Taille des flèches', type: 'number', value: st.arrowSize ?? app.sysvars.DIMASZ, min: 0, step: 0.5 },
       { key: 'decimals', label: 'Décimales', type: 'number', value: st.decimals ?? app.sysvars.DIMDEC, min: 0, max: 8, step: 1 },
       { key: 'sep', label: 'Séparateur décimal', type: 'select', value: st.sep ?? '.', options: [{ value: '.', label: 'Point (12.5)' }, { value: ',', label: 'Virgule (12,5)' }] },
@@ -307,6 +308,7 @@ const dimStyle = cmd('DIMSTYLE', 'STYLECOTE', ['DST', 'STYLESCOTE'], 'Styles de 
     name,
     arrow: v.arrow as DimStyleDef['arrow'],
     arrowSize: Number(v.arrowSize),
+    scale: Number(v.scale) > 0 && Number(v.scale) !== 1 ? Number(v.scale) : undefined,
     decimals: Math.round(Number(v.decimals)),
     sep: v.sep as '.' | ',',
     prefix: String(v.prefix) || undefined,
@@ -320,10 +322,66 @@ const dimStyle = cmd('DIMSTYLE', 'STYLECOTE', ['DST', 'STYLESCOTE'], 'Styles de 
   ctx.print(`Style de cote courant : ${name}.`);
 });
 
+/**
+ * Propriétés d'une cote (clic droit sur la cote, ou PROPCOTE) : style, tolérance et ses écarts,
+ * texte remplacé, hauteur du texte, axe d'une cote ordonnée. Plusieurs cotes : mêmes réglages
+ * appliqués à toutes (valeurs de départ de la première).
+ */
+export async function editDimensionProps(app: AppHost, handles: string[]): Promise<boolean> {
+  const dims = handles.map((h) => app.doc.get(h)).filter((e): e is Dim => e?.type === 'DIMENSION');
+  const d = dims[0];
+  if (!d) return false;
+  const style = app.doc.dimStyles[d.dimStyle ?? 'Standard'];
+  const leader = d.dimType === 'leader';
+  const v = await app.ui.form({
+    title: dims.length > 1 ? `Propriétés de ${dims.length} cotes` : leader ? 'Propriétés du repère' : 'Propriétés de la cote',
+    intro: leader ? undefined : `Valeur mesurée : ${fmt(d.dimType === 'angular' ? (dimensionGeometry(d).value * 180) / Math.PI : dimensionGeometry(d).value)}${d.dimType === 'angular' ? '°' : ''}.`,
+    fields: [
+      { key: 'style', label: 'Style de cote', type: 'select', value: d.dimStyle ?? 'Standard', options: Object.keys(app.doc.dimStyles).map((n) => ({ value: n, label: n })) },
+      ...(leader
+        ? []
+        : [
+            { key: 'tol', label: 'Tolérance', type: 'select' as const, value: d.tol ?? '', options: [{ value: '', label: `Celle du style (${TOLS.find((t) => t.value === (style?.tol ?? 'none'))?.label.replace(/ \(.*\)$/, '') ?? 'aucune'})` }, ...TOLS] },
+            { key: 'tolPlus', label: 'Écart supérieur', type: 'number' as const, value: d.tolPlus ?? style?.tolPlus ?? 0.1, step: 0.01 },
+            { key: 'tolMinus', label: 'Écart inférieur', type: 'number' as const, value: d.tolMinus ?? style?.tolMinus ?? 0.1, step: 0.01, hint: 'valeur positive = en dessous de la cote' },
+          ]),
+      { key: 'text', label: leader ? 'Texte' : 'Texte remplacé', type: 'text', value: d.textOverride ?? '', hint: leader ? '' : '<> = valeur mesurée ; vide = valeur seule (ex. « <> H7 », « 4× Ø<> »)' },
+      { key: 'scale', label: 'Taille d’affichage (×)', type: 'number', value: d.dimScale ?? style?.scale ?? 1, min: 0.01, step: 0.25, hint: 'agrandit texte et flèches ensemble (ex. 2 = deux fois plus grand)' },
+      { key: 'height', label: 'Hauteur du texte', type: 'number', value: d.textHeight ?? Number(app.sysvars.DIMTXT), min: 0.01, step: 0.5 },
+      ...(d.dimType === 'ordinate' ? [{ key: 'axis', label: 'Axe mesuré', type: 'select' as const, value: d.ordAxis ?? 'x', options: [{ value: 'x', label: 'X (repère vertical)' }, { value: 'y', label: 'Y (repère horizontal)' }] }] : []),
+    ],
+    ok: 'Appliquer',
+  });
+  if (!v) return false;
+  const tol = leader ? undefined : ((String(v.tol) || undefined) as Dim['tol']);
+  const text = String(v.text ?? '');
+  const height = Number(v.height);
+  const sc = Number(v.scale);
+  app.doc.transaction(dims.length > 1 ? 'Propriétés des cotes' : 'Propriétés de la cote', () => {
+    for (const e of dims) {
+      app.doc.replaceEntity(e.handle, {
+        dimStyle: v.style === 'Standard' ? undefined : String(v.style),
+        ...(leader ? {} : { tol, tolPlus: tol && tol !== 'none' ? Number(v.tolPlus) : undefined, tolMinus: tol && tol !== 'none' && tol !== 'symmetric' ? Number(v.tolMinus) : undefined }),
+        textOverride: text === '' || text === '<>' ? undefined : text,
+        ...(height > 0 ? { textHeight: height } : {}),
+        ...(sc > 0 ? { dimScale: sc === (app.doc.dimStyles[v.style === 'Standard' ? 'Standard' : String(v.style)]?.scale ?? 1) ? undefined : sc } : {}),
+        ...(e.dimType === 'ordinate' && v.axis ? { ordAxis: v.axis as 'x' | 'y' } : {}),
+      } as Partial<NewEntity>);
+    }
+  });
+  return true;
+}
+
+const dimProps = cmd('DIMPROPS', 'PROPCOTE', ['PROPRIETESCOTE', 'DIMEDIT'], 'Propriétés d’une cote : style, taille d’affichage, tolérance, texte, hauteur du texte (aussi par clic droit sur la cote)', async (ctx, app) => {
+  const pre = app.selection.list().filter((h) => app.doc.get(h)?.type === 'DIMENSION');
+  const hs = pre.length ? pre : [(await pickRequired(ctx, 'Choisissez la cote', (e) => e.type === 'DIMENSION')).e.handle];
+  if (await editDimensionProps(app, hs)) ctx.print(hs.length > 1 ? `${hs.length} cotes modifiées.` : 'Cote modifiée.');
+});
+
 const dimAssoc = cmd('DIMASSOC', 'COTASSOC', ['CASSOC'], 'Cotes associatives : les nouvelles cotes suivent les objets cotés quand ils changent', async (ctx, app) => {
   const v = await getKeyword(ctx, 'Cotes associatives', [kw('On', 'Activé', 'A', 'Les cotes suivent les objets'), kw('Off', 'Désactivé', 'D', 'Cotes figées')], app.settings.dimAssoc ? 'On' : 'Off');
   app.set('dimAssoc', v === 'On');
   ctx.print(v === 'On' ? 'Les nouvelles cotes suivent les objets cotés.' : 'Les nouvelles cotes restent figées.');
 });
 
-export const dimensionCommands: CommandDefinition[] = [dimStyle, dimAssoc, dimAngular, dimArc, dimOrdinate, chained(false), chained(true)];
+export const dimensionCommands: CommandDefinition[] = [dimStyle, dimProps, dimAssoc, dimAngular, dimArc, dimOrdinate, chained(false), chained(true)];

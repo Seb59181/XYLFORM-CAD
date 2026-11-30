@@ -17,7 +17,7 @@ import type { EntityPick, PromptResult, PromptSpec, Vec3 } from '../../core/comm
 import { formatPrompt } from '../../core/commands/InputParser';
 import type { Entity } from '../../core/document/Document';
 import { curvePoints } from '../../core/entities/geometry';
-import type { AppHost, UiApi } from '../AppHost';
+import { silentBusy, type AppHost, type UiApi } from '../AppHost';
 import { parseScript, type ScriptLine } from './scriptParser';
 
 export type LineStatus = 'ok' | 'error' | 'cancelled' | 'skipped';
@@ -90,7 +90,7 @@ export function headlessUi(base: UiApi, log: (m: string) => void): UiApi {
     scriptEditor: async () => null,
     mcpPanel: () => undefined,
     renderPanel: async () => null,
-    busy: () => () => undefined,
+    busy: silentBusy,
     raytracePanel: async () => undefined,
   };
 }
@@ -213,7 +213,9 @@ export function subElements(s: Solid, mode: 'edge' | 'face', selector: string): 
     }
     const dir = SIDES[key];
     if (dir) {
-      const top = Math.max(...all.flat().map((p) => dot(p, dir)));
+      // boucle (pas d'étalement) : un corps maillé peut avoir des centaines de milliers de points
+      let top = -Infinity;
+      for (const pts of all) for (const p of pts) top = Math.max(top, dot(p, dir));
       const r = edges.flatMap((pts, i) => (pts.length && pts.every((p) => dot(p, dir) > top - tol) ? [i] : []));
       return r.length ? r : `Aucune arête entièrement du côté « ${selector} ».`;
     }
@@ -241,7 +243,8 @@ export function subElements(s: Solid, mode: 'edge' | 'face', selector: string): 
   if (dir) {
     const cands = faces.map((f, i) => ({ f, i })).filter(({ f }) => f.area > 0 && dot(f.normal, dir) > 0.98);
     if (!cands.length) return `Aucune face tournée vers « ${selector} ».`;
-    const top = Math.max(...cands.map(({ f }) => dot(f.center, dir)));
+    let top = -Infinity;
+    for (const { f } of cands) top = Math.max(top, dot(f.center, dir));
     return cands.filter(({ f }) => dot(f.center, dir) > top - tol * 10).map(({ i }) => i);
   }
   if (/^\d+$/.test(key)) {
