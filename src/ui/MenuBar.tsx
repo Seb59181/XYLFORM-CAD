@@ -12,6 +12,7 @@ import { useRef, useState } from 'react';
 import type { AppHost, MenuItem } from '../app/AppHost';
 import type { StandardView } from '../render/CadViewport';
 import { useHost } from './context';
+import { reorderSelection } from '../app/commands/select';
 import { ContextMenu } from './Dialogs';
 
 /** Entrée d'un menu : commande (texte ou suite de réponses), action, sous-menu ou séparateur. */
@@ -59,6 +60,8 @@ export const MENUS: MenuDef[] = [
           { label: 'Image PNG de la vue…', cmd: 'CAPTURE' },
         ],
       },
+      { label: 'Nouvelle présentation (mise en page)…', cmd: 'MISEENPAGE', icon: 'layout-page' },
+      { label: 'Imprimer les présentations…', cmd: 'IMPRIMERPRES', icon: 'printer' },
       { label: 'Imprimer / PDF…', cmd: 'EXPORTPDF' },
       { label: 'Mise en plan', cmd: 'MISEENPLAN', only3d: true },
       '-',
@@ -176,7 +179,16 @@ export const MENUS: MenuDef[] = [
       { label: 'Calques…', cmd: 'CALQUE', icon: 'layers' },
       { label: 'Calque de l’objet courant', cmd: 'CALCOURANT' },
       { label: 'Couleur…', cmd: 'COULEUR' },
-      { label: 'Ordre de tracé', cmd: 'ORDRETRACE' },
+      {
+        label: 'Ordre de tracé',
+        children: [
+          { label: 'Premier plan', action: (app) => reorderSelection(app, 'front') },
+          { label: 'Avancer', action: (app) => reorderSelection(app, 'forward') },
+          { label: 'Reculer', action: (app) => reorderSelection(app, 'backward') },
+          { label: 'Arrière-plan', action: (app) => reorderSelection(app, 'back') },
+          { label: 'Ordre de tracé…', cmd: 'ORDRETRACE' },
+        ],
+      },
       { label: 'Élévation et hauteur', cmd: 'ELEV' },
       '-',
       { label: 'Style de cote…', cmd: 'STYLECOTE' },

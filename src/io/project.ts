@@ -7,7 +7,7 @@
  * même si le fichier source a été déplacé.
  */
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { Entity, DimStyleDef, DrawingSheet, Joint, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
+import type { Entity, DimStyleDef, DrawingSheet, PrintLayout, Joint, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
 import type { Constraint } from '../core/constraints/types';
 import type { AppHost } from '../app/AppHost';
 import type { DisplayMesh, SolidResult } from '../kernel/protocol';
@@ -32,6 +32,8 @@ interface ProjectJson {
   underlays?: StoredUnderlay[];
   joints?: Joint[];
   sheets?: DrawingSheet[];
+  /** Présentations (Xylform CAD ≥ 1.9.1). */
+  layouts?: PrintLayout[];
   namedViews?: NamedView[];
   sectionPlanes?: SectionPlaneDef[];
   activeSection?: string | null;
@@ -94,6 +96,7 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
     sysvars: { ...doc.sysvars },
     ...(doc.joints.length ? { joints: doc.joints } : {}),
     ...(doc.sheets.length ? { sheets: doc.sheets } : {}),
+    ...(doc.layouts.length ? { layouts: doc.layouts } : {}),
     ...(doc.namedViews.length ? { namedViews: doc.namedViews } : {}),
     ...(doc.sectionPlanes.length ? { sectionPlanes: doc.sectionPlanes, activeSection: doc.activeSection } : {}),
     dimStyles: doc.dimStyles,
@@ -220,6 +223,7 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     underlays,
     joints: json.joints,
     sheets: json.sheets,
+    layouts: Array.isArray(json.layouts) ? json.layouts : undefined,
     namedViews: json.namedViews,
     sectionPlanes: json.sectionPlanes,
     activeSection: json.activeSection,

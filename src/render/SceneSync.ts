@@ -9,6 +9,7 @@
  * Les aides (surbrillance de sélection et de survol, poignées, aperçu des commandes, contraintes)
  * vivent dans un groupe séparé, ignoré par le zoom étendu.
  */
+import { drawSorted, levelOf, typeRank } from '../core/drawOrder';
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -70,6 +71,8 @@ interface Batch {
   key: string;
   color: string;
   width: number;
+  /** Niveau d'ordre de tracé des traits du lot. */
+  level: number;
   handles: Set<string>;
   obj: THREE.Object3D | null;
   dirty: boolean;
@@ -82,6 +85,7 @@ export interface GripRef {
 }
 
 const SELECT_COLOR = '#4ea1ff';
+const LAYER_HOVER_COLOR = '#ffb000';
 const HOVER_COLOR = '#ffffff';
 const SUB_COLOR = '#ff9f1a';
 const PREVIEW_COLOR = '#dbe8ff';
@@ -122,6 +126,8 @@ interface TextTex {
 export class SceneSync {
   private readonly recs = new Map<string, Rec>();
   private readonly batches = new Map<string, Batch>();
+  /** Position (renderOrder) d'un niveau d'ordre de tracé, recalculée à chaque synchronisation. */
+  private levelSlot: (level: number) => number = () => 0;
   private readonly pointBatches = new Map<string, Batch>();
   private readonly lineMats = new Map<string, LineMaterial>();
   private readonly meshMats = new Map<string, THREE.Material>();
@@ -170,6 +176,7 @@ export class SceneSync {
     this.disposers.push(
       app.on('doc', () => this.sync()),
       app.on('selection', () => this.updateHighlights()),
+      app.on('hover', () => this.updateHover()),
       app.on('command', () => this.updateGrips()),
       app.on('constraints', () => this.updateConstraints()),
       app.on('settings', () => {
@@ -487,14 +494,24 @@ export class SceneSync {
         this.disposeRec(rec);
         this.recs.delete(h);
       }
-    // ordre de tracé (ORDRETRACE) : rang dans le document entre remplissages et entre textes
-    const n = Math.max(1, doc.size);
-    let i = 0;
-    for (const e of doc.all()) {
+    // ordre de tracé (ORDRETRACE, core/drawOrder) : niveaux répartis entre −0,8 et 0,8 (fonds de
+    // plan et grille restent derrière), remplissages / traits / textes dans chaque niveau
+    const flat = doc.all().filter((e) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY');
+    const lv = [...new Set([0, ...flat.map(levelOf)])].sort((a, b) => a - b);
+    const zero = lv.indexOf(0);
+    const span = Math.max(zero, lv.length - 1 - zero) + 1;
+    const slot = (l: number) => (0.8 * (lv.indexOf(l) - zero)) / span;
+    const w = 0.8 / span;
+    this.levelSlot = slot;
+    const sorted = drawSorted(flat);
+    const n = Math.max(1, sorted.length);
+    sorted.forEach((e, i) => {
       const o = this.recs.get(e.handle)?.obj;
-      if (o && (e.type === 'HATCH' || e.type === 'TEXT')) o.renderOrder = (e.type === 'HATCH' ? -0.5 : 1) + (i / n) * 0.01;
-      i++;
-    }
+      if (!o) return;
+      const tr = typeRank(e);
+      o.renderOrder = slot(levelOf(e)) + tr * 0.4 * w + (i / n) * 0.1 * w;
+    });
+    for (const b of this.batches.values()) if (b.obj) b.obj.renderOrder = slot(b.level);
     this.flush();
     this.updateHighlights();
     this.updateConstraints();
@@ -567,7 +584,16 @@ export class SceneSync {
         break;
       }
       case 'HATCH': {
-        if (e.pattern === 'SOLID' || e.pattern === 'GRADIENT') rec.obj = this.hatchMesh(e, color);
+        if (e.pattern === 'SOLID' || e.pattern === 'GRADIENT') {
+          const m = this.hatchMesh(e, color);
+          // remplissage passé devant (ORDRETRACE) : il couvre les traits plus bas dans l'ordre
+          if (levelOf(e) > 0) {
+            const mat = m.material as THREE.MeshBasicMaterial;
+            mat.polygonOffset = false;
+            mat.opacity = 1; // couvre entièrement ce qui est derrière
+          }
+          rec.obj = m;
+        }
         else segmentsOf(hatchSegments(e.boundaries, e.pattern, e.scale, e.angle), segs);
         break;
       }
@@ -580,8 +606,9 @@ export class SceneSync {
     }
     if (segs.length) {
       rec.segs = new Float32Array(segs);
-      rec.batch = e.type === 'LINE' && e.guide ? `guide|${color}` : `${color}|${width}`;
-      this.addTo(this.batches, rec.batch, color, width, e.handle);
+      const lvl = levelOf(e);
+      rec.batch = e.type === 'LINE' && e.guide ? `guide|${color}` : `${color}|${width}${lvl ? `|L${lvl}` : ''}`;
+      this.addTo(this.batches, rec.batch, color, width, e.handle, lvl);
     }
     if (rec.obj) {
       rec.obj.userData.handle = e.handle;
@@ -590,9 +617,9 @@ export class SceneSync {
     return rec;
   }
 
-  private addTo(map: Map<string, Batch>, key: string, color: string, width: number, handle: string): void {
+  private addTo(map: Map<string, Batch>, key: string, color: string, width: number, handle: string, level = 0): void {
     let b = map.get(key);
-    if (!b) map.set(key, (b = { key, color, width, handles: new Set(), obj: null, dirty: true }));
+    if (!b) map.set(key, (b = { key, color, width, level, handles: new Set(), obj: null, dirty: true }));
     b.handles.add(handle);
     b.dirty = true;
   }
@@ -648,6 +675,7 @@ export class SceneSync {
       const guide = b.key.startsWith('guide|');
       const obj = new LineSegments2(geo, this.lineMat(b.color, b.width, guide ? { opacity: 0.75 } : {}));
       obj.name = `Lot ${b.key}`;
+      obj.renderOrder = this.levelSlot(b.level);
       if (guide) obj.userData.noBounds = true;
       b.obj = obj;
       this.vp.modelRoot.add(obj);
@@ -1074,6 +1102,13 @@ export class SceneSync {
     this.clearGroup(this.hoverGroup);
     const h = this.app.hover;
     if (h && !this.app.selection.has(h)) this.highlight(this.hoverGroup, [h], HOVER_COLOR, 2.5, 0.55);
+    // survol d'un calque dans une liste : tous ses objets visibles (plafonné pour rester fluide)
+    const L = this.app.hoverLayer;
+    if (L) {
+      const hs: string[] = [];
+      for (const [hh, r] of this.recs) if (r.visible && r.entity.layer === L && hs.push(hh) >= 20000) break;
+      if (hs.length) this.highlight(this.hoverGroup, hs, LAYER_HOVER_COLOR, 2, 0.8);
+    }
     this.vp.requestRender();
   }
 

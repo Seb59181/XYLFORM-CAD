@@ -3,6 +3,8 @@
  * lignes cachées, axes, cadre et cartouche ; MAJVUES : régénère les vues après modification du
  * modèle ; EXPORTPDF : impression vectorielle à l'échelle (feuille ou étendue du dessin).
  */
+import { drawSorted } from '../../core/drawOrder';
+import { HlrCancelled } from '../meshHlr';
 import type { CommandDefinition, Vec3 } from '../../core/commands';
 import type { DrawingSheet, DrawingView, Entity, NewEntity, PaperFormat } from '../../core/document/Document';
 import { bomEntities, bomRows, computeSection, detailEntities, sectionEntities, type SectionGeometry } from '../drawingExtra';
@@ -14,6 +16,9 @@ import type { AppHost } from '../AppHost';
 import {
   autoScale,
   computeView,
+  pickMethod,
+  withAxes,
+  type ProjectionMethod,
   ensureDrawingLayers,
   frameEntities,
   LAYERS,
@@ -63,10 +68,10 @@ const drawing = cmd('DRAWING', 'MISEENPLAN', ['MEP', 'VUESBASE', 'VIEWBASE', 'PL
   let hs = await selectObjects(ctx, 'Choisissez les solides à mettre en plan (Entrée = tous)', (e) => e.type === '3DSOLID', true);
   if (!hs.length) hs = app.doc.all().filter((e) => e.type === '3DSOLID' && app.doc.isVisible(e)).map((e) => e.handle);
   const solids = hs.map((h) => app.doc.get(h)).filter((e): e is Solid3D => e?.type === '3DSOLID');
-  const meshOnly = solids.filter((s) => s.display.meshTriangles);
-  if (meshOnly.length) ctx.print(`${meshOnly.length} corps maillé(s) ignoré(s) (STL/3MF) : convertissez-les avec CONVSOLIDE pour les mettre en plan.`);
-  const src = solids.filter((s) => !s.display.meshTriangles);
+  const src = solids;
   if (!src.length) return ctx.print('Aucun solide à mettre en plan.');
+  const auto = pickMethod(src, 'auto');
+  const meshed = src.some((s) => s.display.meshTriangles);
   const title = src.length === 1 && src[0]!.name ? src[0]!.name : baseName(app.doc.fileName);
   const v = await app.ui.form({
     title: 'Mise en plan',
@@ -118,6 +123,17 @@ const drawing = cmd('DRAWING', 'MISEENPLAN', ['MEP', 'VUESBASE', 'VIEWBASE', 'PL
       { key: 'hidden', label: 'Lignes cachées (tirets)', type: 'checkbox', value: true },
       { key: 'axes', label: 'Axes et centres des perçages', type: 'checkbox', value: true },
       { key: 'smooth', label: 'Arêtes tangentes (raccords)', type: 'checkbox', value: false },
+      {
+        key: 'method',
+        label: 'Projection',
+        type: 'select',
+        value: 'auto',
+        options: [
+          { value: 'auto', label: `Automatique (ici : ${auto === 'fast' ? 'rapide' : 'exacte'})` },
+          ...(meshed ? [] : [{ value: 'exact', label: 'Exacte (noyau 3D : arcs vrais, axes ; lente sur un gros modèle)' }]),
+          { value: 'fast', label: 'Rapide (maillages : maison, gros assemblage, corps maillés)' },
+        ],
+      },
     ],
     ok: 'Projeter',
   });
@@ -128,16 +144,48 @@ const drawing = cmd('DRAWING', 'MISEENPLAN', ['MEP', 'VUESBASE', 'VIEWBASE', 'PL
   const format = v.format === 'none' ? null : (String(v.format) as PaperFormat);
   const landscape = v.orient !== 'portrait';
   const opts = { hidden: !!v.hidden, smooth: !!v.smooth, axes: !!v.axes };
-  await app.ensureKernel(ctx);
+  const method = (v.method as ProjectionMethod | undefined) ?? 'auto';
   const sources = src.map((s) => s.handle);
-  // première passe à l'échelle 1 pour l'emprise, l'échelle n'affecte que les dépassements d'axes
+  if (pickMethod(src, method) === 'exact') await app.ensureKernel(ctx);
+  // projection de chaque vue : avancement et bouton Annuler (aussi dans la barre d'état)
+  const ac = new AbortController();
+  const task = app.beginTask('Mise en plan : projection…', () => {
+    ac.abort();
+    if (app.kernelBusy) void app.interruptKernel(true);
+  });
   const geoms: { kind: ViewKind; geom: ViewGeom }[] = [];
-  for (const k of kinds) {
-    ctx.print(`Projection : vue ${VIEWS[k].name.toLowerCase()}…`);
-    const t = performance.now();
-    geoms.push({ kind: k, geom: await computeView(app, sources, VIEWS[k].dir, VIEWS[k].xDir, { ...opts, hidden: k !== 'iso' && opts.hidden, axes: k !== 'iso' && opts.axes, ext: AXIS_EXT }) });
-    if (performance.now() - t > 4000) ctx.print('(projection lente : pièce complexe, filetages réels…)');
+  try {
+    for (const [i, k] of kinds.entries()) {
+      const label = `Projection : vue ${VIEWS[k].name.toLowerCase()} (${i + 1}/${kinds.length})…`;
+      ctx.print(label);
+      task.progress(i / kinds.length, label);
+      const t = performance.now();
+      const geom = await computeView(app, sources, VIEWS[k].dir, VIEWS[k].xDir, {
+        ...opts,
+        hidden: k !== 'iso' && opts.hidden,
+        axes: k !== 'iso' && opts.axes,
+        ext: AXIS_EXT,
+        method,
+        signal: ac.signal,
+        progress: (f) => task.progress((i + f) / kinds.length),
+        note: (m) => ctx.print(m),
+      });
+      if (ac.signal.aborted) throw new HlrCancelled();
+      geoms.push({ kind: k, geom });
+      const dt = performance.now() - t;
+      if (dt > 4000) ctx.print(`(vue ${VIEWS[k].name.toLowerCase()} : ${fmt(dt / 1000, 1)} s${geom.method === 'fast' ? ', projection rapide' : ''})`);
+    }
+  } catch (e) {
+    if (e instanceof HlrCancelled || ac.signal.aborted) {
+      task('cancel');
+      ctx.print('Mise en plan annulée.');
+      return;
+    }
+    task('error');
+    throw e;
   }
+  task('ok', `${geoms.length} vue(s) projetée(s)`);
+  if (geoms.some((g) => g.geom.method === 'fast')) ctx.print('Projection rapide (maillages) : traits exacts, limite visible / caché à quelques millièmes de la taille du modèle près ; pas d’axes de perçage.');
   const unit = layoutViews(geoms, european, 0, [0, 0]);
   const raw = laidExtent(unit);
   let k = v.scale === 'auto' ? 1 : Number(v.scale);
@@ -146,12 +194,8 @@ const drawing = cmd('DRAWING', 'MISEENPLAN', ['MEP', 'VUESBASE', 'VIEWBASE', 'PL
     const cols = new Set(unit.map((x) => Math.round(x.at.x * 1e3))).size, rows = new Set(unit.map((x) => Math.round(x.at.y * 1e3))).size;
     k = autoScale(raw.w, raw.h, [GAP * Math.max(0, cols - 1), GAP * Math.max(0, rows - 1)], usableArea(format, landscape));
   }
-  // les axes dépassent de 3 mm papier : on les recalcule à l'échelle choisie
-  if (opts.axes && Math.abs(k - 1) > 1e-9)
-    for (const g of geoms) {
-      if (g.kind === 'iso') continue;
-      g.geom = await computeView(app, sources, VIEWS[g.kind].dir, VIEWS[g.kind].xDir, { ...opts, axes: true, ext: AXIS_EXT * k });
-    }
+  // les axes dépassent de 3 mm papier : recalculés à l'échelle choisie (sans reprojeter)
+  if (opts.axes && Math.abs(k - 1) > 1e-9) for (const g of geoms) if (g.kind !== 'iso') g.geom = withAxes(g.geom, VIEWS[g.kind].dir, VIEWS[g.kind].xDir, AXIS_EXT * k);
   const laid = layoutViews(geoms, european, GAP * k, [0, 0]);
   const ext = laidExtent(laid);
   // aperçu et placement
@@ -360,9 +404,10 @@ const updateViews = cmd('VIEWUPDATE', 'MAJVUES', ['MAJMEP', 'ACTUALISERVUES', 'V
 // ---------------------------------------------------------------------------------------------
 
 /** Éléments PDF des entités, dans le repère papier (mm) : p_papier = (p − o) / k. */
-function pdfItems(app: AppHost, es: Entity[], o: Vec3, k: number, mono: boolean): PdfItem[] {
+export function pdfItems(app: AppHost, es: Entity[], o: Vec3, k: number, mono: boolean): PdfItem[] {
   const items: PdfItem[] = [];
-  es = es.filter((e) => !(e.type === 'LINE' && e.guide));
+  // ordre de tracé (ORDRETRACE) : du plus éloigné au plus proche
+  es = drawSorted(es.filter((e) => !(e.type === 'LINE' && e.guide)));
   const P = (p: Vec3): [number, number] => [(p.x - o.x) / k, (p.y - o.y) / k];
   const colorOf = (e: Entity) => {
     const c = app.doc.colorOf(e).toLowerCase();
@@ -422,12 +467,19 @@ const exportPdf = cmd('EXPORTPDF', 'EXPORTPDF', ['PDF', 'PDFOUT', 'TRACER', 'PLO
   let o: Vec3, k: number, W: number, H: number, name: string;
   let pool: Entity[] = app.visible().filter((e) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY' && !(e.type === 'LINE' && e.guide));
   let mono = true;
-  if (framed.length) {
-    const opts = [...framed.map((s) => ({ value: s.id, label: `${s.name} : ${s.format} ${s.landscape ? 'paysage' : 'portrait'}, ${scaleLabel(s.k)}${s.title ? ` (${s.title})` : ''}` })), { value: 'ext', label: 'Étendue du dessin 2D (ajustée au papier)' }];
+  const layouts = app.doc.layouts;
+  if (framed.length || layouts.length) {
+    const opts = [
+      ...layouts.map((l) => ({ value: `L:${l.id}`, label: `Présentation « ${l.name} » : ${l.format} ${l.landscape ? 'paysage' : 'portrait'}, ${l.viewports.length} vue(s)` })),
+      ...(layouts.length > 1 ? [{ value: 'L:*', label: `Toutes les présentations (${layouts.length} pages)` }] : []),
+      ...framed.map((s) => ({ value: s.id, label: `${s.name} : ${s.format} ${s.landscape ? 'paysage' : 'portrait'}, ${scaleLabel(s.k)}${s.title ? ` (${s.title})` : ''}` })),
+      { value: 'ext', label: 'Étendue du dessin 2D (ajustée au papier)' },
+    ];
+    const first = app.layoutOpen ? `L:${app.layoutOpen}` : framed.length ? framed[framed.length - 1]!.id : `L:${layouts[layouts.length - 1]!.id}`;
     const v = await app.ui.form({
       title: 'Export PDF',
       fields: [
-        { key: 'sheet', label: 'Feuille', type: 'select', value: framed[framed.length - 1]!.id, options: opts },
+        { key: 'sheet', label: 'Feuille', type: 'select', value: first, options: opts },
         { key: 'paper', label: 'Papier (étendue seulement)', type: 'select', value: 'A3', options: (['A4', 'A3', 'A2', 'A1', 'A0'] as const).map((f) => ({ value: f, label: f })) },
         { key: 'color', label: 'Couleurs', type: 'select', value: 'mono', options: [{ value: 'mono', label: 'Noir et blanc (plan technique)' }, { value: 'color', label: 'Couleurs des calques' }] },
       ],
@@ -435,6 +487,15 @@ const exportPdf = cmd('EXPORTPDF', 'EXPORTPDF', ['PDF', 'PDFOUT', 'TRACER', 'PLO
     });
     if (!v) return;
     mono = v.color === 'mono';
+    if (String(v.sheet).startsWith('L:')) {
+      // présentation : mise en page complète (vues à l'échelle, cadre, cartouche)
+      const id = String(v.sheet).slice(2);
+      const sel = id === '*' ? layouts : layouts.filter((l) => l.id === id).map((l) => ({ ...l, mono }));
+      const { exportLayoutsPdf } = await import('./layouts');
+      const n = await exportLayoutsPdf(app, sel);
+      if (n) ctx.print(`PDF de ${sel.length} page(s) enregistré : ${n}.`);
+      return;
+    }
     const s = framed.find((x) => x.id === v.sheet);
     if (s) {
       [W, H] = paperSize(s.format!, s.landscape);

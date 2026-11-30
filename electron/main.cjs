@@ -186,6 +186,19 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     ipcMain.handle('read-file', async (_e, p) => new Uint8Array(await fs.readFile(p)));
+    // dessins récents : signale ceux qui ont été déplacés ou supprimés (date de modification sinon)
+    ipcMain.handle('file-stats', async (_e, paths) =>
+      Promise.all(
+        (Array.isArray(paths) ? paths : []).map(async (p) => {
+          try {
+            const st = await fs.stat(String(p));
+            return { exists: st.isFile(), mtime: st.mtimeMs, size: st.size };
+          } catch {
+            return { exists: false };
+          }
+        }),
+      ),
+    );
     ipcMain.handle('write-file', async (_e, p, data) => {
       await fs.mkdir(path.dirname(p), { recursive: true });
       await fs.writeFile(p, Buffer.from(data));

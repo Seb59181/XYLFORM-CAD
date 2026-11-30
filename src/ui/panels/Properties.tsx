@@ -2,6 +2,8 @@
  * Palette Propriétés : propriétés générales (calque, couleur) et géométrie modifiable
  * des objets sélectionnés (les valeurs acceptent des expressions : 10*2+5).
  */
+import { reorderSelection } from '../../app/commands/select';
+import { Icon } from '../icons';
 import { useEffect, useState } from 'react';
 import type { AppHost } from '../../app/AppHost';
 import { evaluateNumber } from '../../core/commands/InputParser';
@@ -576,6 +578,119 @@ function PolylineRows({ app, e }: { app: AppHost; e: Extract<Entity, { type: 'PO
   );
 }
 
+/**
+ * Geler / verrouiller depuis les Propriétés : le calque des objets sélectionnés, ou les objets
+ * eux-mêmes (gelé = masqué, verrouillé = visible mais ni sélectionnable ni modifiable).
+ */
+function FreezeLockRows({ app, shown }: { app: AppHost; shown: Entity[] }) {
+  const doc = app.doc;
+  const layers = [...new Set(shown.map((e) => e.layer))];
+  const guard = (fn: () => void) => {
+    try {
+      fn();
+    } catch (err) {
+      app.ui.toast((err as Error).message, 'error');
+    }
+  };
+  const layerSet = (key: 'frozen' | 'locked') =>
+    guard(() => {
+      if (key === 'frozen' && layers.includes(doc.currentLayer)) throw new Error(`Le calque courant « ${doc.currentLayer} » ne peut pas être gelé : rendez un autre calque courant d’abord.`);
+      doc.transaction(key === 'frozen' ? 'Geler le calque' : 'Verrouiller le calque', () => layers.forEach((n) => doc.updateLayer(n, { [key]: true })));
+      app.selection.clear();
+      app.ui.toast(`${layers.length > 1 ? `Calques ${layers.map((l) => `« ${l} »`).join(', ')}` : `Calque « ${layers[0]} »`} ${key === 'frozen' ? 'gelé' : 'verrouillé'}${layers.length > 1 ? 's' : ''} : ${key === 'frozen' ? 'rétablir dans le Gestionnaire des calques' : 'déverrouiller dans la liste des calques'}.`, 'info');
+    });
+  const objSet = (key: 'hidden' | 'locked') =>
+    guard(() => {
+      const hs = shown.map((e) => e.handle);
+      doc.transaction(key === 'hidden' ? 'Geler les objets' : 'Verrouiller les objets', () => hs.forEach((h) => doc.replaceEntity(h, { [key]: true })));
+      app.selection.clear();
+      app.ui.toast(`${hs.length} objet(s) ${key === 'hidden' ? 'gelé(s) (masqués)' : 'verrouillé(s)'} : « Aucune sélection » › Afficher / Déverrouiller tout pour revenir.`, 'info');
+    });
+  const lname = layers.length === 1 ? `« ${layers[0]} »` : `(${layers.length})`;
+  return (
+    <>
+      <Row label={`Calque ${lname}`}>
+        <span className="pp-btns">
+          <button className="pp-mini" title="Geler le calque de la sélection : ses objets disparaissent et ne sont plus calculés" onClick={() => layerSet('frozen')}>
+            <Icon name="snow" size={13} /> Geler
+          </button>
+          <button className="pp-mini" title="Verrouiller le calque de la sélection : ses objets restent visibles mais ne peuvent plus être sélectionnés ni modifiés" onClick={() => layerSet('locked')}>
+            <Icon name="lock-closed" size={13} /> Verrouiller
+          </button>
+        </span>
+      </Row>
+      <Row label={shown.length > 1 ? `Objets (${shown.length})` : 'Objet'}>
+        <span className="pp-btns">
+          <button className="pp-mini" title="Geler (masquer) seulement les objets sélectionnés, sans toucher au calque" onClick={() => objSet('hidden')}>
+            <Icon name="snow" size={13} /> Geler
+          </button>
+          <button className="pp-mini" title="Verrouiller seulement les objets sélectionnés : visibles et accrochables, mais ni sélectionnables ni modifiables" onClick={() => objSet('locked')}>
+            <Icon name="lock-closed" size={13} /> Verrouiller
+          </button>
+        </span>
+      </Row>
+      <Row label="Ordre de tracé">
+        <span className="pp-btns">
+          <button className="pp-mini" title="Premier plan" onClick={() => reorderSelection(app, 'front')}>⤒</button>
+          <button className="pp-mini" title="Avancer (devant l’objet qui chevauche)" onClick={() => reorderSelection(app, 'forward')}>↑</button>
+          <button className="pp-mini" title="Reculer (derrière l’objet qui chevauche)" onClick={() => reorderSelection(app, 'backward')}>↓</button>
+          <button className="pp-mini" title="Arrière-plan" onClick={() => reorderSelection(app, 'back')}>⤓</button>
+        </span>
+      </Row>
+    </>
+  );
+}
+
+/** Sans sélection : objets gelés / verrouillés individuellement, à rétablir en un clic. */
+function HiddenLockedRows({ app }: { app: AppHost }) {
+  const doc = app.doc;
+  const hidden = doc.all().filter((e) => e.hidden);
+  const locked = doc.all().filter((e) => e.locked);
+  const lockedLayers = doc.layers.filter((l) => l.locked);
+  const frozenLayers = doc.layers.filter((l) => l.frozen);
+  const clear = (list: Entity[], key: 'hidden' | 'locked') => doc.transaction(key === 'hidden' ? 'Afficher les objets' : 'Déverrouiller les objets', () => list.forEach((e) => doc.replaceEntity(e.handle, { [key]: undefined })));
+  return (
+    <>
+      {hidden.length > 0 && (
+        <Row label="Objets gelés">
+          <span className="pp-btns">
+            <span className="pp-ro">{hidden.length}</span>
+            <button className="pp-mini" title="Afficher tous les objets gelés (masqués) individuellement" onClick={() => clear(hidden, 'hidden')}>
+              <Icon name="sun" size={13} /> Libérer tout
+            </button>
+          </span>
+        </Row>
+      )}
+      {locked.length > 0 && (
+        <Row label="Objets verrouillés">
+          <span className="pp-btns">
+            <span className="pp-ro">{locked.length}</span>
+            <button className="pp-mini" title="Déverrouiller tous les objets verrouillés individuellement" onClick={() => clear(locked, 'locked')}>
+              <Icon name="lock-open" size={13} /> Déverrouiller tout
+            </button>
+          </span>
+        </Row>
+      )}
+      {frozenLayers.length + lockedLayers.length > 0 && (
+        <Row label="Calques gelés / verrouillés">
+          <span className="pp-btns">
+            <span className="pp-ro">
+              {frozenLayers.length} / {lockedLayers.length}
+            </span>
+            <button
+              className="pp-mini"
+              title="Libérer et déverrouiller tous les calques"
+              onClick={() => doc.transaction('Libérer les calques', () => doc.layers.filter((l) => l.frozen || l.locked).forEach((l) => doc.updateLayer(l.name, { frozen: false, locked: false })))}
+            >
+              <Icon name="sun" size={13} /> Tout libérer
+            </button>
+          </span>
+        </Row>
+      )}
+    </>
+  );
+}
+
 export function PropertiesPanel() {
   const app = useHost(['selection', 'doc']);
   const doc = app.doc;
@@ -601,6 +716,7 @@ export function PropertiesPanel() {
           <Row label="Fichier">
             <span className="pp-ro">{doc.fileName}</span>
           </Row>
+          <HiddenLockedRows app={app} />
         </Section>
         <Section title="Variables">
           <Row label="Hauteur de texte">
@@ -650,6 +766,7 @@ export function PropertiesPanel() {
         <Row label="Épaisseur (calque)">
           <span className="pp-ro">{doc.layer(first.layer)?.lineweight.toFixed(2)} mm</span>
         </Row>
+        <FreezeLockRows app={app} shown={shown} />
       </Section>
       {shown.length === 1 && (
         <Section title={first.type === '3DSOLID' ? '3D' : 'Géométrie'}>

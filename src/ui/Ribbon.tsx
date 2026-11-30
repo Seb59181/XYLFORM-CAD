@@ -8,6 +8,7 @@ import type { StandardView } from '../render/CadViewport';
 import type { HatchPattern } from '../core/document/Document';
 import { useApp, useHost, useInteraction } from './context';
 import { Icon } from './icons';
+import { useLayerTip } from './LayerTip';
 import { maxLevel, movePanel, orderPanels, planAt, type PanelPlan, type PanelShape } from './ribbonLayout';
 
 interface Btn {
@@ -642,6 +643,13 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Présentations',
+        large: [
+          { label: 'Présentation', icon: 'layout-page', cmd: 'MISEENPAGE', tip: 'Mise en page d’impression : feuille A4 à A0, cadre et cartouche, plusieurs vues du dessin chacune à son échelle (MISEENPAGE)' },
+          { label: 'Imprimer', icon: 'printer', cmd: 'IMPRIMERPRES', tip: 'Imprime ou exporte en PDF une présentation ou toutes (IMPRIMERPRES)' },
+        ],
+      },
+      {
         title: 'Vues et nomenclature',
         small: [
           { label: 'Vue en coupe', icon: 'sectionview', cmd: 'VUECOUPE', tip: 'Tracez le trait de coupe sur une vue : coupe hachurée, régénérée par MAJVUES' },
@@ -1125,7 +1133,9 @@ function LayerCombo({ bar = false }: { bar?: boolean }) {
   const app = useHost(['doc', 'selection']);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const tip = useLayerTip(app);
   useEffect(() => {
+    if (!open) tip.hide();
     if (!open) return;
     const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
     window.addEventListener('mousedown', h);
@@ -1184,9 +1194,10 @@ function LayerCombo({ bar = false }: { bar?: boolean }) {
       </div>
       {open && (
         <div className="lc-list">
+          {tip.bubble}
           {sel.length > 0 && <div className="lc-hint">Choisir un calque y déplace la sélection</div>}
           {doc.layers.map((l) => (
-            <div key={l.name} className={l.name === doc.currentLayer ? 'lc-cur' : undefined} title={l.name === doc.currentLayer ? 'Calque courant' : undefined}>
+            <div key={l.name} {...tip.handlers(l.name)} className={l.name === doc.currentLayer ? 'lc-cur' : undefined}>
               {row(l.name, true)}
             </div>
           ))}

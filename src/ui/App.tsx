@@ -18,6 +18,7 @@ import { PartsPanel } from './panels/Parts';
 import { Ribbon } from './Ribbon';
 import { MenuBar } from './MenuBar';
 import { DocTabs, StartPage, closeFromUi, switchTo } from './DocTabs';
+import { LayoutEditor } from './LayoutEditor';
 import { comboOf, comboProblem } from './shortcuts';
 import { StatusBar } from './StatusBar';
 import { desktop } from '../io/desktop';
@@ -61,6 +62,7 @@ export function App() {
           <Viewport />
           <Palette />
           <PropertiesWindow />
+          <LayoutEditor />
           <StartPage />
         </div>
         <StatusBar />
@@ -497,6 +499,8 @@ function useGlobalKeys(app: AppHost, holder: { current: { escape(): boolean } | 
         e.preventDefault();
         if (holder.current?.escape()) return;
         if (!proc.isIdle) {
+          // calcul long (mise en plan, présentation) : arrêté proprement
+          app.task?.cancel?.();
           proc.cancel();
           // calcul 3D en cours : le noyau est arrêté net puis relancé (solides rechargés)
           if (app.kernel.busy > 0) void app.interruptKernel();
