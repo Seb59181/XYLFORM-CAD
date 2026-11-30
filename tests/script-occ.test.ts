@@ -176,6 +176,16 @@ RACCORDBORD R 5 $plaque:verticales
     for (const ex of examples) expect(body, ex).toContain(ex.replace(/^\w+ = /, ''));
   }, 300_000);
 
+  it('boucles de la consigne : plaque percée de 12 trous', async () => {
+    app.newTab();
+    const guide = readFileSync('docs/scripts-ia.md', 'utf8');
+    const example = /Exemple \(plaque percée de 4 × 3 trous\) :\s*```\n([\s\S]*?)```/.exec(guide)![1]!;
+    const r = await app.script.run(example, { headless: true });
+    expect(r.ok, formatReport(r, true)).toBe(true);
+    expect(solids()).toHaveLength(1);
+    expect(solids()[0]!.display.volume).toBeCloseTo(100 * 80 * 6 - 12 * Math.PI * 2.5 * 2.5 * 6, 0);
+  }, 120_000);
+
   it('l’exemple complet de la consigne donne un support étanche', async () => {
     app.newTab();
     const guide = readFileSync('docs/scripts-ia.md', 'utf8');

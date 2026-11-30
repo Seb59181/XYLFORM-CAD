@@ -198,9 +198,9 @@ const subtractExact = (k: Kernel, a: SolidResult, ...b: SolidResult[]) => k({ op
  * { bottom } côté z0 (bout d'une vis). `gap` > 0 : outil de taraudage décalé de `gap` mm
  * perpendiculairement aux flancs (jeu d'impression réel, voir `threadProfile`).
  */
-export async function threadedRod(k: Kernel, d: number, p: number, z0: number, L: number, chamfer: boolean | Tips, gap = 0): Promise<SolidResult> {
+export async function threadedRod(k: Kernel, d: number, p: number, z0: number, L: number, chamfer: boolean | Tips, gap = 0, angle = 60): Promise<SolidResult> {
   const tips: Tips = typeof chamfer === 'boolean' ? { top: chamfer } : chamfer;
-  const t = threadProfile(d, p, gap);
+  const t = threadProfile(d, p, gap, angle);
   // profil dans le plan XZ, posé au départ de l'hélice (angle 0), un pas sous z0
   const zs = z0 - p;
   const profile: ProfileDef = {
@@ -216,7 +216,7 @@ export async function threadedRod(k: Kernel, d: number, p: number, z0: number, L
   const core = await cyl(k, t.core, zs - 2 * p, turns * p + 4 * p);
   const raw = await unionExact(k, core, ridge);
   // rognage des extrémités (et chanfrein d'entrée à 45° côté z0 + L) par enlèvement de matière
-  const r1 = d / 2 - (5 / 8) * 0.866 * p; // fond de filet (chanfrein d'entrée)
+  const r1 = Math.min(d / 2 - (5 / 8) * 0.866 * p, t.core); // fond de filet (chanfrein d'entrée)
   const R = d / 2 + p, top = z0 + L;
   const tools = [await cyl(k, R, z0 - 6 * p, 6 * p), await cyl(k, R, top, 6 * p)];
   const c = R - r1;
@@ -637,6 +637,509 @@ const PLUMBING: PartDef[] = [
   teeDef(90, 'pvc-te-90', 'Té 87°30 / 90°', 'Té de raccordement à piquage droit, 3 emboîtures femelles (piquage réduit possible)', 'part-pvc-tee'),
   teeDef(45, 'pvc-te-45', 'Té 45° (culotte)', 'Culotte à 45°, 3 emboîtures femelles (piquage réduit possible)', 'part-pvc-wye'),
 ];
+
+// ---------------------------------------------------------------------------
+// Filetages gaz (G, ISO 228) et en pouces (UNC, UNF)
+// ---------------------------------------------------------------------------
+
+/** Ø extérieur et pas (mm) ; G = profil Whitworth à 55°, UNC/UNF = profil à 60°. */
+export const INCH_THREADS: Record<string, { d: number; p: number; angle: number }> = {
+  'G1/8': { d: 9.728, p: 0.907, angle: 55 },
+  'G1/4': { d: 13.157, p: 1.337, angle: 55 },
+  'G3/8': { d: 16.662, p: 1.337, angle: 55 },
+  'G1/2': { d: 20.955, p: 1.814, angle: 55 },
+  'G5/8': { d: 22.911, p: 1.814, angle: 55 },
+  'G3/4': { d: 26.441, p: 1.814, angle: 55 },
+  'G1': { d: 33.249, p: 2.309, angle: 55 },
+  'G1 1/4': { d: 41.91, p: 2.309, angle: 55 },
+  'G1 1/2': { d: 47.803, p: 2.309, angle: 55 },
+  'G2': { d: 59.614, p: 2.309, angle: 55 },
+  '#4-40 UNC': { d: 2.845, p: 0.635, angle: 60 },
+  '#6-32 UNC': { d: 3.505, p: 0.794, angle: 60 },
+  '#8-32 UNC': { d: 4.166, p: 0.794, angle: 60 },
+  '#10-24 UNC': { d: 4.826, p: 1.058, angle: 60 },
+  '1/4-20 UNC': { d: 6.35, p: 1.27, angle: 60 },
+  '5/16-18 UNC': { d: 7.938, p: 1.411, angle: 60 },
+  '3/8-16 UNC': { d: 9.525, p: 1.588, angle: 60 },
+  '7/16-14 UNC': { d: 11.113, p: 1.814, angle: 60 },
+  '1/2-13 UNC': { d: 12.7, p: 1.954, angle: 60 },
+  '5/8-11 UNC': { d: 15.875, p: 2.309, angle: 60 },
+  '3/4-10 UNC': { d: 19.05, p: 2.54, angle: 60 },
+  '#4-48 UNF': { d: 2.845, p: 0.529, angle: 60 },
+  '#6-40 UNF': { d: 3.505, p: 0.635, angle: 60 },
+  '#8-36 UNF': { d: 4.166, p: 0.706, angle: 60 },
+  '#10-32 UNF': { d: 4.826, p: 0.794, angle: 60 },
+  '1/4-28 UNF': { d: 6.35, p: 0.907, angle: 60 },
+  '5/16-24 UNF': { d: 7.938, p: 1.058, angle: 60 },
+  '3/8-24 UNF': { d: 9.525, p: 1.058, angle: 60 },
+  '7/16-20 UNF': { d: 11.113, p: 1.27, angle: 60 },
+  '1/2-20 UNF': { d: 12.7, p: 1.27, angle: 60 },
+  '5/8-18 UNF': { d: 15.875, p: 1.411, angle: 60 },
+  '3/4-16 UNF': { d: 19.05, p: 1.588, angle: 60 },
+};
+
+const inchThreadPart: PartDef = {
+  id: 'tige-gaz-pouces',
+  name: 'Embout fileté gaz G / pouces UNC-UNF',
+  category: 'Visserie',
+  description: 'Filetage gaz G (ISO 228, 55°) ou en pouces UNC/UNF, plein ou percé (raccord) ; empreinte pour taraudage',
+  icon: 'part-rod',
+  sizes: Object.keys(INCH_THREADS),
+  defaultSize: 'G1/2',
+  params: [
+    { key: 'd', label: 'Ø extérieur', value: 20.955, min: 1, step: 0.001, unit: 'mm' },
+    { key: 'p', label: 'Pas', value: 1.814, min: 0.2, step: 0.001, unit: 'mm' },
+    {
+      key: 'angle',
+      label: 'Angle du filet',
+      value: '55',
+      options: [
+        { value: '55', label: '55° (gaz G, Whitworth)' },
+        { value: '60', label: '60° (UNC, UNF, métrique)' },
+      ],
+    },
+    { key: 'L', label: 'Longueur', value: 20, min: 1, unit: 'mm' },
+    { key: 'bore', label: 'Ø de perçage intérieur (0 = plein)', value: 0, min: 0, unit: 'mm', hole: true, help: 'Pour un embout de raccord : alésage traversant. Laissez 0 pour une tige pleine.' },
+    THREAD,
+    USAGE,
+    JEU_EMPREINTE,
+  ],
+  applySize: (size, v) => {
+    const t = INCH_THREADS[size];
+    return t ? { ...v, size, d: t.d, p: t.p, angle: String(t.angle) } : v;
+  },
+  title: (v) => usageTitle(v, `Embout fileté ${v.size ?? `Ø${v.d}`}×${v.L}`),
+  preview: (v) => [...prismOutline(num(v, 'd') / 2, 0, num(v, 'L'), 24), ...(num(v, 'bore') > 0 ? [ring(num(v, 'bore') / 2, 0, 24), ring(num(v, 'bore') / 2, num(v, 'L'), 24)] : [])],
+  build: async (k, v) => {
+    const d = num(v, 'd'), p = num(v, 'p'), L = num(v, 'L'), g = extra(v), angle = Number(v.angle) || 60;
+    let rod: SolidResult;
+    if (v.thread === 'reel') rod = await threadedRod(k, d, p, -g, L + 2 * g, { bottom: g === 0, top: g === 0 }, g, angle);
+    else rod = await shank(k, v, d, p, -g, L + 2 * g, { bottom: g === 0, top: g === 0 }, g);
+    const bore = num(v, 'bore');
+    if (bore > 0 && v.usage !== 'empreinte') {
+      if (bore >= d - 2 * p) throw new Error(`Le perçage doit rester sous Ø${+(d - 2 * p).toFixed(2)} (fond de filet).`);
+      rod = await subtract(k, rod, await cyl(k, bore / 2, -1, L + 2));
+    }
+    return [{ result: rod }];
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Transmission : engrenages droits à développante, crémaillère
+// ---------------------------------------------------------------------------
+
+const inv = (a: number) => Math.tan(a) - a;
+
+/**
+ * Contour d'une roue dentée droite à développante de cercle (z = 0, centre à l'origine) :
+ * module `m`, `z` dents, angle de pression `alpha` (°), `backlash` = jeu retiré de l'épaisseur
+ * de chaque dent sur le cercle primitif (mm), `rot` = rotation (rad). Pas de correction de denture.
+ */
+export function spurGearPoints(m: number, z: number, alpha = 20, backlash = 0, rot = 0): Vec3[] {
+  const a = (alpha * Math.PI) / 180;
+  const r = (m * z) / 2, rb = r * Math.cos(a), ra = r + m, rf = Math.max(r - 1.25 * m, 0.2 * r);
+  const s = (Math.PI * m) / 2 - backlash;
+  const half = (rho: number) => s / (2 * r) + inv(a) - inv(Math.acos(Math.min(1, rb / rho)));
+  const r0 = Math.max(rb, rf);
+  // sommet pointu : on arrête la développante où la dent s'annule
+  let rTop = ra;
+  while (half(rTop) < 0.02 / r && rTop > r0) rTop -= m * 0.02;
+  const N = 8;
+  const flank = Array.from({ length: N + 1 }, (_, i) => r0 + ((rTop - r0) * i) / N);
+  const pts: Vec3[] = [];
+  const at = (rho: number, th: number) => P(rho * Math.cos(th + rot), rho * Math.sin(th + rot));
+  const pitch = (2 * Math.PI) / z;
+  for (let i = 0; i < z; i++) {
+    const c = i * pitch;
+    if (rf < r0) pts.push(at(rf, c - half(r0)));
+    for (const rho of flank) pts.push(at(rho, c - half(rho)));
+    const ht = half(rTop);
+    pts.push(at(rTop, c));
+    for (const rho of [...flank].reverse()) pts.push(at(rho, c + half(rho)));
+    if (rf < r0) pts.push(at(rf, c + half(r0)));
+    // fond de dent : arc jusqu'à la dent suivante
+    const e0 = c + half(r0), e1 = c + pitch - half(r0);
+    for (let j = 1; j < 3; j++) pts.push(at(rf, e0 + ((e1 - e0) * j) / 3));
+    void ht;
+  }
+  return pts;
+}
+
+const gearPreview = (v: PartValues): Vec3[][] => {
+  const m = num(v, 'm'), z = Math.round(num(v, 'z')), b = num(v, 'b');
+  const pts = spurGearPoints(m, z, num(v, 'alpha'), 0);
+  const out = [[...pts, pts[0]!], [...pts, pts[0]!].map((p) => P(p.x, p.y, b))];
+  const z2 = Math.round(num(v, 'z2'));
+  if (z2 > 0) {
+    const cx = (m * (z + z2)) / 2;
+    const q = spurGearPoints(m, z2, num(v, 'alpha'), 0, Math.PI + Math.PI / z2).map((p) => P(p.x + cx, p.y));
+    out.push([...q, q[0]!]);
+  }
+  return out;
+};
+
+/** Roue extrudée avec alésage (rond ou à méplat) et moyeu. */
+async function gearSolid(k: Kernel, v: PartValues, z: number, rot: number, dx: number): Promise<SolidResult> {
+  const m = num(v, 'm'), b = num(v, 'b'), alpha = num(v, 'alpha'), jeu = num(v, 'jeu');
+  if (z < 6) throw new Error('Il faut au moins 6 dents.');
+  let g = await extrude(k, { kind: 'poly', points: spurGearPoints(m, z, alpha, jeu, rot).map((p) => P(p.x + dx, p.y)), closed: true }, b);
+  const hubD = num(v, 'hubD'), hubH = num(v, 'hubH');
+  const rf = (m * z) / 2 - 1.25 * m;
+  if (hubD > 0 && hubH > 0) g = await union(k, g, await k({ op: 'cylinder', center: P(dx, 0, b - 0.01), radius: Math.min(hubD / 2, rf), height: hubH + 0.01 }));
+  const bore = num(v, 'bore');
+  if (bore > 0) {
+    if (bore / 2 >= rf - m * 0.5) throw new Error('L’alésage est trop grand pour cette roue.');
+    let tool = await k({ op: 'cylinder', center: P(dx, 0, -1), radius: bore / 2, height: b + hubH + 2 });
+    if (v.flat === 'oui') {
+      // méplat (arbre de moteur en D) : 0,1 × Ø de matière laissée d'un côté
+      const keep = await box(k, dx + bore / 2 - 0.1 * bore, -bore, -2, dx + bore, bore, b + hubH + 3);
+      tool = await subtract(k, tool, keep);
+    }
+    g = await subtract(k, g, tool);
+  }
+  return g;
+}
+
+const gearPart: PartDef = {
+  id: 'engrenage',
+  name: 'Engrenage droit (paire possible)',
+  category: 'Transmission',
+  description: 'Roue dentée à développante : module, nombre de dents, alésage rond ou à méplat, moyeu ; seconde roue engrenée à l’entraxe exact',
+  icon: 'part-gear',
+  params: [
+    { key: 'm', label: 'Module', value: 1.5, min: 0.3, step: 0.25, unit: 'mm', help: 'Taille des dents : Ø primitif = module × nombre de dents. Deux roues ne s’engrènent que si elles ont le même module. 1 à 2 conviennent à l’impression FDM.' },
+    { key: 'z', label: 'Nombre de dents', value: 20, min: 6, step: 1 },
+    { key: 'b', label: 'Épaisseur (largeur de denture)', value: 8, min: 0.5, unit: 'mm' },
+    { key: 'alpha', label: 'Angle de pression', value: 20, min: 14.5, step: 0.5, unit: '°' },
+    { key: 'jeu', label: 'Jeu d’impression (épaisseur de dent)', value: 0.15, min: 0, step: 0.05, unit: 'mm', help: 'Retiré de l’épaisseur de chaque dent sur le cercle primitif : les roues imprimées tournent sans se bloquer.' },
+    { key: 'bore', label: 'Ø de l’alésage', value: 5, min: 0, unit: 'mm', hole: true },
+    {
+      key: 'flat',
+      label: 'Alésage à méplat (D)',
+      value: 'non',
+      options: [
+        { value: 'non', label: 'Rond' },
+        { value: 'oui', label: 'À méplat (arbre de moteur)' },
+      ],
+    },
+    { key: 'hubD', label: 'Ø du moyeu (0 = sans)', value: 0, min: 0, unit: 'mm' },
+    { key: 'hubH', label: 'Hauteur du moyeu', value: 5, min: 0, unit: 'mm' },
+    { key: 'z2', label: 'Seconde roue : dents (0 = aucune)', value: 0, min: 0, step: 1, help: 'Ajoute une seconde roue de même module, posée à l’entraxe exact et tournée pour s’engrener.' },
+  ],
+  title: (v) => `Engrenage m${v.m} z${v.z}`,
+  preview: gearPreview,
+  note: (v) => {
+    const m = num(v, 'm'), z = Math.round(num(v, 'z')), z2 = Math.round(num(v, 'z2'));
+    return `Roue m${m} z${z} : Ø primitif ${+(m * z).toFixed(2)} mm, Ø de tête ${+(m * (z + 2)).toFixed(2)} mm${z2 > 0 ? ` ; entraxe ${+((m * (z + z2)) / 2).toFixed(3)} mm, rapport ${+(z2 / z).toFixed(3)}` : ''}.`;
+  },
+  build: async (k, v) => {
+    const z = Math.round(num(v, 'z')), z2 = Math.round(num(v, 'z2')), m = num(v, 'm');
+    const out = [{ result: await gearSolid(k, v, z, 0, 0), name: `Engrenage m${m} z${z}` }];
+    if (z2 > 0) out.push({ result: await gearSolid(k, v, z2, Math.PI + Math.PI / z2, (m * (z + z2)) / 2), name: `Engrenage m${m} z${z2}` });
+    return out;
+  },
+};
+
+/** Profil de crémaillère (plan XY, dents vers +Y, ligne primitive en y = h). */
+export function rackPoints(m: number, L: number, h: number, alpha = 20, backlash = 0): Vec3[] {
+  const a = (alpha * Math.PI) / 180, p = Math.PI * m, t = Math.tan(a);
+  const n = Math.max(1, Math.floor(L / p));
+  const pts: Vec3[] = [P(0, 0), P(n * p, 0), P(n * p, h - 1.25 * m)];
+  for (let i = n - 1; i >= 0; i--) {
+    const c = i * p + p / 2; // milieu de la dent
+    const w = p / 4 - backlash / 2; // demi-épaisseur sur la ligne primitive
+    pts.push(P(c + w + 1.25 * m * t, h - 1.25 * m), P(c + w - m * t, h + m), P(c - w + m * t, h + m), P(c - w - 1.25 * m * t, h - 1.25 * m));
+  }
+  pts.push(P(0, h - 1.25 * m));
+  return pts;
+}
+
+const rackPart: PartDef = {
+  id: 'cremaillere',
+  name: 'Crémaillère',
+  category: 'Transmission',
+  description: 'Crémaillère droite à flancs droits, même module que l’engrenage',
+  icon: 'part-rack',
+  params: [
+    { key: 'm', label: 'Module', value: 1.5, min: 0.3, step: 0.25, unit: 'mm' },
+    { key: 'L', label: 'Longueur', value: 100, min: 5, unit: 'mm' },
+    { key: 'h', label: 'Hauteur jusqu’à la ligne primitive', value: 10, min: 1, unit: 'mm' },
+    { key: 'b', label: 'Épaisseur', value: 8, min: 0.5, unit: 'mm' },
+    { key: 'alpha', label: 'Angle de pression', value: 20, min: 14.5, step: 0.5, unit: '°' },
+    { key: 'jeu', label: 'Jeu d’impression (épaisseur de dent)', value: 0.15, min: 0, step: 0.05, unit: 'mm', help: 'Retiré de l’épaisseur de chaque dent : la crémaillère glisse sur le pignon imprimé sans se bloquer.' },
+  ],
+  title: (v) => `Crémaillère m${v.m} L${v.L}`,
+  preview: (v) => {
+    const pts = rackPoints(num(v, 'm'), num(v, 'L'), num(v, 'h'), num(v, 'alpha'));
+    return [[...pts, pts[0]!], [...pts, pts[0]!].map((p) => P(p.x, p.y, num(v, 'b')))];
+  },
+  build: async (k, v) => {
+    const m = num(v, 'm'), h = num(v, 'h');
+    if (h <= 1.25 * m + 0.5) throw new Error(`La hauteur doit dépasser ${+(1.25 * m + 0.5).toFixed(2)} mm (pied des dents).`);
+    return [{ result: await extrude(k, { kind: 'poly', points: rackPoints(m, num(v, 'L'), h, num(v, 'alpha'), num(v, 'jeu')), closed: true }, num(v, 'b')) }];
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Ressort de compression
+// ---------------------------------------------------------------------------
+
+const springPart: PartDef = {
+  id: 'ressort',
+  name: 'Ressort de compression',
+  category: 'Transmission',
+  description: 'Hélice de fil rond : Ø extérieur, Ø du fil, longueur libre, spires ; extrémités meulées planes',
+  icon: 'part-spring',
+  params: [
+    { key: 'D', label: 'Ø extérieur', value: 12, min: 1, unit: 'mm' },
+    { key: 'd', label: 'Ø du fil', value: 1.5, min: 0.2, step: 0.1, unit: 'mm' },
+    { key: 'L', label: 'Longueur libre', value: 30, min: 1, unit: 'mm' },
+    { key: 'n', label: 'Nombre de spires', value: 6, min: 1, step: 0.5 },
+    {
+      key: 'ends',
+      label: 'Extrémités',
+      value: 'meulees',
+      options: [
+        { value: 'meulees', label: 'Meulées (planes, posées à plat)' },
+        { value: 'brutes', label: 'Brutes (coupe droite du fil)' },
+      ],
+    },
+    {
+      key: 'sens',
+      label: 'Sens d’enroulement',
+      value: 'droite',
+      options: [
+        { value: 'droite', label: 'À droite' },
+        { value: 'gauche', label: 'À gauche' },
+      ],
+    },
+  ],
+  title: (v) => `Ressort Ø${v.D}×${v.L} fil ${v.d}`,
+  preview: (v) => {
+    const R = (num(v, 'D') - num(v, 'd')) / 2, L = num(v, 'L'), n = num(v, 'n');
+    const N = Math.max(24, Math.round(n * 24));
+    return [Array.from({ length: N + 1 }, (_, i) => P(R * Math.cos((TAU * n * i) / N), R * Math.sin((TAU * n * i) / N), (L * i) / N))];
+  },
+  build: async (k, v) => {
+    const D = num(v, 'D'), d = num(v, 'd'), L = num(v, 'L'), n = num(v, 'n');
+    const R = (D - d) / 2;
+    if (R <= d / 2) throw new Error('Le Ø extérieur doit dépasser deux fois le Ø du fil.');
+    const ground = v.ends !== 'brutes';
+    // meulées : une demi-spire de plus à chaque bout, rognée à plat
+    const turns = ground ? n + 1 : n;
+    const p = ground ? (L + d) / turns : (L - d) / n;
+    if (p < d * 1.08) throw new Error(`Spires trop serrées : il faut un pas d’au moins ${+(d * 1.08).toFixed(2)} mm (moins de spires ou plus de longueur).`);
+    const z0 = ground ? -p / 2 : d / 2;
+    const ccw = v.sens !== 'gauche';
+    const N = 24;
+    const profile: ProfileDef = { kind: 'poly', points: Array.from({ length: N }, (_, i) => P(R + (d / 2) * Math.cos((TAU * i) / N), 0, z0 + (d / 2) * Math.sin((TAU * i) / N))), closed: true };
+    const helix: ProfileDef = { kind: 'helix', center: P(0, 0, z0), baseRadius: R, topRadius: R, height: turns * p, turns, ccw };
+    let s = await k({ op: 'sweep', profile, path: helix, align: false });
+    if (ground) {
+      const big = D + 2;
+      s = await subtract(k, s, await box(k, -big, -big, -p - d, big, big, 0), await box(k, -big, -big, L, big, big, L + p + d));
+    }
+    return [{ result: s }];
+  },
+  note: (v) => `Pas ${+((num(v, 'L') + (v.ends !== 'brutes' ? num(v, 'd') : -num(v, 'd'))) / (num(v, 'n') + (v.ends !== 'brutes' ? 1 : 0))).toFixed(2)} mm. Imprimé en PETG ou TPU, un ressort reste souple ; en PLA il casse vite.`,
+};
+
+// ---------------------------------------------------------------------------
+// Boîtier à couvercle encliquetable
+// ---------------------------------------------------------------------------
+
+const snapBoxPart: PartDef = {
+  id: 'boitier-clips',
+  name: 'Boîtier à couvercle encliquetable',
+  category: 'Formes',
+  description: 'Boîte et couvercle à lèvre : des bourrelets sur la lèvre clipsent dans une rainure de la boîte (sans vis)',
+  icon: 'part-snapbox',
+  params: [
+    { key: 'L', label: 'Longueur (X)', value: 80, min: 10, unit: 'mm' },
+    { key: 'l', label: 'Largeur (Y)', value: 50, min: 10, unit: 'mm' },
+    { key: 'H', label: 'Hauteur de la boîte (Z)', value: 30, min: 5, unit: 'mm' },
+    { key: 'e', label: 'Épaisseur des parois', value: 2, min: 0.8, step: 0.2, unit: 'mm' },
+    { key: 'f', label: 'Épaisseur du fond et du couvercle', value: 2, min: 0.6, step: 0.2, unit: 'mm' },
+    { key: 'r', label: 'Rayon des angles', value: 4, min: 0, unit: 'mm' },
+    { key: 'lip', label: 'Hauteur de la lèvre', value: 6, min: 2, unit: 'mm' },
+    { key: 'gap', label: 'Jeu de la lèvre par côté', value: 0.2, min: 0, step: 0.05, unit: 'mm', help: 'Espace entre la lèvre du couvercle et la paroi du boîtier, de chaque côté : 0,2 mm pour un emboîtement ferme en impression.' },
+    { key: 'clip', label: 'Saillie des bourrelets', value: 0.5, min: 0.1, step: 0.1, unit: 'mm', help: 'Plus de saillie = fermeture plus ferme. 0,4 à 0,6 mm en PLA/PETG.' },
+  ],
+  title: (v) => `Boîtier ${v.L}×${v.l}×${v.H}`,
+  preview: (v) => {
+    const L = num(v, 'L'), l = num(v, 'l');
+    return [...rectOutline(-L / 2, -l / 2, L / 2, l / 2, 0, num(v, 'H')), ...rectOutline(L / 2 + 10, -l / 2, L * 1.5 + 10, l / 2, 0, num(v, 'f') + num(v, 'lip'))];
+  },
+  build: async (k, v) => {
+    const L = num(v, 'L'), l = num(v, 'l'), H = num(v, 'H'), e = num(v, 'e'), f = num(v, 'f'), r = num(v, 'r');
+    const lip = num(v, 'lip'), gap = num(v, 'gap'), c = num(v, 'clip');
+    if (2 * e >= Math.min(L, l) - 4 || f >= H || lip >= H - f) throw new Error('Les épaisseurs ou la lèvre sont trop grandes pour la boîte.');
+    const t = Math.max(0.8, e * 0.8); // épaisseur de la lèvre
+    const zc = H - lip / 2; // hauteur des clips dans la boîte
+    const lenX = (L - 2 * e) * 0.6, lenY = (l - 2 * e) * 0.6;
+    // boîte + rainures sur les quatre parois intérieures
+    let base = await subtract(k, await extrude(k, roundedRect(L, l, r, 0), H), await extrude(k, roundedRect(L - 2 * e, l - 2 * e, Math.max(0, r - e), f), H));
+    const gr = c + 0.1;
+    const grooves = [
+      await k({ op: 'cylinder', center: P(-lenX / 2, l / 2 - e, zc), radius: gr, height: lenX, axis: P(1, 0, 0) }),
+      await k({ op: 'cylinder', center: P(-lenX / 2, -(l / 2 - e), zc), radius: gr, height: lenX, axis: P(1, 0, 0) }),
+      await k({ op: 'cylinder', center: P(L / 2 - e, -lenY / 2, zc), radius: gr, height: lenY, axis: P(0, 1, 0) }),
+      await k({ op: 'cylinder', center: P(-(L / 2 - e), -lenY / 2, zc), radius: gr, height: lenY, axis: P(0, 1, 0) }),
+    ];
+    base = await subtract(k, base, ...grooves);
+    // couvercle à plat à côté : plaque + lèvre + bourrelets (même hauteur une fois retourné)
+    const dx = L + 10;
+    const Li = L - 2 * e - 2 * gap, li = l - 2 * e - 2 * gap, ri = Math.max(0, r - e - gap);
+    const plate = await extrude(k, roundedRect(L, l, r, 0), f);
+    const rim = await subtract(k, await extrude(k, roundedRect(Li, li, ri, f - 0.01), lip + 0.01), await extrude(k, roundedRect(Li - 2 * t, li - 2 * t, Math.max(0, ri - t), f - 0.02), lip + 1));
+    const zb = f + lip / 2;
+    const beads = [
+      await k({ op: 'cylinder', center: P(-lenX / 2, li / 2, zb), radius: c, height: lenX, axis: P(1, 0, 0) }),
+      await k({ op: 'cylinder', center: P(-lenX / 2, -li / 2, zb), radius: c, height: lenX, axis: P(1, 0, 0) }),
+      await k({ op: 'cylinder', center: P(Li / 2, -lenY / 2, zb), radius: c, height: lenY, axis: P(0, 1, 0) }),
+      await k({ op: 'cylinder', center: P(-Li / 2, -lenY / 2, zb), radius: c, height: lenY, axis: P(0, 1, 0) }),
+    ];
+    // les bourrelets ne débordent pas à l'intérieur de la lèvre
+    let lid = await union(k, plate, rim, ...beads);
+    lid = await subtract(k, lid, await extrude(k, roundedRect(Li - 2 * t, li - 2 * t, Math.max(0, ri - t), f), lip + 2));
+    lid = await k({ op: 'transform', shapeId: lid.shapeId, matrix: [1, 0, 0, dx, 0, 1, 0, 0, 0, 0, 1, 0] });
+    return [
+      { result: base, name: `Boîtier ${L}×${l}×${H}` },
+      { result: lid, name: `Couvercle encliquetable ${L}×${l}` },
+    ];
+  },
+  note: () => 'Imprimez le couvercle à plat (lèvre vers le haut), puis retournez-le sur la boîte : les bourrelets clipsent dans les rainures.',
+};
+
+// ---------------------------------------------------------------------------
+// Plomberie : manchon, réduction, bouchon, collier
+// ---------------------------------------------------------------------------
+
+/** Solide de révolution d'une section (r, z) fermée. */
+const revolveRZ = (k: Kernel, rz: [number, number][]) => revolveZ(k, rz.map(([r, z]) => P(r, 0, z)));
+
+const sleevePart: PartDef = {
+  id: 'pvc-manchon',
+  name: 'Manchon',
+  category: 'Plomberie (évacuation PVC)',
+  description: 'Manchon à coller, deux emboîtures femelles et butée centrale',
+  icon: 'part-tube',
+  sizes: PVC_SIZES,
+  applySize: pvcSize(false),
+  defaultSize: 'Ø100',
+  params: [...PVC_COMMON],
+  title: (v) => `Manchon PVC Ø${v.D}`,
+  preview: (v) => prismOutline(num(v, 'D') / 2 + num(v, 'e'), 0, 2 * num(v, 'Ls') + 2 * num(v, 'e'), 32),
+  build: async (k, v) => {
+    const { D, e, Ls, jeu } = pvcDims(v);
+    const ro = D / 2 + e, rs = (D + jeu) / 2, rb = D / 2 - e, H = 2 * Ls + 2 * e;
+    return [{ result: await revolveRZ(k, [[rs, 0], [ro, 0], [ro, H], [rs, H], [rs, Ls + 2 * e], [rb, Ls + 2 * e], [rb, Ls], [rs, Ls]]) }];
+  },
+};
+
+const reducerPart: PartDef = {
+  id: 'pvc-reduction',
+  name: 'Réduction',
+  category: 'Plomberie (évacuation PVC)',
+  description: 'Réduction concentrique femelle/femelle (grand Ø en bas, petit Ø en haut)',
+  icon: 'part-pvc-tee',
+  sizes: PVC_SIZES,
+  applySize: (size, v) => {
+    // le petit Ø reste celui choisi, ou la taille au-dessous
+    const out = pvcSize(false)(size, v);
+    const i = PVC_SIZES.indexOf(size);
+    const below = PVC_EVAC[PVC_SIZES[Math.max(0, i - 1)]!]!.D;
+    return { ...out, d: Number(v.d) < Number(out.D) ? Number(v.d) : below };
+  },
+  defaultSize: 'Ø100',
+  params: [...PVC_COMMON, { key: 'd', label: 'Petit Ø (tube)', value: 50, min: 5, unit: 'mm' }, { key: 'ls', label: 'Emboîture du petit Ø', value: 30, min: 1, unit: 'mm' }],
+  title: (v) => `Réduction PVC ${v.D}/${v.d}`,
+  preview: (v) => {
+    const D = num(v, 'D'), e = num(v, 'e'), d = num(v, 'd'), Ls = num(v, 'Ls');
+    const t = Math.max(2 * e, D / 2 - d / 2);
+    return [...prismOutline(D / 2 + e, 0, Ls, 32), ...prismOutline(d / 2 + e, Ls + t, Ls + t + num(v, 'ls'), 32)];
+  },
+  build: async (k, v) => {
+    const { D, e, Ls, jeu } = pvcDims(v);
+    const d = num(v, 'd'), ls = num(v, 'ls');
+    if (d >= D) throw new Error('Le petit Ø doit être inférieur au grand.');
+    if (4 * e >= d) throw new Error('La paroi est trop épaisse pour le petit Ø.');
+    const ro = D / 2 + e, rs = (D + jeu) / 2, ro2 = d / 2 + e, rs2 = (d + jeu) / 2, rb = d / 2 - e;
+    const t = Math.max(2 * e, ro - ro2); // cône de transition à 45° au plus
+    const z1 = Ls, z2 = Ls + t, H = z2 + ls;
+    return [{ result: await revolveRZ(k, [[rs, 0], [ro, 0], [ro, z1], [ro2, z2], [ro2, H], [rs2, H], [rs2, z2], [rb, z2], [rb, z1 + e], [rs, z1]]) }];
+  },
+};
+
+const capPart: PartDef = {
+  id: 'pvc-bouchon',
+  name: 'Bouchon',
+  category: 'Plomberie (évacuation PVC)',
+  description: 'Bouchon femelle à coller (ferme un tube)',
+  icon: 'part-washer',
+  sizes: PVC_SIZES,
+  applySize: pvcSize(false),
+  defaultSize: 'Ø100',
+  params: [...PVC_COMMON],
+  title: (v) => `Bouchon PVC Ø${v.D}`,
+  preview: (v) => prismOutline(num(v, 'D') / 2 + num(v, 'e'), 0, num(v, 'Ls') + 1.5 * num(v, 'e'), 32),
+  build: async (k, v) => {
+    const { D, e, Ls, jeu } = pvcDims(v);
+    const ro = D / 2 + e, rs = (D + jeu) / 2, H = Ls + 1.5 * e;
+    return [{ result: await revolveRZ(k, [[0, H], [0, Ls], [rs, Ls], [rs, 0], [ro, 0], [ro, H]]) }];
+  },
+};
+
+const clampPart: PartDef = {
+  id: 'pvc-collier',
+  name: 'Collier de fixation (clip)',
+  category: 'Plomberie (évacuation PVC)',
+  description: 'Collier à clipser sur le tube, semelle percée pour une vis (tube le long de Y)',
+  icon: 'part-clamp',
+  sizes: PVC_SIZES,
+  applySize: pvcSize(false),
+  defaultSize: 'Ø40',
+  params: [
+    { key: 'D', label: 'Ø extérieur du tube', value: 40, min: 5, unit: 'mm' },
+    { key: 't', label: 'Épaisseur du collier', value: 3, min: 1, step: 0.5, unit: 'mm' },
+    { key: 'w', label: 'Largeur', value: 15, min: 3, unit: 'mm' },
+    { key: 'h', label: 'Distance au mur (sous le tube)', value: 5, min: 0, unit: 'mm' },
+    { key: 'open', label: 'Ouverture du clip (40 à 170°)', value: 100, min: 40, unit: '°', help: 'Angle de l’ouverture en haut : plus petite = le clip tient mieux mais se met plus difficilement.' },
+    { key: 'vis', label: 'Ø du trou de vis', value: 4.5, min: 0, unit: 'mm', hole: true },
+    { key: 'jeu', label: 'Jeu sur le Ø du tube', value: 0.4, min: 0, step: 0.1, unit: 'mm', help: 'Ajouté au Ø du tube pour que le collier se referme sans forcer : 0,4 mm sur le Ø.' },
+  ],
+  title: (v) => `Collier Ø${v.D}`,
+  preview: (v) => {
+    const R = (num(v, 'D') + num(v, 'jeu')) / 2 + num(v, 't'), zc = num(v, 'h') + num(v, 't') + R - num(v, 't');
+    const w = num(v, 'w');
+    const rg = (y: number) => Array.from({ length: 33 }, (_, i) => P(R * Math.cos((TAU * i) / 32), y, zc + R * Math.sin((TAU * i) / 32)));
+    return [rg(-w / 2), rg(w / 2)];
+  },
+  build: async (k, v) => {
+    const D = num(v, 'D'), t = num(v, 't'), w = num(v, 'w'), h = num(v, 'h'), jeu = num(v, 'jeu');
+    const ri = (D + jeu) / 2, ro = ri + t, zc = h + ro;
+    const a = (Math.min(170, Math.max(40, num(v, 'open'))) * Math.PI) / 360;
+    let ring1 = await subtract(
+      k,
+      await k({ op: 'cylinder', center: P(0, -w / 2, zc), radius: ro, height: w, axis: P(0, 1, 0) }),
+      await k({ op: 'cylinder', center: P(0, -w / 2 - 1, zc), radius: ri, height: w + 2, axis: P(0, 1, 0) }),
+    );
+    // ouverture en haut : secteur d'angle `open` retiré
+    const far = ro * 3;
+    const wedge = await k({ op: 'extrude', profile: { kind: 'poly', points: [P(0, -w / 2 - 1, zc), P(far * Math.sin(a), -w / 2 - 1, zc + far * Math.cos(a)), P(-far * Math.sin(a), -w / 2 - 1, zc + far * Math.cos(a))], closed: true }, height: w + 2, taperDeg: 0, direction: P(0, w + 2, 0) });
+    ring1 = await subtract(k, ring1, wedge);
+    // semelle sous le tube, percée
+    const sw = Math.max(ro * 1.2, 12);
+    let foot = await box(k, -sw / 2, -w / 2, 0, sw / 2, w / 2, h + t);
+    foot = await subtract(k, foot, await k({ op: 'cylinder', center: P(0, -w / 2 - 1, zc), radius: ri, height: w + 2, axis: P(0, 1, 0) }));
+    let s = await union(k, ring1, foot);
+    const vis = num(v, 'vis');
+    if (vis > 0) s = await subtract(k, s, await k({ op: 'cylinder', center: P(0, 0, -1), radius: vis / 2, height: h + 2 * t + 2 }));
+    return [{ result: s }];
+  },
+};
+
+const PLUMBING_MORE: PartDef[] = [sleevePart, reducerPart, capPart, clampPart];
 
 // ---------------------------------------------------------------------------
 // Catalogue
@@ -1327,6 +1830,12 @@ export const PARTS: PartDef[] = [
     },
   },
   ...PLUMBING,
+  ...PLUMBING_MORE,
+  inchThreadPart,
+  gearPart,
+  rackPart,
+  springPart,
+  snapBoxPart,
 ];
 
 export const partById = (id: string) => PARTS.find((p) => p.id === id);

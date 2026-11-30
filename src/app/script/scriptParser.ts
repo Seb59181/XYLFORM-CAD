@@ -10,7 +10,19 @@
  *   LIGNE 0,0 50,0 50,30 ""                ← "" = touche Entrée
  *
  * Une ligne qui finit par « \ » continue sur la suivante.
+ *
+ * Calculs et boucles (développés avant l'exécution) :
+ *
+ *   SOIT L = 120                           ← variable (VAR marche aussi)
+ *   SOIT n = L / 20 + 1
+ *   BOITE 0,0,0 {L},40,{L/10}               ← {expression} remplacée par sa valeur
+ *   POUR i DE 0 A n-1 [PAS 1]               ← boucle (FIN la termine)
+ *     trou{i} = CYLINDRE {10+i*20},20,-1 3 10
+ *   FIN
+ *   REPETER 3 … FIN                         ← boucle simple (compteur REP de 1 à 3)
+ *   SI L > 100 … SINON … FIN                ← condition
  */
+import { evalExpr, fmtNum, substitute, type Vars } from './scriptExpr';
 
 export interface ScriptLine {
   /** Numéro de la première ligne dans le fichier (à partir de 1). */
@@ -82,19 +94,126 @@ export function tokenize(s: string): { tokens: string[]; error?: string } {
   return { tokens };
 }
 
+/** Nombre maximal de lignes produites par les boucles (garde-fou). */
+export const MAX_EXPANDED_LINES = 20000;
+
+interface RawLine {
+  line: number;
+  text: string;
+}
+
+const KW = (t: string) => t.split(/\s+/)[0]!.toUpperCase();
+const BLOCK_END = ['FIN', 'FINPOUR', 'FINSI', 'FINREPETER'];
+
+/**
+ * Développe les calculs et les boucles : SOIT/VAR, POUR … FIN, REPETER … FIN, SI … SINON … FIN
+ * et les `{expression}` ; renvoie les lignes de commandes à exécuter (numéros d'origine).
+ */
+export function expandScript(raw: RawLine[], errors: ScriptParseError[], vars: Vars = {}): RawLine[] {
+  const out: RawLine[] = [];
+  /** Fin du bloc commençant à `i` : index du FIN correspondant et du SINON éventuel. */
+  const blockEnd = (i: number): { end: number; els: number } => {
+    let depth = 0, els = -1;
+    for (let j = i + 1; j < raw.length; j++) {
+      const k = KW(raw[j]!.text);
+      if (k === 'POUR' || k === 'REPETER' || k === 'SI') depth++;
+      else if (BLOCK_END.includes(k)) {
+        if (depth === 0) return { end: j, els };
+        depth--;
+      } else if (k === 'SINON' && depth === 0) els = j;
+    }
+    return { end: -1, els };
+  };
+  let stop = false;
+  const run = (from: number, to: number): void => {
+    for (let i = from; i < to && !stop; i++) {
+      const { line, text } = raw[i]!;
+      const k = KW(text);
+      try {
+        if (k === 'SOIT' || k === 'VAR') {
+          const m = /^\S+\s+([A-Za-z_À-ÿ][\wÀ-ÿ]*)\s*=\s*(.+)$/.exec(text);
+          if (!m) throw new Error(`Écrivez « ${k} nom = valeur ».`);
+          vars[m[1]!] = evalExpr(m[2]!, vars);
+          continue;
+        }
+        if (k === 'POUR' || k === 'REPETER' || k === 'SI') {
+          const { end, els } = blockEnd(i);
+          if (end < 0) {
+            stop = true;
+            throw new Error(`${k} sans FIN.`);
+          }
+          if (k === 'SI') {
+            const ok = evalExpr(text.slice(2).trim(), vars) !== 0;
+            if (ok) run(i + 1, els >= 0 ? els : end);
+            else if (els >= 0) run(els + 1, end);
+          } else if (k === 'REPETER') {
+            const n = Math.round(evalExpr(text.slice(7).trim(), vars));
+            if (n < 0 || n > MAX_EXPANDED_LINES) throw new Error(`Nombre de répétitions incorrect : ${n}.`);
+            const saved = vars.REP;
+            for (let r = 1; r <= n && !stop; r++) {
+              vars.REP = r;
+              run(i + 1, end);
+            }
+            if (saved === undefined) delete vars.REP;
+            else vars.REP = saved;
+          } else {
+            const m = /^POUR\s+([A-Za-z_À-ÿ][\wÀ-ÿ]*)\s+DE\s+(.+?)\s+(?:A|À|JUSQUA)\s+(.+?)(?:\s+PAS\s+(.+))?$/i.exec(text);
+            if (!m) throw new Error('Écrivez « POUR i DE début A fin » (ou « … PAS pas »).');
+            const a = evalExpr(m[2]!, vars), b = evalExpr(m[3]!, vars);
+            const step = m[4] ? evalExpr(m[4], vars) : a <= b ? 1 : -1;
+            if (step === 0 || (b - a) / step < -1e-9) throw new Error('Pas de boucle incorrect (nul ou dans le mauvais sens).');
+            const count = Math.floor((b - a) / step + 1e-9) + 1;
+            if (count > MAX_EXPANDED_LINES) throw new Error(`Boucle trop longue (${count} tours).`);
+            for (let c = 0; c < count && !stop; c++) {
+              vars[m[1]!] = a + c * step;
+              run(i + 1, end);
+            }
+          }
+          i = end;
+          continue;
+        }
+        if (BLOCK_END.includes(k) || k === 'SINON') throw new Error(`${k} sans POUR, REPETER ni SI.`);
+        out.push({ line, text: text.includes('{') ? substitute(text, vars) : text });
+        if (out.length > MAX_EXPANDED_LINES) {
+          stop = true;
+          throw new Error(`Plus de ${MAX_EXPANDED_LINES} lignes produites par les boucles : script arrêté.`);
+        }
+      } catch (e) {
+        errors.push({ line, text, message: e instanceof Error ? e.message : String(e) });
+        if (k === 'POUR' || k === 'REPETER' || k === 'SI') {
+          const { end } = blockEnd(i);
+          if (end < 0) return;
+          i = end;
+        }
+      }
+    }
+  };
+  run(0, raw.length);
+  return out;
+}
+
+export { fmtNum };
+
 export function parseScript(source: string): ParsedScript {
-  const raw = source.replace(/^﻿/, '').split(/\r?\n/);
+  const rawLines = source.replace(/^﻿/, '').split(/\r?\n/);
   const lines: ScriptLine[] = [];
   const errors: ScriptParseError[] = [];
-  for (let i = 0; i < raw.length; i++) {
+  const collected: RawLine[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
     const start = i + 1;
-    let text = stripComment(raw[i]!).trim();
+    let text = stripComment(rawLines[i]!).trim();
     // continuation « \ » en fin de ligne
-    while (text.endsWith('\\') && i + 1 < raw.length) {
-      text = `${text.slice(0, -1)} ${stripComment(raw[++i]!).trim()}`.trim();
+    while (text.endsWith('\\') && i + 1 < rawLines.length) {
+      text = `${text.slice(0, -1)} ${stripComment(rawLines[++i]!).trim()}`.trim();
     }
-    if (!text) continue;
+    if (text) collected.push({ line: start, text });
+  }
+  const hasLogic = collected.some((l) => l.text.includes('{') || ['SOIT', 'VAR', 'POUR', 'REPETER', 'SI', 'SINON', ...BLOCK_END].includes(KW(l.text)));
+  const expanded = hasLogic ? expandScript(collected, errors) : collected;
+  for (const { line: start, text: t0 } of expanded) {
+    let text = t0;
     let name: string | undefined;
+
     const m = /^([^\s=]+)\s*=\s*(.*)$/.exec(text);
     if (m && !m[1]!.includes(',') && !m[1]!.startsWith('$')) {
       if (!NAME_RE.test(m[1]!)) {
@@ -104,7 +223,7 @@ export function parseScript(source: string): ParsedScript {
       name = m[1]!;
       text = m[2]!.trim();
       if (!text) {
-        errors.push({ line: start, text: raw[i]!.trim(), message: `Aucune commande après « ${name} = ».` });
+        errors.push({ line: start, text: t0, message: `Aucune commande après « ${name} = ».` });
         continue;
       }
     }

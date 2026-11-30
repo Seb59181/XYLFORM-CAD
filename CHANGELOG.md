@@ -5,6 +5,41 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.9.0 — 29 novembre 2026
+
+Xylform CAD 1.9.0 : les plans DWG et DXF venus d'autres logiciels s'ouvrent en entier (volumes 3D compris), un clic sur un objet montre ses propriétés, échelle des cotes, esquisse sur les faces inclinées, et toutes les fonctions d'impression 3D et de mécanique qui étaient en attente.
+
+### Ouverture des plans DWG et DXF
+- **Volumes 3D des DWG 2013 et plus récents** : les solides, régions et surfaces de ces fichiers étaient jusqu'ici ignorés (une grande partie d'une maquette pouvait manquer). Leur géométrie est maintenant lue directement dans le fichier : murs, dalles, toitures, menuiseries arrivent comme corps 3D, avec leur calque et leur couleur, aussi quand ils sont dans des blocs. Faces planes avec leurs ouvertures, cylindres et arcs sont restitués ; un volume fermé reste un volume (export STL, mesure, booléens).
+- **Objets dessinés « vus de dessous »** (cercles, arcs, polylignes, textes en miroir) : remis à leur vraie place au lieu d'apparaître symétriques.
+- **Réseaux de blocs** (insertion multiple en lignes et colonnes) et **blocs à échelle différente en X et en Y** : tous les exemplaires sont dessinés, les arcs et cercles déformés deviennent des courbes justes.
+- **Cotes sans dessin associé** : refaites à partir de leurs points (linéaires, alignées, rayons, diamètres) ; cotes d'arc et de grand rayon reconnues.
+- **Multilignes**, **lignes de repère**, **droites et demi-droites de construction** lues ; objets invisibles et définitions d'attributs ignorés comme il se doit.
+- Dessin placé seulement dans une **présentation** (espace papier) : il est repris au lieu d'ouvrir un dessin vide.
+
+### Sélection, propriétés et matériaux
+- **Un clic sur un objet affiche ses Propriétés** (palette ou fenêtre libre), sans double-clic. Réglable dans **Options**.
+- **Échelle de la cote** dans les Propriétés et dans les styles de cote : 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, 1:100, 1:200, 1:500, 2:1, 5:1 ou valeur libre. Une cote tracée sur un plan à l'échelle affiche la mesure réelle (tolérances comprises) ; facteur de mesure réglable à part.
+- **Matériaux** : liste classée par familles (métaux, plastiques, autres) dans les Propriétés d'un solide, et ligne **Matière réaliste** pour choisir dans la bibliothèque (`MATIERES`) ou retirer l'image plaquée en un clic.
+
+### Modélisation et navigation
+- **Esquisse sur une face inclinée ou verticale** (`ESQUISSE`) : la vue se met face à la face choisie (pente de toit, côté d'une pièce…), on y dessine un rectangle, un cercle, un polygone ou un contour libre, puis on le tire (bossage) ou on le creuse (poche) à la distance voulue ; Entrée garde le contour dessiné.
+- **Orbite autour de l'objet visé** : en orbite (Maj + molette enfoncée, ou mode Orbite), la rotation se fait autour de l'objet sous le curseur plutôt qu'autour d'un point lointain.
+
+### Impression 3D et mécanique
+- **Écrou captif** dans l'assistant de perçage (`PERCAGE` › Écrou) : trou de passage et logement hexagonal avec jeu d'impression, de M2 à M20.
+- **Estimation d'impression** (`ESTIMATION`) : temps, masse, longueur et coût du filament (PLA, PETG, ABS, ASA, TPU, nylon, résine) selon remplissage, parois et débit.
+- **Découpe pour le plateau** (`DECOUPEPLATEAU`) : une pièce plus grande que le plateau est coupée en morceaux qui tiennent, avec trous et goupilles d'assemblage.
+- **Ajustements normalisés** (`AJUSTEMENT`, et `PERCAGE` › Ajustement) : H7/g6, H7/h6, H7/k6, H7/p6, H8/f7… de 1 à 500 mm, avec les cotes limites, le jeu ou le serrage.
+- **Nouvelles pièces** dans la bibliothèque : **engrenage droit** (avec sa roue menée à l'entraxe), **crémaillère**, **ressort de compression** à extrémités meulées, **boîtier encliquetable** avec couvercle, **tiges filetées gaz et pouces** (G, UNC, UNF), et en plomberie PVC **manchon**, **réduction**, **bouchon** et **collier**.
+
+### Scripts de commandes
+- **Variables, calculs et boucles** : `SOIT x = 20`, `{x*2}` dans une ligne, `POUR i DE 1 A 5 … FIN`, `REPETER 4 … FIN`, `SI … SINON … FIN`, fonctions mathématiques (sin, cos, racine, arrondi…). Une plaque percée de 12 trous s'écrit en 8 lignes (exemple dans la consigne pour l'IA).
+
+### Rendu
+- **Textures nettes de loin** : filtrage maximal des images plaquées et du relief, les briques et carrelages vus en biais ne forment plus de moirage.
+- **Éclairage du style Réaliste** moins plat : lumière principale plus marquée, volumes mieux lisibles ; ombres plus fines en Photoréaliste.
+
 ## 1.8.0 — 29 novembre 2026
 
 Xylform CAD 1.8.0 : barre de menus classique, calque courant toujours visible, propriétés des cotes au clic droit, rendu photoréaliste plus propre et plus réaliste, ouverture rapide des grands dessins avec barre d'avancement, contrôle complet du code.

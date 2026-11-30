@@ -29,13 +29,18 @@ export const maxThreadGap = (pitch: number): number => Math.round(0.2 * pitch * 
 /** Demi-largeur maximale d'une dent à sa base (les spires voisines ne doivent pas se toucher). */
 const MAX_HALF = 0.47;
 
-export function threadProfile(d: number, p: number, gap = 0): ThreadProfile {
+/**
+ * `angle` : angle du filet (60° métrique ISO et pouces UNC/UNF, 55° gaz G / Whitworth, dont la
+ * profondeur est 0,640 × pas).
+ */
+export function threadProfile(d: number, p: number, gap = 0, angle = 60): ThreadProfile {
   const H = 0.866 * p;
-  const r1 = d / 2 - (5 / 8) * H; // rayon à fond de filet
+  const R = d / 2;
+  const whit = Math.abs(angle - 60) > 0.01;
+  const r1 = whit ? R - 0.640327 * p : R - (5 / 8) * H; // rayon à fond de filet
   const rIn = r1 - 0.05 * p; // la base de la dent est noyée dans le cœur
   const flank = p * 0.4375; // demi-largeur à la base, laisse un jeu entre les spires
-  const tip0 = p / 16;
-  const R = d / 2;
+  const tip0 = whit ? Math.max(p / 16, flank - (R - rIn) * Math.tan((angle * Math.PI) / 360)) : p / 16;
   const g = Math.min(Math.max(0, gap), maxThreadGap(p));
   // flanc inférieur de (rIn, -flank) à (R, -tip0), décalé de g vers l'extérieur de la dent
   const dr = R - rIn, dz = flank - tip0, L = Math.hypot(dr, dz);

@@ -311,6 +311,12 @@ export class CadViewport {
       this.sun.visible = env.defaultLights || !anyUser;
       this.sun.color.set(env.environment === 'workshop' ? 0xffd2a1 : env.environment === 'night' ? 0x9db4ff : 0xfff4e6);
       this.sun.intensity = env.environment === 'night' ? 0.35 : 2.6;
+      // ombres plus fines en Photoréaliste
+      if (this.sun.shadow.mapSize.x !== 4096) {
+        this.sun.shadow.mapSize.set(4096, 4096);
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
       this.ground.visible = env.ground;
       (this.ground.material as THREE.ShadowMaterial).opacity = 0.45;
       if (!this.technical) {
@@ -326,10 +332,11 @@ export class CadViewport {
       this.scene.environmentRotation.set(0, 0, 0);
       this.scene.environmentIntensity = on ? 0.85 : 0.35;
       this.renderer.toneMappingExposure = on ? 1.05 : 1;
-      this.headlight.intensity = on ? 0.55 : 1.35;
-      this.hemi.intensity = 0.75;
-      this.keyLight.intensity = 0.5;
-      this.fillLight.intensity = 0.25;
+      // lumière frontale modérée + lumière principale marquée : volumes lisibles, moins « plats »
+      this.headlight.intensity = on ? 0.55 : 0.95;
+      this.hemi.intensity = on ? 0.75 : 0.85;
+      this.keyLight.intensity = on ? 0.5 : 0.95;
+      this.fillLight.intensity = on ? 0.25 : 0.35;
       this.sun.visible = on;
       this.sun.color.set(0xfff4e6);
       this.sun.intensity = 2.4;
@@ -768,7 +775,7 @@ export class CadViewport {
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
       roughness: 0.8,

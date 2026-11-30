@@ -64,6 +64,8 @@ export interface PromptSpec {
   axis?: Vec3;
   /** Courbe plane (polyligne, spline) : le point reste à la hauteur Z de `basePoint`. */
   planar?: boolean;
+  /** Plan de travail incliné (esquisse sur une face) : le curseur glisse sur ce plan. */
+  workPlane?: { origin: Vec3; normal: Vec3 };
   /** Désactive l'élastique par défaut (ligne point de base → curseur). */
   noRubberBand?: boolean;
   /**

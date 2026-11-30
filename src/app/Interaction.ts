@@ -220,6 +220,12 @@ export class Interaction {
       const s = Math.abs(den) < 1e-12 ? 0 : (bb * e - c * d) / den;
       return { x: b.x + u.x * s, y: b.y + u.y * s, z: b.z + u.z * s };
     }
+    if (spec?.workPlane) {
+      const w = spec.workPlane;
+      const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(w.normal.x, w.normal.y, w.normal.z), new THREE.Vector3(w.origin.x, w.origin.y, w.origin.z));
+      const hit = new THREE.Vector3();
+      if (Math.abs(pl.normal.dot(ray.direction)) > 0.02 && ray.intersectPlane(pl, hit)) return { x: hit.x, y: hit.y, z: hit.z };
+    }
     const z = spec?.basePoint?.z ?? this.app.processor.elevation;
     const dir = ray.direction;
     if (Math.abs(dir.z) > 0.08) {
@@ -505,6 +511,13 @@ export class Interaction {
     // accroché à un objet plus haut ou plus bas (sinon le profil n'est plus plan)
     const b = spec?.planar ? spec.basePoint : undefined;
     if (b && r.point.z !== b.z) return { ...r, point: { ...r.point, z: b.z } };
+    // plan de travail incliné : le point accroché est ramené sur le plan
+    const w = spec?.workPlane;
+    if (w) {
+      const n = w.normal, p = r.point;
+      const d = (p.x - w.origin.x) * n.x + (p.y - w.origin.y) * n.y + (p.z - w.origin.z) * n.z;
+      if (Math.abs(d) > 1e-9) return { ...r, point: { x: p.x - n.x * d, y: p.y - n.y * d, z: p.z - n.z * d } };
+    }
     return r;
   }
 
@@ -1053,6 +1066,8 @@ export class Interaction {
         this.lastMiddle = 0;
       } else this.lastMiddle = t;
     }
+    // orbite (Maj + molette, ou mode Orbite) : pivot à la profondeur de l'objet sous le curseur
+    if ((e.button === 1 && e.shiftKey) || (e.button === 0 && this.navMode === 'orbit')) this.pivotUnderCursor(this.local(e));
     if (e.button !== 0 || this.navMode) return;
     const p = this.local(e);
     if (this.gizmo.visible && this.app.processor.isIdle) {
@@ -1124,7 +1139,11 @@ export class Interaction {
     const hit = this.pickAt(x, y, { filter: spec?.filter });
     if (hit) {
       if (shift) app.selection.remove([hit.handle]);
-      else app.selection.add([hit.handle]);
+      else {
+        app.selection.add([hit.handle]);
+        // clic sur un objet hors commande : ses propriétés s'affichent
+        if (!spec && app.settings.propsOnClick !== false && app.settings.panel !== 'properties' && !(app.settings.propsFloating && app.settings.propsWindow)) app.set('panel', 'properties');
+      }
       return;
     }
     if (this.boxStart) {
@@ -1166,6 +1185,28 @@ export class Interaction {
     }
     if (remove) this.app.selection.remove(out);
     else this.app.selection.add(out);
+  }
+
+  /**
+   * Avance la cible de l'orbite le long de l'axe de visée jusqu'à la profondeur du point visé :
+   * la rotation tourne autour de l'objet montré plutôt qu'autour d'un point lointain, sans saut
+   * de la vue (la direction de visée ne change pas).
+   */
+  private pivotUnderCursor(p: { x: number; y: number }): void {
+    if (this.vp.workspace === '2d') return;
+    this.updateMatrix();
+    const hit = this.pickAt(p.x, p.y);
+    if (!hit) return;
+    const cam = this.vp.activeCamera;
+    const t = this.vp.controls.target;
+    const dir = t.clone().sub(cam.position);
+    const len = dir.length();
+    if (len < 1e-9) return;
+    dir.divideScalar(len);
+    const depth = (hit.point.x - cam.position.x) * dir.x + (hit.point.y - cam.position.y) * dir.y + (hit.point.z - cam.position.z) * dir.z;
+    if (!(depth > len * 1e-3)) return;
+    t.copy(cam.position).addScaledVector(dir, depth);
+    this.vp.controls.update();
   }
 
   private onDouble(e: MouseEvent): void {

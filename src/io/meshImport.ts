@@ -196,7 +196,7 @@ export function readThreeMf(bytes: Uint8Array, baseName = 'Objet'): ImportedMesh
 // ---------------------------------------------------------------------------
 
 /** Soudure, retrait des triangles dégénérés, réorientation et mise à l'échelle. */
-function finalize(name: string, raw: IndexedMesh, scale: number): ImportedMesh {
+export function finalize(name: string, raw: IndexedMesh, scale: number): ImportedMesh {
   const warnings: string[] = [];
   let m = raw;
   if (scale !== 1) m = { positions: raw.positions.map((v) => v * scale), indices: raw.indices };

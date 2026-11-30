@@ -12,6 +12,7 @@ import { useHost } from '../context';
 import { HistoryRows } from './History';
 import { IFC_CLASSES, type IfcClass } from '../../core/bim';
 import { MATERIALS } from '../../core/materials';
+import { ANNOT_SCALES, scaleChoice } from '../../app/commands/dimensions';
 
 const DEG = Math.PI / 180;
 const JUSTIFY: [string, string][] = [
@@ -323,9 +324,28 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
           <Row label="Hauteur du texte">
             <NumInput value={e.textHeight ?? app.sysvars.DIMTXT} onCommit={(textHeight) => textHeight > 0 && set({ textHeight })} />
           </Row>
-          <Row label="Taille d’affichage (×)">
+          <Row label="Échelle de la cote">
+            <select
+              className="pp-input"
+              title="Échelle d’annotation : taille du texte et des flèches (plan imprimé au 1:50 → 1:50)"
+              value={scaleChoice(e.dimScale ?? app.doc.dimStyleFor(e)?.scale ?? 1)}
+              onChange={(ev) => ev.target.value !== 'custom' && set({ dimScale: Number(ev.target.value) })}
+            >
+              {ANNOT_SCALES.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <Row label="Taille (×)">
             <NumInput value={e.dimScale ?? app.doc.dimStyleFor(e)?.scale ?? 1} onCommit={(dimScale) => dimScale > 0 && set({ dimScale })} />
           </Row>
+          {e.dimType !== 'leader' && e.dimType !== 'angular' && (
+            <Row label="Facteur de mesure">
+              <NumInput value={e.measureScale ?? app.doc.dimStyleFor(e)?.measureScale ?? 1} onCommit={(measureScale) => measureScale > 0 && set({ measureScale: measureScale === 1 ? undefined : measureScale })} />
+            </Row>
+          )}
         </>
       );
     case 'UNDERLAY': {
@@ -375,14 +395,31 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
             </span>
           </Row>
           <Row label="Matériau">
-            <select className="pp-input" value={e.material ?? ''} onChange={(ev) => set({ material: ev.target.value || undefined })}>
+            <select className="pp-input" value={e.material ?? ''} title="Aspect au rendu (styles Réaliste, Photoréaliste et images de rendu)" onChange={(ev) => set({ material: ev.target.value || undefined })}>
               <option value="">Aucun (couleur seule)</option>
-              {MATERIALS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
+              {(['Métaux', 'Plastiques', 'Autres'] as const).map((g) => (
+                <optgroup key={g} label={g}>
+                  {MATERIALS.filter((m) => m.group === g).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
+          </Row>
+          <Row label="Matière réaliste">
+            <span className="pp-ro" title={e.texture ? `Motif de ${f4(e.texture.size)} mm` : 'Aucune image plaquée'}>
+              {e.texture ? (app.doc.textures[e.texture.ref]?.name ?? 'Image') : 'Aucune'}
+            </span>
+            <button className="pp-mini" title="Bibliothèque de matières réalistes (MATIERES)" onClick={() => app.run('MATIERES')}>
+              Choisir…
+            </button>
+            {e.texture && (
+              <button className="pp-mini" title="Retirer l’image plaquée" onClick={() => set({ texture: undefined })}>
+                ✕
+              </button>
+            )}
           </Row>
           <Row label="Classe IFC (BIM)">
             <select

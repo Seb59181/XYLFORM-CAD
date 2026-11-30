@@ -7,9 +7,11 @@
  * - Fraisé : vis à tête fraisée 90° ISO 10642 (ISO 15065).
  * - Taraudé : avant-trou de taraudage (d − pas), filetage réel en option.
  * - Insert : inserts laiton à chaud pour l'impression 3D (M2 à M8, valeurs courantes).
+ * - Écrou captif : trou de passage + logement hexagonal d'écrou ISO 4032 (jeu d'impression),
+ *   l'écrou est glissé dans la pièce imprimée et tient sans outil.
  */
 
-export type HoleType = 'simple' | 'counterbore' | 'countersink' | 'tapped' | 'insert';
+export type HoleType = 'simple' | 'counterbore' | 'countersink' | 'tapped' | 'insert' | 'nut';
 
 export interface HoleSpec {
   type: HoleType;
@@ -40,6 +42,9 @@ export interface HoleSpec {
    * lamage et de fraisure, car les trous sortent trop petits en impression FDM.
    */
   comp?: number;
+  /** Écrou captif : ouverture du logement hexagonal (sur plats, jeu compris) et profondeur. */
+  nutS?: number;
+  nutDepth?: number;
 }
 
 interface Row {
@@ -79,6 +84,25 @@ export const INSERTS: Record<string, { d: number; depth: number }> = {
   M8: { d: 9.6, depth: 12.7 },
 };
 
+/** Écrous hexagonaux ISO 4032 : ouverture sur plats `s` et hauteur `m` (mm). */
+export const NUTS: Record<string, { s: number; m: number }> = {
+  M2: { s: 4, m: 1.6 },
+  M2_5: { s: 5, m: 2 },
+  M3: { s: 5.5, m: 2.4 },
+  M4: { s: 7, m: 3.2 },
+  M5: { s: 8, m: 4.7 },
+  M6: { s: 10, m: 5.2 },
+  M8: { s: 13, m: 6.8 },
+  M10: { s: 16, m: 8.4 },
+  M12: { s: 18, m: 10.8 },
+  M14: { s: 21, m: 12.8 },
+  M16: { s: 24, m: 14.8 },
+  M20: { s: 30, m: 18 },
+};
+
+/** Jeu d'impression du logement d'écrou captif : 0,15 mm par côté sur les plats, 0,3 mm en profondeur. */
+export const NUT_GAP = 0.15;
+
 export const SIZES = ['M3', 'M4', 'M5', 'M6', 'M8', 'M10', 'M12', 'M14', 'M16', 'M20'];
 
 export const HOLE_LABEL: Record<HoleType, string> = {
@@ -87,12 +111,13 @@ export const HOLE_LABEL: Record<HoleType, string> = {
   countersink: 'Trou fraisé',
   tapped: 'Trou taraudé',
   insert: 'Logement d’insert',
+  nut: 'Écrou captif',
 };
 
 export const sizeLabel = (s: string) => s.replace('_', ',');
 
 /** Compensation (Ø) appliquée à ce type de trou : passage, lamé et fraisé seulement. */
-export const holeComp = (h: HoleSpec): number => (h.type === 'simple' || h.type === 'counterbore' || h.type === 'countersink' ? Math.max(0, h.comp ?? 0) : 0);
+export const holeComp = (h: HoleSpec): number => (h.type === 'simple' || h.type === 'counterbore' || h.type === 'countersink' || h.type === 'nut' ? Math.max(0, h.comp ?? 0) : 0);
 
 /**
  * Dimensions normalisées d'un trou ; `depth` 0 = débouchant. `gap` : jeu par côté du filetage
@@ -117,17 +142,22 @@ export function standardHole(type: HoleType, size: string, depth = 0, thread = f
       if (!i) throw new Error(`Pas d’insert normalisé en ${sizeLabel(size)} (M2 à M8).`);
       return { type, size, diameter: i.d, depth: depth || i.depth };
     }
+    case 'nut': {
+      const n = NUTS[size]!;
+      return { type, size, diameter: r.clearance, depth, nutS: Math.round((n.s + 2 * NUT_GAP) * 100) / 100, nutDepth: Math.round((n.m + 0.3) * 100) / 100, ...c };
+    }
   }
 }
 
 /** Description courte (« Lamé M6 Ø6,6 × 12 »). */
 export function holeTitle(h: HoleSpec): string {
-  const kind = { simple: 'Passage', counterbore: 'Lamé', countersink: 'Fraisé', tapped: 'Taraudé', insert: 'Insert' }[h.type];
+  const kind = { simple: 'Passage', counterbore: 'Lamé', countersink: 'Fraisé', tapped: 'Taraudé', insert: 'Insert', nut: 'Écrou captif' }[h.type];
   const size = h.size && h.size !== 'Ø' ? ` ${sizeLabel(h.size)}` : '';
   const f = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
   const comp = holeComp(h);
   const jeu = h.gap ? ` (jeu ${f(h.gap)}/côté)` : h.clearance ? ` (jeu Ø ${f(h.clearance)})` : '';
-  return `${kind}${size} Ø${f(h.diameter)}${comp ? ` (+${f(comp)} impr.)` : ''} ${h.depth > 0 ? `× ${f(h.depth)}` : 'débouchant'}${h.type === 'tapped' && h.thread ? `, filet réel${jeu}` : ''}`;
+  const nut = h.type === 'nut' && h.nutS ? `, logement ${f(h.nutS)} s/plats × ${f(h.nutDepth ?? 0)}` : '';
+  return `${kind}${size} Ø${f(h.diameter)}${comp ? ` (+${f(comp)} impr.)` : ''} ${h.depth > 0 ? `× ${f(h.depth)}` : 'débouchant'}${h.type === 'tapped' && h.thread ? `, filet réel${jeu}` : ''}${nut}`;
 }
 
 /**

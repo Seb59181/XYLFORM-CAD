@@ -13,7 +13,7 @@ import { faceInfo, type FaceInfo } from '../../core/geometry/faces';
 import { curvePoints, isClosedProfile, profileOf } from '../../core/entities/geometry';
 import type { AppHost } from '../AppHost';
 import { booleanStep, createStep, extend, modifyStep } from '../history';
-import { cmd, fmt, getDistance, getKeyword, getNumber, isSolid, kw, pickEntity, selectObjects } from './helpers';
+import { cmd, fmt, getDistance, getKeyword, getNumber, getPoint, getPointOrKeyword, isSolid, kw, pickEntity, selectObjects } from './helpers';
 
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
 
@@ -170,8 +170,8 @@ const pressPull = cmd('PRESSPULL', 'APPUYERTIRER', ['PP', 'APPUYER', 'TIRER', 'P
 // Esquisse sur une face, élévation
 // ---------------------------------------------------------------------------
 
-const sketch = cmd('SKETCH', 'ESQUISSE', ['ESQ', 'SKETCHONFACE'], 'Dessine sur une face plane horizontale (le plan de travail prend sa hauteur)', async (ctx, app) => {
-  const r = await pickEntity(ctx, 'Choisissez une face plane horizontale d’un solide', {
+const sketch = cmd('SKETCH', 'ESQUISSE', ['ESQ', 'SKETCHONFACE'], 'Dessine sur une face plane d’un solide, horizontale ou inclinée, puis tire ou creuse le contour', async (ctx, app) => {
+  const r = await pickEntity(ctx, 'Choisissez une face plane d’un solide', {
     pickMode: 'face',
     filter: isSolid,
     keywords: [kw('Ground', 'Sol', 'S', 'Revenir au plan XY (Z = 0)')],
@@ -186,15 +186,138 @@ const sketch = cmd('SKETCH', 'ESQUISSE', ['ESQ', 'SKETCHONFACE'], 'Dessine sur u
   const e = app.doc.get(r.handle);
   if (e?.type !== '3DSOLID' || r.sub === undefined) return;
   const info = faceInfo(e.display, r.sub);
-  if (!info?.planar || Math.abs(info.normal.z) < 0.9999) {
-    ctx.print('Choisissez une face plane horizontale (dessus ou dessous du solide).');
+  if (!info?.planar) {
+    ctx.print('Cette face n’est pas plane : choisissez une face plane (dessus, côté, pente de toit…).');
     return;
   }
-  const z = info.centroid.z;
-  app.setElevation(z);
-  app.viewport?.setView('TOP');
-  ctx.print(`Esquisse sur la face à Z = ${fmt(z)} : dessinez vos contours, puis APPUYERTIRER pour les joindre ou les enlever du corps. ESQUISSE > Sol pour revenir à Z = 0.`);
+  if (Math.abs(info.normal.z) >= 0.9999) {
+    const z = info.centroid.z;
+    app.setElevation(z);
+    app.viewport?.setView('TOP');
+    ctx.print(`Esquisse sur la face à Z = ${fmt(z)} : dessinez vos contours, puis APPUYERTIRER pour les joindre ou les enlever du corps. ESQUISSE > Sol pour revenir à Z = 0.`);
+    return;
+  }
+  await sketchOnTiltedFace(ctx, app, e, info);
 });
+
+/** Repère d'une face : u horizontal, v dans la pente, n normale sortante. */
+function faceFrame(info: FaceInfo): { origin: Vec3; u: Vec3; v: Vec3; n: Vec3 } {
+  const n = info.normal;
+  let u = { x: -n.y, y: n.x, z: 0 }; // Z × n
+  const l = Math.hypot(u.x, u.y) || 1;
+  u = { x: u.x / l, y: u.y / l, z: 0 };
+  const v = { x: n.y * u.z - n.z * u.y, y: n.z * u.x - n.x * u.z, z: n.x * u.y - n.y * u.x };
+  return { origin: info.centroid, u, v, n };
+}
+
+/**
+ * Esquisse sur une face inclinée ou verticale : la vue se place face à elle, les points tombent
+ * dans son plan ; chaque contour (rectangle, cercle, polygone, contour libre) est ensuite tiré
+ * (bossage) ou poussé (poche) le long de la normale.
+ */
+async function sketchOnTiltedFace(ctx: CommandContext, app: AppHost, s: Solid3D, info: FaceInfo): Promise<void> {
+  const fr = faceFrame(info);
+  const plane = { workPlane: { origin: fr.origin, normal: fr.n } };
+  const local = (p: Vec3) => ({ a: along(p, fr.origin, fr.u), b: along(p, fr.origin, fr.v) });
+  const at = (a: number, b: number): Vec3 => addS(addS(fr.origin, fr.u, a), fr.v, b);
+  app.viewport?.setWorkFrame?.(fr);
+  app.viewport?.lookFrom?.(fr.n, fr.origin);
+  ctx.print('Esquisse sur la face : la vue est face à elle et les points restent dans son plan.');
+  let target = s;
+  let count = 0;
+  try {
+    for (;; count++) {
+      const shape = await getKeyword(
+        ctx,
+        'Forme à dessiner sur la face',
+        [kw('Rectangle', 'Rectangle', 'R'), kw('Circle', 'Cercle', 'C'), kw('Polygon', 'Polygone', 'P'), kw('Outline', 'Contour', 'O', 'Contour libre point par point'), kw('Done', 'Terminer', 'T')],
+        count ? 'Done' : 'Rectangle',
+      );
+      if (!shape || shape === 'Done') break;
+      let outline: Vec3[] = [];
+      let circle: { center: Vec3; radius: number } | null = null;
+      if (shape === 'Rectangle') {
+        const p1 = await getPoint(ctx, 'Premier coin', plane);
+        const p2 = await getPoint(ctx, 'Coin opposé', {
+          ...plane,
+          basePoint: p1,
+          preview: (q) => {
+            const A = local(p1), B = local(q);
+            return [[at(A.a, A.b), at(B.a, A.b), at(B.a, B.b), at(A.a, B.b), at(A.a, A.b)]];
+          },
+        });
+        const A = local(p1), B = local(p2);
+        if (Math.abs(A.a - B.a) < 1e-9 || Math.abs(A.b - B.b) < 1e-9) continue;
+        outline = [at(A.a, A.b), at(B.a, A.b), at(B.a, B.b), at(A.a, B.b)];
+      } else if (shape === 'Circle' || shape === 'Polygon') {
+        const sides = shape === 'Polygon' ? await getNumber(ctx, 'Nombre de côtés', { integer: true, defaultValue: 6 }) : 0;
+        if (typeof sides !== 'number') continue;
+        const c = await getPoint(ctx, 'Centre', plane);
+        const ring = (radius: number, a0 = 0) => {
+          const n = shape === 'Circle' ? 64 : Math.max(3, sides);
+          const C = local(c);
+          return Array.from({ length: n }, (_, k) => at(C.a + radius * Math.cos(a0 + (2 * Math.PI * k) / n), C.b + radius * Math.sin(a0 + (2 * Math.PI * k) / n)));
+        };
+        const rad = await getDistance(ctx, shape === 'Circle' ? 'Rayon' : 'Rayon (sommets)', {
+          ...plane,
+          basePoint: c,
+          preview: (q) => {
+            const pts = ring(Math.hypot(local(q).a - local(c).a, local(q).b - local(c).b));
+            return [[...pts, pts[0]!]];
+          },
+        });
+        if (typeof rad !== 'number' || rad <= 0) continue;
+        if (shape === 'Circle') circle = { center: c, radius: rad };
+        else outline = ring(rad, Math.PI / 2);
+      } else {
+        const pts: Vec3[] = [await getPoint(ctx, 'Premier point du contour', plane)];
+        for (;;) {
+          const q = await getPointOrKeyword(ctx, 'Point suivant (Entrée = fermer)', { ...plane, basePoint: pts[pts.length - 1], allowNone: true, preview: (p) => [[...pts, p, pts[0]!]] });
+          if (!q.point) break;
+          pts.push(q.point);
+        }
+        if (pts.length < 3) continue;
+        outline = pts;
+      }
+      const ref = circle ? circle.center : outline[0]!;
+      const d = await getDistance(ctx, 'Distance (positive = tirer, négative = creuser ; Entrée = garder le contour)', {
+        basePoint: ref,
+        axis: fr.n,
+        allowNegative: true,
+        allowZero: false,
+        allowNone: true,
+        defaultValue: lastPull,
+        noRubberBand: true,
+        preview: (p) => {
+          const t = along(p, ref, fr.n);
+          const ring = circle ? Array.from({ length: 49 }, (_, k) => addS(addS(circle!.center, fr.u, circle!.radius * Math.cos((2 * Math.PI * k) / 48)), fr.v, circle!.radius * Math.sin((2 * Math.PI * k) / 48))) : [...outline, outline[0]!];
+          return [ring, ring.map((q) => addS(q, fr.n, t))];
+        },
+      });
+      if (typeof d !== 'number') {
+        // contour gardé tel quel (polyligne 3D dans le plan de la face)
+        const pts = circle ? Array.from({ length: 64 }, (_, k) => addS(addS(circle!.center, fr.u, circle!.radius * Math.cos((2 * Math.PI * k) / 64)), fr.v, circle!.radius * Math.sin((2 * Math.PI * k) / 64))) : outline;
+        app.doc.addEntity({ type: 'POLYLINE', points: pts, closed: true, layer: app.doc.currentLayer });
+        continue;
+      }
+      // l'outil part de la face (vers l'extérieur pour tirer, vers l'intérieur pour creuser)
+      const toolOp = circle
+        ? ({ op: 'cylinder', center: circle.center, radius: circle.radius, height: d, axis: fr.n } as const)
+        : ({ op: 'extrude', profile: { kind: 'poly', points: outline, closed: true }, height: d, taperDeg: 0, direction: fr.n } as const);
+      const tool = await app.solid(ctx, toolOp);
+      const kind = d > 0 ? 'union' : 'subtract';
+      const merged = await app.solid(ctx, { op: 'boolean', kind, targets: [target.shapeId], tools: [tool.shapeId] });
+      const step = createStep(toolOp, circle ? 'Cylindre' : 'Extrusion');
+      const history = extend(target.history, booleanStep(kind, [step], d > 0 ? 'Bossage (esquisse)' : 'Poche (esquisse)'));
+      app.doc.replaceEntity(target.handle, { shapeId: merged.shapeId, display: merged.display, history });
+      target = app.doc.get(target.handle) as Solid3D;
+      lastPull = Math.abs(d);
+      ctx.print(`${d > 0 ? 'Bossage' : 'Poche'} de ${fmt(Math.abs(d))} sur la face — volume ${fmt(merged.display.volume, 3)}.`);
+    }
+  } finally {
+    app.viewport?.setWorkFrame?.(null);
+  }
+}
 
 const elev = cmd('ELEV', 'ELEV', ['ELEVATION'], 'Élévation du plan de travail (Z des nouveaux objets 2D)', async (ctx, app) => {
   const v = await getNumber(ctx, 'Nouvelle élévation par défaut', { defaultValue: app.processor.elevation, allowNegative: true, allowZero: true });

@@ -235,6 +235,7 @@ export interface DimStyleLike {
   arrow?: ArrowKind;
   arrowSize?: number;
   scale?: number;
+  measureScale?: number;
   decimals?: number;
   sep?: '.' | ',';
   prefix?: string;
@@ -258,6 +259,12 @@ export function dimStyleOf(e: Dimension): DimStyleLike {
   if (e.tolPlus !== undefined) st.tolPlus = e.tolPlus;
   if (e.tolMinus !== undefined) st.tolMinus = e.tolMinus;
   return st;
+}
+
+/** Échelle de mesure d'une cote (valeur affichée = longueur × facteur) : la sienne, sinon celle du style. */
+export function measureScaleOf(e: Dimension): number {
+  const s = e.measureScale ?? dimStyleResolver?.(e)?.measureScale ?? 1;
+  return Number.isFinite(s) && s > 0 ? s : 1;
 }
 
 /** Facteur de taille d'affichage d'une cote : le sien, sinon celui de son style, sinon 1. */
@@ -609,8 +616,9 @@ function fmtDim(v: number, st: DimStyleLike, precision: number): string {
 }
 
 /** Valeur affichée (unités, préfixe R/Ø/style, suffixe), sans tolérance. */
-function dimValueText(e: Dimension, st: DimStyleLike, precision: number, value = rawDimensionGeometry(e, 2.5).value): string {
+function dimValueText(e: Dimension, st: DimStyleLike, precision: number, raw = rawDimensionGeometry(e, 2.5).value): string {
   const ang = e.dimType === 'angular';
+  const value = ang ? raw : raw * measureScaleOf(e);
   const num = ang ? `${fmtDim((value * 180) / Math.PI, { ...st, decimals: Math.min(st.decimals ?? precision, 2) }, precision)}°` : fmtDim(value, st, precision);
   const kind = e.dimType === 'radius' ? 'R' : e.dimType === 'diameter' ? 'Ø' : '';
   return `${st.prefix ?? ''}${kind}${num}${ang ? '' : (st.suffix ?? '')}`;
@@ -625,7 +633,7 @@ export function dimensionText(e: Dimension, precision = 2): string {
   if (e.textOverride) return e.textOverride.replace('<>', v);
   if (st.tol === 'limits') {
     const value = rawDimensionGeometry(e, 2.5).value;
-    return dimValueText(e, st, precision, value + (st.tolPlus ?? 0));
+    return dimValueText(e, st, precision, value + (st.tolPlus ?? 0) / measureScaleOf(e));
   }
   return v;
 }
@@ -636,7 +644,7 @@ function toleranceTexts(e: Dimension, st: DimStyleLike, precision: number): { up
   const plus = st.tolPlus ?? 0, minus = st.tolMinus ?? 0;
   if (st.tol === 'limits') {
     const value = rawDimensionGeometry(e, 2.5).value;
-    return { upper: dimValueText(e, st, precision, value + plus), lower: dimValueText(e, st, precision, value - minus) };
+    return { upper: dimValueText(e, st, precision, value + plus / measureScaleOf(e)), lower: dimValueText(e, st, precision, value - minus / measureScaleOf(e)) };
   }
   const f = (v: number, sign: string) => (v === 0 ? '0' : `${sign}${fmtDim(Math.abs(v), st, precision)}`);
   return { upper: f(plus, plus < 0 ? '−' : '+'), lower: f(minus, minus < 0 ? '+' : '−') };

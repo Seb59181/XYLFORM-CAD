@@ -411,6 +411,8 @@ export function holeCallout(spec: HoleSpec, count: number): string {
       return `${n}Ø${f(spec.diameter)}${depth}\nfraisure Ø${f(spec.csDiameter ?? 0)} × 90°`;
     case 'insert':
       return `${n}insert ${spec.size} Ø${f(spec.diameter)}${depth}`;
+    case 'nut':
+      return `${n}Ø${f(spec.diameter)}${depth}\nécrou captif ${spec.size} ${f(spec.nutS ?? 0)} s/plats prof. ${f(spec.nutDepth ?? 0)}`;
     default:
       return `${n}Ø${f(spec.diameter)}${depth}`;
   }

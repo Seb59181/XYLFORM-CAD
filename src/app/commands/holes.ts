@@ -9,6 +9,7 @@ import type { CommandDefinition, Vec3 } from '../../core/commands';
 import { featureId, type Entity, type Feature } from '../../core/document/Document';
 import { HOLE_LABEL, holeTitle, INSERTS, SIZES, sizeLabel, standardHole, type HoleSpec, type HoleType } from '../../core/geometry/holes';
 import { maxThreadGap } from '../../core/geometry/threads';
+import { FIT_HELP, fmtTol, HOLE_FITS, isoTolerance } from '../../core/geometry/fits';
 import { add, cross, dot, norm, scale, sub } from '../../core/math/affine';
 import { cmd, fmt, getDistance, getKeyword, getPointOrKeyword, kw, pickEntity, selectObjects } from './helpers';
 import { hasRealThread } from '../history';
@@ -25,6 +26,7 @@ const TYPES: { key: string; type: HoleType; local: string; short: string }[] = [
   { key: 'Countersink', type: 'countersink', local: 'Fraise', short: 'F' },
   { key: 'Tapped', type: 'tapped', local: 'Taraude', short: 'TA' },
   { key: 'Insert', type: 'insert', local: 'Insert', short: 'I' },
+  { key: 'Nut', type: 'nut', local: 'Ecrou', short: 'E' },
 ];
 
 /** Cercle de rayon r dans le plan de normale n (aperçu). */
@@ -41,12 +43,13 @@ function holeOutline(spec: HoleSpec, c: Vec3, n: Vec3): Vec3[][] {
   const out = [circle(c, n, spec.diameter / 2)];
   const outer = spec.cbDiameter ?? spec.csDiameter;
   if (outer) out.push(circle(c, n, outer / 2));
+  if (spec.nutS) out.push(circle(c, n, spec.nutS / Math.sqrt(3), 6));
   const d = spec.depth > 0 ? spec.depth : spec.diameter * 2;
   out.push([c, add(c, scale(n, -d))]);
   return out;
 }
 
-const hole = cmd('HOLE', 'PERCAGE', ['TROU', 'PERCER', 'TARAUDAGE'], 'Assistant de perçage : trous de passage, lamés, fraisés, taraudés, inserts (M3 à M20)', async (ctx, app) => {
+const hole = cmd('HOLE', 'PERCAGE', ['TROU', 'PERCER', 'TARAUDAGE'], 'Assistant de perçage : trous de passage, lamés, fraisés, taraudés, inserts, écrous captifs (M3 à M20)', async (ctx, app) => {
   const pick = await pickEntity(ctx, 'Cliquez la face plane à percer', { filter: (e) => e.type === '3DSOLID', pickMode: 'face' });
   if (!pick || typeof pick === 'string' || pick.sub === undefined) return;
   const target = app.doc.get(pick.handle) as Solid3D | undefined;
@@ -68,11 +71,12 @@ const hole = cmd('HOLE', 'PERCAGE', ['TROU', 'PERCER', 'TARAUDAGE'], 'Assistant 
     ctx.print(`${HOLE_LABEL[spec.type]} : ${holeTitle(spec)}${spec.cbDiameter ? `, lamage Ø${fmt(spec.cbDiameter)} × ${fmt(spec.cbDepth!)}` : ''}${spec.csDiameter ? `, fraisure Ø${fmt(spec.csDiameter)} à 90°` : ''}. ${at.length} trou(s) placé(s).`);
     const r = await getPointOrKeyword(ctx, at.length ? 'Centre du trou suivant (Entrée pour percer)' : 'Centre du trou (Entrée = point cliqué)', {
       keywords: [
-        kw('Type', 'Type', 'T', 'Passage, lamé, fraisé, taraudé ou insert'),
+        kw('Type', 'Type', 'T', 'Passage, lamé, fraisé, taraudé, insert ou écrou captif'),
         kw('Size', 'Taille', 'TA', 'M3 à M20'),
         kw('Depth', 'Profondeur', 'P', '0 = débouchant'),
         kw('Through', 'Debouchant', 'D', 'Traverse toute la pièce'),
         kw('Diameter', 'Diametre', 'DI', 'Diamètre de perçage libre'),
+        kw('Fit', 'Ajustement', 'AJ', 'Ø d’alésage ajusté ISO (H7, H8…) pour un axe'),
         ...(spec.type === 'tapped' ? [kw('Thread', 'Filetage', 'F', 'Filetage réel (plus lent) ou simple avant-trou')] : []),
         ...(spec.type === 'tapped' && spec.thread ? [kw('Clearance', 'Jeu', 'J', 'Jeu d’impression par côté, perpendiculaire aux flancs du filet')] : []),
         ...(at.length ? [kw('Undo', 'Annuler', 'A', 'Retire le dernier trou')] : []),
@@ -113,6 +117,19 @@ const hole = cmd('HOLE', 'PERCAGE', ['TROU', 'PERCER', 'TARAUDAGE'], 'Assistant 
       case 'Diameter':
         customD = (await getDistance(ctx, 'Diamètre de perçage', { defaultValue: spec.diameter, allowZero: false })) as number;
         break;
+      case 'Fit': {
+        const nominal = (await getDistance(ctx, 'Ø nominal de l’axe', { defaultValue: Math.round(spec.diameter), allowZero: false })) as number;
+        const k = await getKeyword(ctx, 'Tolérance de l’alésage', HOLE_FITS.map((h) => kw(h, h, h, FIT_HELP[h])), 'H7');
+        const t = isoTolerance(k, nominal);
+        if (!t) {
+          ctx.print(`Tolérance ${k} non tabulée pour Ø${fmt(nominal)} (1 à 500 mm).`);
+          break;
+        }
+        customD = Math.round((nominal + (t.lower + t.upper) / 2 / 1000) * 1000) / 1000;
+        last.type = 'simple';
+        ctx.print(`Ø${fmt(nominal)} ${k} : ${fmtTol(t)} → perçage au milieu de la tolérance, Ø${fmt(customD)} (+ compensation d’impression éventuelle).`);
+        break;
+      }
       case 'Thread':
         last.thread = !last.thread;
         ctx.print(last.thread ? 'Filetage réel : le filet est modélisé (compter quelques secondes par trou).' : 'Filetage simple : avant-trou de taraudage seulement.');

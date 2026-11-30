@@ -110,6 +110,8 @@ export interface Settings {
   propsFloating: boolean;
   /** Fenêtre libre des Propriétés affichée (si `propsFloating`). */
   propsWindow: boolean;
+  /** Un clic sur un objet (hors commande) affiche ses Propriétés. */
+  propsOnClick: boolean;
   /**
    * Compensation des trous imprimés (mm sur le Ø) : ajoutée aux nouveaux trous de passage,
    * lamés, fraisés (PERCAGE) et aux trous des pièces de la bibliothèque. 0 = cotes exactes.
@@ -166,6 +168,7 @@ const DEFAULT_SETTINGS: Settings = {
   autosaveMinutes: 5,
   propsFloating: false,
   propsWindow: false,
+  propsOnClick: true,
   holeComp: 0,
   threadMode: 'export',
   fileTabs: true,
@@ -242,6 +245,10 @@ export interface ViewportApi {
   setSection(s: { origin: Vec3; normal: Vec3 } | null, live?: boolean): void;
   /** Plan de travail (grille, icône SCU) à la hauteur z. */
   setWorkPlane(z: number): void;
+  /** Plan de travail incliné (esquisse sur une face) : origine et axes u, v, n ; null = plan XY à l'élévation. */
+  setWorkFrame?(f: { origin: Vec3; u: Vec3; v: Vec3; n: Vec3 } | null): void;
+  /** Regarde depuis la direction `dir` (cible → caméra), centrée sur `target`. */
+  lookFrom?(dir: Vec3, target?: Vec3): void;
   /** Pas de la grille (0 = adaptatif). */
   setGridUnit(step: number): void;
   /** Direction unitaire cible → caméra. */
