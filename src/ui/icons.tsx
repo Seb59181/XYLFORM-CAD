@@ -1273,6 +1273,25 @@ export const ICONS: Record<string, JSX.Element> = {
       <circle cx={18} cy={23} r={3} fill={A} stroke="none" />
     </>
   ),
+  'layout-page': (
+    <>
+      <rect x={3} y={4} width={26} height={24} rx={1} fill="#f3f5f8" stroke="#9aa6b5" />
+      <rect x={6} y={7} width={11} height={11} fill="#dce9f7" stroke="#2f81f7" strokeWidth={1.2} />
+      <rect x={19} y={7} width={7} height={11} fill="#dce9f7" stroke="#2f81f7" strokeWidth={1.2} />
+      <path d="M8 15l3-4 3 3 2-2" fill="none" stroke="#20262e" strokeWidth={1.1} />
+      <rect x={14} y={21} width={12} height={5} fill="none" stroke="#20262e" strokeWidth={1.1} />
+      <path d="M14 23.5h12M20 21v5" stroke="#20262e" strokeWidth={0.8} />
+    </>
+  ),
+  printer: (
+    <>
+      <rect x={9} y={4} width={14} height={8} fill="#f3f5f8" stroke="#9aa6b5" />
+      <rect x={4} y={11} width={24} height={11} rx={2} fill="#4a5363" stroke="#2b323c" />
+      <rect x={9} y={18} width={14} height={10} fill="#ffffff" stroke="#9aa6b5" />
+      <path d="M12 22h8M12 25h6" stroke="#4fa8e8" strokeWidth={1.2} />
+      <circle cx={24} cy={15} r={1.2} fill="#7ee787" />
+    </>
+  ),
   'drawing-sheet': (
     <>
       <rect x={2} y={5} width={28} height={22} rx={1} fill="#e8ecf1" stroke="#9aa6b5" />

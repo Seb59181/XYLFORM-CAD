@@ -6,6 +6,7 @@ import { LINETYPE_IDS, LINETYPES, type Linetype } from '../../core/linetypes';
 import { useState } from 'react';
 import { Icon } from '../icons';
 import { useHost } from '../context';
+import { useLayerTip } from '../LayerTip';
 
 const LINEWEIGHTS = [0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.53, 0.6, 0.7, 0.8, 0.9, 1, 1.06, 1.2, 1.4, 1.58, 2, 2.11];
 
@@ -15,6 +16,7 @@ export function LayersPanel() {
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const tip = useLayerTip(app);
   const counts = new Map<string, number>();
   for (const e of doc.all()) counts.set(e.layer, (counts.get(e.layer) ?? 0) + 1);
   const guard = (fn: () => void) => {
@@ -61,7 +63,7 @@ export function LayersPanel() {
         </thead>
         <tbody>
           {doc.layers.map((l) => (
-            <tr key={l.name} className={selected === l.name ? 'sel' : ''} onClick={() => setSelected(l.name)} onDoubleClick={() => guard(() => doc.setCurrentLayer(l.name))}>
+            <tr key={l.name} {...tip.handlers(l.name)} className={selected === l.name ? 'sel' : ''} onClick={() => setSelected(l.name)} onDoubleClick={() => guard(() => doc.setCurrentLayer(l.name))}>
               <td>{doc.currentLayer === l.name ? <Icon name="check" size={14} /> : null}</td>
               <td
                 className="lp-name"
@@ -122,6 +124,7 @@ export function LayersPanel() {
           ))}
         </tbody>
       </table>
+      {tip.bubble}
       <div className="lp-states">
         <div className="lp-states-head">
           <span>États de calque</span>

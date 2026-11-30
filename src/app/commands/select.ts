@@ -6,6 +6,7 @@ import type { CommandDefinition } from '../../core/commands';
 import type { Entity } from '../../core/document/Document';
 import { curvePoints, TYPE_LABEL } from '../../core/entities/geometry';
 import type { AppHost } from '../AppHost';
+import type { DrawOrderMove } from '../../core/drawOrder';
 import { applyMatrix, insertPart, partMatrix, type PartAxis, type PartDef, type PartValues } from '../parts';
 import { cmd, getKeyword, getPointOrKeyword, kw, selectObjects } from './helpers';
 
@@ -13,19 +14,23 @@ import { cmd, getKeyword, getPointOrKeyword, kw, selectObjects } from './helpers
 // Ordre de tracé
 // ---------------------------------------------------------------------------
 
-const drawOrder = cmd('DRAWORDER', 'ORDRETRACE', ['DR', 'ORDRE'], 'Place les objets devant ou derrière les autres (remplissages, textes)', async (ctx, app) => {
+const ORDER_LABEL: Record<DrawOrderMove, string> = { front: 'au premier plan', back: 'à l’arrière-plan', forward: 'avancé(s) d’un cran', backward: 'reculé(s) d’un cran' };
+
+const drawOrder = cmd('DRAWORDER', 'ORDRETRACE', ['DR', 'ORDRE'], 'Ordre de tracé : premier plan, avancer, reculer, arrière-plan (écran, impression et PDF)', async (ctx, app) => {
   const hs = await selectObjects(ctx);
   if (!hs.length) return;
-  const v = await getKeyword(ctx, 'Entrez l’option d’ordre des objets', [kw('Front', 'Premier plan', 'P'), kw('Back', 'Arrière-plan', 'A')], 'Arrière-plan');
-  app.doc.reorder(hs, v === 'Front' ? 'front' : 'back');
+  const v = await getKeyword(ctx, 'Entrez l’option d’ordre des objets', [kw('Front', 'Premier plan', 'P'), kw('Forward', 'Avancer', 'AV'), kw('Backward', 'Reculer', 'R'), kw('Back', 'Arrière-plan', 'A')], 'Arrière-plan');
+  const move: DrawOrderMove = v === 'Front' ? 'front' : v === 'Forward' ? 'forward' : v === 'Backward' ? 'backward' : 'back';
+  const done = app.doc.reorder(hs, move);
   app.selection.set(hs);
-  ctx.print(`${hs.length} objet(s) placé(s) ${v === 'Front' ? 'au premier plan' : 'à l’arrière-plan'}.`);
+  ctx.print(done ? `${hs.length} objet(s) ${ORDER_LABEL[move]}.` : 'Ordre inchangé (aucun objet ne chevauche la sélection de ce côté).');
 });
 
-/** Raccourcis du sous-menu (sélection courante, sans question). */
-export function reorderSelection(app: AppHost, where: 'front' | 'back'): void {
+/** Raccourcis du menu contextuel et des menus (sélection courante, sans question). */
+export function reorderSelection(app: AppHost, where: DrawOrderMove): void {
   const hs = app.selection.list();
-  if (hs.length) app.doc.reorder(hs, where);
+  if (!hs.length) return app.ui.toast('Sélectionnez d’abord les objets à déplacer dans l’ordre de tracé.', 'info');
+  if (!app.doc.reorder(hs, where)) app.ui.toast('Ordre inchangé : aucun objet ne chevauche la sélection de ce côté.', 'info');
 }
 
 // ---------------------------------------------------------------------------

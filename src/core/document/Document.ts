@@ -6,6 +6,7 @@
  * du journal ne copie donc que des références (les maillages et les formes B-rep, conservées
  * dans le worker du noyau, ne sont jamais dupliqués).
  */
+import { planDrawOrder, type DrawOrderMove } from '../drawOrder';
 import type { Vec3 } from '../commands/types';
 import type { Affine, DisplayMesh, KernelOp } from '../../kernel/protocol';
 import type { Constraint, NewConstraint } from '../constraints/types';
@@ -36,6 +37,10 @@ interface EntityBase {
   color?: string;
   /** Masqué individuellement (œil du Navigateur, MASQUEROBJETS), indépendamment du calque. */
   hidden?: boolean;
+  /** Objet verrouillé : visible, accrochable, mais ni sélectionnable ni modifiable. */
+  locked?: boolean;
+  /** Niveau d'ordre de tracé (0 par défaut ; plus grand = devant), voir core/drawOrder. */
+  order?: number;
 }
 
 export type TextAlign = 'left' | 'center' | 'right';
@@ -256,6 +261,54 @@ export interface DrawingSheet {
   bom?: { at: Vec3; handles: string[] };
 }
 
+/**
+ * Fenêtre d'une présentation (mise en page d'impression) : rectangle sur la feuille montrant le
+ * dessin à une échelle donnée, en plan (dessus : objets 2D et solides) ou en vue 3D projetée.
+ */
+export interface LayoutViewport {
+  id: string;
+  /** Rectangle sur la feuille, en mm (origine en bas à gauche). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** 'plan' : vue de dessus du dessin ; sinon vue projetée (front, top, left, right, back, bottom, iso). */
+  view: 'plan' | 'front' | 'top' | 'left' | 'right' | 'bottom' | 'back' | 'iso';
+  /** Échelle : unités du dessin par mm de papier. */
+  k: number;
+  /** Point du dessin (repère de la vue) au centre de la fenêtre. */
+  cx: number;
+  cy: number;
+  /** Lignes cachées en tirets (vues 3D). */
+  hidden?: boolean;
+  /** Solides 3D montrés dans un plan (vus de dessus). */
+  solids?: boolean;
+  /** Titre affiché sous la fenêtre (null = aucun). */
+  title?: string | null;
+  /** Cadre de la fenêtre imprimé. */
+  border?: boolean;
+  /** Calques gelés dans cette fenêtre seulement. */
+  layersOff?: string[];
+}
+
+/** Présentation : feuille à imprimer (format, cadre, cartouche) portant une ou plusieurs vues du dessin. */
+export interface PrintLayout {
+  id: string;
+  name: string;
+  format: PaperFormat;
+  landscape: boolean;
+  /** Cadre et cartouche. */
+  frame: boolean;
+  title: string;
+  project?: string;
+  author?: string;
+  date?: string;
+  sheetNo?: string;
+  /** Noir et blanc (sinon couleurs des calques). */
+  mono: boolean;
+  viewports: LayoutViewport[];
+}
+
 export interface Bounds {
   min: Vec3;
   max: Vec3;
@@ -368,6 +421,7 @@ interface Snapshot {
   constraints: Constraint[];
   joints: Joint[];
   sheets: DrawingSheet[];
+  layouts: PrintLayout[];
   underlays: Record<string, UnderlayDef>;
   parameters: Record<string, string>;
   lights: LightDef[];
@@ -414,6 +468,8 @@ export class DrawingDocument {
   private nextJoint = 1;
   /** Feuilles de mise en plan. */
   sheets: DrawingSheet[] = [];
+  /** Présentations (mises en page d'impression). */
+  layouts: PrintLayout[] = [];
   /** Vues nommées (VUESNOMMEES) : cadrage, projection et style visuel (scènes). */
   namedViews: NamedView[] = [];
   /** Plans de coupe enregistrés et plan actif (affiché dans la vue). */
@@ -487,7 +543,7 @@ export class DrawingDocument {
   }
 
   private snapshot(label: string): Snapshot {
-    return { entities: [...this.entities.values()], constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, underlays: this.underlays, parameters: this.parameters, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
+    return { entities: [...this.entities.values()], constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
   }
 
   private pushUndo(label: string): void {
@@ -520,6 +576,7 @@ export class DrawingDocument {
     this.constraints = [...s.constraints];
     this.joints = s.joints;
     this.sheets = s.sheets;
+    this.layouts = s.layouts;
     this.underlays = s.underlays;
     if (s.lights !== this.lights || s.textures !== this.textures || s.renderEnv !== this.renderEnv) this.renderVersion++;
     this.lights = s.lights;
@@ -715,17 +772,25 @@ export class DrawingDocument {
     return [...this.entities.values()];
   }
 
-  /** Ordre de tracé : place les objets devant (fin de liste) ou derrière (début) tous les autres. */
-  reorder(handles: string[], where: 'front' | 'back'): void {
-    const set = new Set(handles.filter((h) => this.entities.has(h)));
-    if (!set.size) return;
+  /**
+   * Ordre de tracé : Premier plan / Arrière-plan (devant ou derrière tous les autres), Avancer /
+   * Reculer (juste devant / derrière l'objet qui chevauche). Enregistré dans le fichier (niveau
+   * `order` et rang dans le document). Renvoie false si rien n'a changé.
+   */
+  reorder(handles: string[], where: DrawOrderMove): boolean {
+    const plan = planDrawOrder([...this.entities.values()], handles.filter((h) => this.entities.has(h)), where);
+    if (!plan) return false;
     this.touch('Ordre de tracé');
-    const moved = [...this.entities.values()].filter((e) => set.has(e.handle));
-    const rest = [...this.entities.values()].filter((e) => !set.has(e.handle));
-    const list = where === 'front' ? [...rest, ...moved] : [...moved, ...rest];
+    const list = plan.list.map((e) => {
+      const l = plan.levels.get(e.handle);
+      if (l === undefined || l === (e.order ?? 0)) return e;
+      const { order: _o, ...rest } = e;
+      return (l === 0 ? rest : { ...rest, order: l }) as Entity;
+    });
     this.entities = new Map(list.map((e) => [e.handle, e]));
-    for (const h of set) this.pendingChange.touched.add(h);
+    for (const h of plan.levels.keys()) this.pendingChange.touched.add(h);
     if (!this.openTx) this.emit();
+    return true;
   }
 
   get size(): number {
@@ -807,6 +872,33 @@ export class DrawingDocument {
     return `F${i}`;
   }
 
+  // --- Présentations (mises en page d'impression) ----------------------------------
+
+  printLayout(id: string): PrintLayout | undefined {
+    return this.layouts.find((l) => l.id === id);
+  }
+
+  /** Ajoute ou remplace une présentation (annulable). */
+  putLayout(layout: PrintLayout, label = 'Présentation'): void {
+    this.touch(label);
+    const i = this.layouts.findIndex((l) => l.id === layout.id);
+    this.layouts = i < 0 ? [...this.layouts, layout] : this.layouts.map((l, k) => (k === i ? layout : l));
+    if (!this.openTx) this.emit();
+  }
+
+  removeLayout(id: string): void {
+    this.touch('Supprimer la présentation');
+    this.layouts = this.layouts.filter((l) => l.id !== id);
+    if (!this.openTx) this.emit();
+  }
+
+  /** Identifiant libre de présentation (P1, P2…). */
+  nextLayoutId(): string {
+    let i = 1;
+    while (this.layouts.some((l) => l.id === `P${i}`)) i++;
+    return `P${i}`;
+  }
+
   // --- Fonds de plan -------------------------------------------------------------
 
   underlayInstances(id: string): Extract<Entity, { type: 'UNDERLAY' }>[] {
@@ -876,7 +968,7 @@ export class DrawingDocument {
   /** Entité sélectionnable : calque visible, non gelé, non verrouillé. */
   isPickable(e: Entity): boolean {
     const l = this.layer(e.layer);
-    return !!l && l.visible && !l.frozen && !l.locked && !e.hidden;
+    return !!l && l.visible && !l.frozen && !l.locked && !e.hidden && !e.locked;
   }
 
   isVisible(e: Entity): boolean {
@@ -1039,6 +1131,7 @@ export class DrawingDocument {
     underlays?: Record<string, UnderlayDef>;
     joints?: Joint[];
     sheets?: DrawingSheet[];
+    layouts?: PrintLayout[];
     namedViews?: NamedView[];
     sectionPlanes?: SectionPlaneDef[];
     activeSection?: string | null;
@@ -1064,6 +1157,7 @@ export class DrawingDocument {
     this.joints = (data.joints ?? []).filter((j) => j.parts.some((p) => this.entities.has(p)));
     this.nextJoint = this.joints.reduce((m, j) => Math.max(m, parseInt(j.id.slice(1)) || 0), 0) + 1;
     this.sheets = data.sheets ?? [];
+    this.layouts = data.layouts ?? [];
     this.namedViews = data.namedViews ?? [];
     this.sectionPlanes = data.sectionPlanes ?? [];
     this.activeSection = data.activeSection && this.sectionPlanes.some((p) => p.id === data.activeSection) ? data.activeSection : null;

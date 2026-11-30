@@ -56,12 +56,14 @@ function LayoutTabs() {
   const sheets = app.doc.sheets;
   const current = sheet && sheets.some((s) => s.id === sheet) ? sheet : null;
   const goModel = () => {
+    if (app.layoutOpen) app.openLayout(null);
     if (!current) return;
     setSheet(null);
     if (modelView.current) app.viewport?.setViewState(modelView.current);
     modelView.current = null;
   };
   const goSheet = (sh: DrawingSheet) => {
+    if (app.layoutOpen) app.openLayout(null);
     if (!current && app.viewport) modelView.current = app.viewport.getViewState();
     setSheet(sh.id);
     if (app.settings.workspace === '3d') app.viewport?.setView('TOP');
@@ -70,16 +72,24 @@ function LayoutTabs() {
   };
   return (
     <div className="sb-layouts">
-      <button className={`sb-tab ${current ? '' : 'on'}`} title="Espace objet (modélisation)" onClick={goModel}>
+      <button className={`sb-tab ${current || app.layoutOpen ? '' : 'on'}`} title="Espace objet (modélisation)" onClick={goModel}>
         Objet
       </button>
       {sheets.map((sh) => (
-        <button key={sh.id} className={`sb-tab ${current === sh.id ? 'on' : ''}`} title={`Mise en plan « ${sh.name} »${sh.format ? ` (${sh.format})` : ''} : cadrer en vue de dessus`} onClick={() => goSheet(sh)}>
+        <button key={sh.id} className={`sb-tab ${current === sh.id && !app.layoutOpen ? 'on' : ''}`} title={`Mise en plan « ${sh.name} »${sh.format ? ` (${sh.format})` : ''} : cadrer en vue de dessus`} onClick={() => goSheet(sh)}>
           {sh.name}
         </button>
       ))}
-      <button className="sb-tab sb-tab-add" title="Nouvelle mise en plan (MISEENPLAN)" onClick={() => app.run('MISEENPLAN')}>
+      {app.doc.layouts.map((l) => (
+        <button key={l.id} className={`sb-tab sb-tab-layout ${app.layoutOpen === l.id ? 'on' : ''}`} title={`Présentation « ${l.name} » (${l.format} ${l.landscape ? 'paysage' : 'portrait'}, ${l.viewports.length} vue(s)) : mise en page à imprimer`} onClick={() => app.openLayout(l.id)}>
+          <Icon name="layout-page" size={12} /> {l.name}
+        </button>
+      ))}
+      <button className="sb-tab sb-tab-add" title="Nouvelle mise en plan depuis la 3D (MISEENPLAN)" onClick={() => app.run('MISEENPLAN')}>
         <Icon name="plus" size={12} />
+      </button>
+      <button className="sb-tab sb-tab-add" title="Nouvelle présentation : feuille à imprimer avec cadre, cartouche et vues à l’échelle (MISEENPAGE)" onClick={() => app.run('MISEENPAGE')}>
+        <Icon name="layout-page" size={13} />
       </button>
     </div>
   );
@@ -136,7 +146,7 @@ function StepChoice({ value, auto, onChange }: { value: number; auto: string; on
 }
 
 export function StatusBar() {
-  const app = useHost(['settings', 'cursor', 'kernel', 'constraints', 'selection', 'doc']);
+  const app = useHost(['settings', 'cursor', 'kernel', 'constraints', 'selection', 'doc', 'task']);
   const it = useInteraction();
   const [pop, setPop] = useState<null | 'osnap' | 'polar' | 'vports' | 'custom' | 'grid' | 'dyn'>(null);
   const s = app.settings;
@@ -192,10 +202,24 @@ export function StatusBar() {
         {shown('kernel') && (
           <span className={`sb-kernel ${k.status}`} title="OpenCascade (WebAssembly)">
             <i />
-            {kernelText}
+            {app.task && k.busy === 0 ? 'Calcul…' : kernelText}
           </span>
         )}
-        {app.kernelBusy && (
+        {app.task && (
+          <span className="sb-task" title={app.task.message}>
+            <span className="sb-task-msg">{app.task.message}</span>
+            <span className={`sb-task-bar ${app.task.fraction == null ? 'indeterminate' : ''}`}>
+              <i style={{ width: `${((app.task.fraction ?? 0) * 100).toFixed(1)}%` }} />
+            </span>
+            {app.task.fraction != null && <span>{Math.round(app.task.fraction * 100)} %</span>}
+            {app.task.cancel && (
+              <button className="sb-stop" title="Annuler ce calcul (Échap)" onClick={() => app.task?.cancel?.()}>
+                ■ Annuler
+              </button>
+            )}
+          </span>
+        )}
+        {app.kernelBusy && !app.task?.cancel && (
           <button className="sb-stop" title="Arrêter le calcul 3D en cours (Échap) : le noyau est relancé et les solides rechargés" onClick={() => void app.interruptKernel(true)}>
             ■ Arrêter
           </button>

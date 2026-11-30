@@ -338,6 +338,13 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   symbole de projection), échelle automatique. Les vues sont en vraie grandeur : `COTLIN`, `COTALI`,
   `COTDIA`, `COTANG`, `COTARC`, `COTORD`, `COTCONTINUE`, `COTLIGNEBASE`… donnent les vraies cotes. `MAJVUES` régénère les vues après une modification du modèle,
   `EXPORTPDF` imprime la feuille à l'échelle en PDF vectoriel (`EXPORTDXF` reste possible).
+  Gros modèles (maison, assemblage) : projection rapide sur les maillages, avec avancement et
+  bouton Annuler (1.9.1).
+- **Présentations** (1.9.1, `MISEENPAGE`, onglet Sortie) : mises en page d'impression A4 à A0 avec
+  cadre et cartouche, plusieurs vues du dessin sur la même feuille (plan, façades, isométrique),
+  chacune à son échelle et avec ses calques ; éditeur à la souris, impression et PDF vectoriel
+  (`IMPRIMERPRES`). Ordre de tracé complet (premier plan, avancer, reculer, arrière-plan),
+  bulle d'aperçu des calques au survol, récents avec miniatures sur la page de garde.
 - **Saisie dynamique à deux cases** (1.1.0) : longueur Tab angle, largeur Tab hauteur (`RECTANGLE`,
   `BOITE`), coordonnées relatives au point précédent (`#` = absolu, `COORDSDYN`). Pas fixe de la grille
   et de la résolution (`GRILLE 10`, `RESOL 5`). Vues nommées (`VUESNOMMEES`). Style visuel
