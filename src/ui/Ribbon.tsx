@@ -226,7 +226,7 @@ const TABS: Tab[] = [
       {
         title: 'Importer',
         large: [
-          { label: 'Importer', icon: 'import', cmd: 'IMPORTER', tip: 'Insère un DWG, DXF, STEP, STL, 3MF ou IFC dans le dessin courant (les modèles STL/3MF/IFC restent modifiables : déplacer, booléens, coupe, export)' },
+          { label: 'Importer', icon: 'import', cmd: 'IMPORTER', tip: 'Insère un DWG, DXF, STEP, IGES, STL, 3MF, OBJ ou IFC dans le dessin courant (les modèles STL/3MF/IFC restent modifiables : déplacer, booléens, coupe, export)' },
           { label: 'Ouvrir', icon: 'open', cmd: 'OUVRIR' },
         ],
       },
@@ -280,7 +280,7 @@ const TABS: Tab[] = [
                   <Icon name="dxf" size={20} /> DXF — R12 à 2018 (lecture / écriture)
                 </div>
                 <div>
-                  <Icon name="step" size={20} /> STEP — AP203 / AP214 (lecture / écriture)
+                  <Icon name="step" size={20} /> STEP — AP203 / AP214 (lecture / écriture), IGES (lecture)
                 </div>
                 <div>
                   <Icon name="stl" size={20} /> STL, 3MF — modèles d'impression 3D (lecture / écriture)
@@ -791,6 +791,15 @@ const TABS: Tab[] = [
         small: [
           { label: 'SVG (vue de dessus)', icon: 'svg', cmd: 'EXPORTSVG' },
           { label: 'Image PNG', icon: 'png', cmd: 'CAPTURE' },
+          { label: 'OBJ', icon: 'export3d', cmd: 'EXPORTOBJ', tip: 'Volumes en OBJ (rendu, modélisation)' },
+          { label: 'glTF (.glb)', icon: 'export3d', cmd: 'EXPORTGLTF', tip: 'Volumes en glTF binaire avec couleurs : visionneuses web, réalité augmentée' },
+        ],
+      },
+      {
+        title: 'Partager',
+        small: [
+          { label: 'Paquet de transmission', icon: 'package', cmd: 'PAQUET', tip: 'ZIP avec le dessin, une copie DXF, le PDF des présentations, les images des fonds et un rapport' },
+          { label: 'Comparer', icon: 'compare', cmd: 'COMPARER', tip: 'Compare à une autre version (.xcad, .dxf, .dwg) : ajouts sélectionnés, retraits en rouge' },
         ],
       },
       {

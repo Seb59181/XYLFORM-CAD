@@ -1480,25 +1480,38 @@ export class OccKernel {
     return data;
   }
 
-  importStep(data: Uint8Array): SolidResult[] {
+  importStep(data: Uint8Array, format: 'step' | 'iges' = 'step'): SolidResult[] {
     const oc = this.oc;
-    const path = `/import_${Date.now()}.step`;
+    const label = format === 'iges' ? 'IGES' : 'STEP';
+    const path = `/import_${Date.now()}.${format === 'iges' ? 'igs' : 'step'}`;
     oc.FS.writeFile(path, data);
-    const reader = new oc.STEPControl_Reader_1();
+    const reader = format === 'iges' ? new oc.IGESControl_Reader_1() : new oc.STEPControl_Reader_1();
     const status = reader.ReadFile(path);
     oc.FS.unlink(path);
-    if (status !== oc.IFSelect_ReturnStatus.IFSelect_RetDone) throw new KernelError('Fichier STEP illisible.');
+    if (status !== oc.IFSelect_ReturnStatus.IFSelect_RetDone) throw new KernelError(`Fichier ${label} illisible.`);
     reader.TransferRoots(this.progress());
     const shape = reader.OneShape();
+    reader.delete?.();
     const results: SolidResult[] = [];
     const exp = new oc.TopExp_Explorer_2(shape, oc.TopAbs_ShapeEnum.TopAbs_SOLID, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
     for (; exp.More(); exp.Next()) results.push(this.finish(exp.Current()));
     if (!results.length) {
-      // pas de solide : surfaces et coques importées telles quelles
+      // pas de solide (IGES : faces séparées le plus souvent) : faces cousues, solide si la coque se ferme
       const faces = new oc.TopExp_Explorer_2(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
-      if (faces.More()) results.push(this.finish(shape));
+      if (faces.More()) {
+        const id = this.store(shape);
+        try {
+          const bb = this.bbox(shape);
+          const diag = Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) || 1;
+          results.push(this.heal([id], diag * 1e-5));
+        } catch {
+          results.push(this.finish(shape));
+        } finally {
+          this.release([id]);
+        }
+      }
     }
-    if (!results.length) throw new KernelError('Le fichier STEP ne contient aucune géométrie 3D.');
+    if (!results.length) throw new KernelError(`Le fichier ${label} ne contient aucune géométrie 3D.`);
     return results;
   }
 

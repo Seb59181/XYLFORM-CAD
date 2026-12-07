@@ -17,6 +17,7 @@ import { tableCommands } from './tables';
 import { draftingCommands } from './drafting';
 import { assemblyCommands } from './assembly';
 import { surfaces3dCommands } from './surfaces3d';
+import { exchangeCommands } from './exchange';
 import { fileCommands } from './files';
 import { tools3dCommands } from './tools3d';
 import { sectionPlaneCommands } from './sectionPlanes';
@@ -44,5 +45,5 @@ import { bimCommands } from './bim';
 import { print3dCommands } from './print3d';
 
 export function registerAll(registry: CommandRegistry): void {
-  for (const def of [...drawCommands, ...dimensionCommands, ...annotateCommands, ...guideCommands, ...modifyCommands, ...solidCommands, ...constraintCommands, ...utilityCommands, ...fileCommands, ...underlayCommands, ...tools3dCommands, ...sectionPlaneCommands, ...presentationCommands, ...selectCommands, ...measureCommands, ...text3dCommands, ...textFlipCommands, ...jointCommands, ...holeCommands, ...array3dCommands, ...renderCommands, ...painterCommands, ...drawingCommands, ...layoutCommands, ...sheetCommands, ...blockCommands, ...templateCommands, ...ucsCommands, ...faceEditCommands, ...plotStyleCommands, ...tools2dCommands, ...groupCommands, ...tableCommands, ...draftingCommands, ...assemblyCommands, ...surfaces3dCommands, ...sheetMetalCommands, ...interfaceCommands, ...updateCommands, ...scriptCommands, ...bimCommands, ...print3dCommands]) registry.register(def);
+  for (const def of [...drawCommands, ...dimensionCommands, ...annotateCommands, ...guideCommands, ...modifyCommands, ...solidCommands, ...constraintCommands, ...utilityCommands, ...fileCommands, ...underlayCommands, ...tools3dCommands, ...sectionPlaneCommands, ...presentationCommands, ...selectCommands, ...measureCommands, ...text3dCommands, ...textFlipCommands, ...jointCommands, ...holeCommands, ...array3dCommands, ...renderCommands, ...painterCommands, ...drawingCommands, ...layoutCommands, ...sheetCommands, ...blockCommands, ...templateCommands, ...ucsCommands, ...faceEditCommands, ...plotStyleCommands, ...tools2dCommands, ...groupCommands, ...tableCommands, ...draftingCommands, ...assemblyCommands, ...surfaces3dCommands, ...exchangeCommands, ...sheetMetalCommands, ...interfaceCommands, ...updateCommands, ...scriptCommands, ...bimCommands, ...print3dCommands]) registry.register(def);
 }

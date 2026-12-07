@@ -506,6 +506,28 @@ export const ICONS: Record<string, JSX.Element> = {
       <circle cx={16} cy={16} r={3} fill={A} stroke="none" />
     </>
   ),
+  export3d: (
+    <>
+      <path d="M16 4l10 5v12l-10 5-10-5V9z" />
+      <path d="M6 9l10 5 10-5M16 14v12" />
+      <path d="M22 24h7M26 21l3 3-3 3" stroke={A} />
+    </>
+  ),
+  package: (
+    <>
+      <path d="M5 10h22v17H5z" />
+      <path d="M5 10l4-5h14l4 5M14 10v6h4v-6" stroke={A} />
+    </>
+  ),
+  compare: (
+    <>
+      <rect x={3} y={6} width={12} height={20} />
+      <rect x={17} y={6} width={12} height={20} />
+      <path d="M6 12h6M6 17h6M20 12h6" />
+      <path d="M20 17h6" stroke="#ff4d4f" />
+      <path d="M20 22h6" stroke="#52c41a" />
+    </>
+  ),
   mate: (
     <>
       <path d="M4 18h12v8H4z" fill="#e8f0fb" />

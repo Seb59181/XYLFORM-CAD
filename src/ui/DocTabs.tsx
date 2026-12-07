@@ -256,7 +256,7 @@ export function StartPage() {
               <Icon name="open" size={30} />
               <span>
                 <b>Ouvrir…</b>
-                <small>.xcad, .sebcad, DWG, DXF, STEP, STL, 3MF</small>
+                <small>.xcad, .sebcad, DWG, DXF, STEP, IGES, STL, 3MF, OBJ</small>
               </span>
             </button>
             <button onClick={() => app.run('NOUVEAU')}>

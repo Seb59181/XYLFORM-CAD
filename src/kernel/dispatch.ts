@@ -46,7 +46,7 @@ function exec(k: OccKernel, r: KernelRequest): unknown {
     case 'display': return k.display(r.shapeId);
     case 'exportMesh': return k.exportMesh(r.shapeIds, r.linearDeflection, r.angularDeflectionDeg);
     case 'exportStep': return k.exportStep(r.shapeIds);
-    case 'importStep': return k.importStep(r.data);
+    case 'importStep': return k.importStep(r.data, r.format);
     case 'meshToSolid': return k.meshToSolid(r.positions, r.indices, r.closed, r.merge);
     case 'meshBody': return k.meshBody(r.positions, r.indices, r.closed);
     case 'convertToSolid': return k.convertToSolid(r.shapeId, r.merge);
