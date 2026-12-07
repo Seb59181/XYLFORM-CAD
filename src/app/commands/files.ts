@@ -318,6 +318,9 @@ export function scheduleRecentThumb(app: AppHost, name: string, path: string | u
 
 async function recentThumbnail(app: AppHost): Promise<string | null> {
   try {
+    // copie réduite directe (évite d'encoder en PNG toute la vue d'un grand plan)
+    const thumb = app.viewport?.thumbnail?.(224, 140);
+    if (thumb) return thumb.toDataURL('image/jpeg', 0.72);
     const blob = await app.viewport?.screenshot();
     if (!blob || typeof createImageBitmap !== 'function') return null;
     const img = await createImageBitmap(blob);

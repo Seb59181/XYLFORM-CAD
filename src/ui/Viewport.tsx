@@ -114,6 +114,7 @@ export function Viewport() {
         return section;
       },
       screenshot: () => vp.screenshot(),
+      thumbnail: (w, h) => vp.thumbnail(w, h),
       renderImage: (w, h, bg, ss) => vp.renderImage(w, h, bg, ss),
       raytrace: async (settings) => {
         const { RayTracer } = await import('../render/RayTracer');

@@ -291,6 +291,8 @@ export interface ViewportApi {
   viewDirection(): Vec3;
   readonly section: { origin: Vec3; normal: Vec3 } | null;
   screenshot(): Promise<Blob | null>;
+  /** Miniature de la vue (recadrée au centre), copiée sans encoder l'image entière. */
+  thumbnail?(width: number, height: number): HTMLCanvasElement | null;
   /** Image de rendu hors écran (fond : couleur CSS, 'studio' ou null = transparent). */
   renderImage(width: number, height: number, background: string | 'studio' | 'environment' | null, supersample?: number): Promise<Blob | null>;
   /** Aperçu en direct des lumières et de l'ambiance (sans modifier le dessin) ; null = revenir au dessin. */

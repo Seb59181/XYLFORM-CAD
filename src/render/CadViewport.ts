@@ -1137,6 +1137,21 @@ export class CadViewport {
   }
 
   /** Image PNG du viewport (rendu immédiat puis lecture du tampon). */
+  /** Miniature recadrée au centre aux proportions demandées (copie réduite du canevas). */
+  thumbnail(width: number, height: number): HTMLCanvasElement | null {
+    this.renderNow();
+    const src = this.renderer.domElement;
+    if (!src.width || !src.height) return null;
+    const c = document.createElement('canvas');
+    (c.width = width), (c.height = height);
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const s = Math.max(width / src.width, height / src.height);
+    const w = src.width * s, h = src.height * s;
+    g.drawImage(src, (width - w) / 2, (height - h) / 2, w, h);
+    return c;
+  }
+
   screenshot(): Promise<Blob | null> {
     this.renderNow();
     return new Promise((resolve) => this.renderer.domElement.toBlob((b) => resolve(b), 'image/png'));

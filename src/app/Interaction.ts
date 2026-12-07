@@ -259,23 +259,30 @@ export class Interaction {
   /** Dernier objet désigné par un clic (cycle de sélection des objets superposés). */
   private cycle: { x: number; y: number; t: number; handle: string } | null = null;
 
+  /**
+   * Vue de dessus en projection parallèle (espace 2D) : rectangle d'écran converti en rectangle
+   * du plan XY ; null dans une autre vue.
+   */
+  private topViewRect(sx0: number, sy0: number, sx1: number, sy1: number): { x0: number; y0: number; x1: number; y1: number } | null {
+    const cam = this.vp.activeCamera;
+    if (!(cam instanceof THREE.OrthographicCamera) || cam.getWorldDirection(this.tmpDir).z >= -0.999999) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [px, py] of [[sx0, sy0], [sx1, sy0], [sx1, sy1], [sx0, sy1]] as const) {
+      const o = this.ray(px, py).origin;
+      x0 = Math.min(x0, o.x), y0 = Math.min(y0, o.y), x1 = Math.max(x1, o.x), y1 = Math.max(y1, o.y);
+    }
+    return { x0, y0, x1, y1 };
+  }
+
+  private readonly tmpDir = new THREE.Vector3();
+
   private candidates(sx: number, sy: number, tol: number): string[] {
     const out: string[] = [];
-    // vue de dessus en projection parallèle (espace 2D) : index spatial, sans parcourir le dessin
-    const cam = this.vp.activeCamera;
-    if (cam instanceof THREE.OrthographicCamera && cam.getWorldDirection(new THREE.Vector3()).z < -0.999999) {
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-        const o = this.ray(sx + dx * (tol + 2), sy + dy * (tol + 2)).origin;
-        x0 = Math.min(x0, o.x), y0 = Math.min(y0, o.y), x1 = Math.max(x1, o.x), y1 = Math.max(y1, o.y);
-      }
-      const found = this.scene.queryRect(x0, y0, x1, y1).sort((a, b) => parseInt(a, 16) - parseInt(b, 16));
-      for (const h of found) {
-        const d = this.scene.pickData(h);
-        if (d?.bbox && this.boxNear(d.bbox, sx, sy, tol)) out.push(h);
-      }
-      return out;
-    }
+    // vue de dessus en projection parallèle (espace 2D) : index spatial, sans parcourir le dessin ;
+    // l'emprise touchant le rectangle du plan équivaut au test à l'écran (boxNear)
+    const t = tol + 0.5;
+    const r = this.topViewRect(sx - t, sy - t, sx + t, sy + t);
+    if (r) return this.scene.queryRect(r.x0, r.y0, r.x1, r.y1).sort((a, b) => parseInt(a, 16) - parseInt(b, 16));
     for (const e of this.app.doc.all()) {
       const d = this.scene.pickData(e.handle);
       if (d?.bbox && this.boxNear(d.bbox, sx, sy, tol)) out.push(e.handle);
@@ -1240,7 +1247,11 @@ export class Interaction {
     const inR = (p: Proj) => p.w > 0 && p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1;
     const spec = this.app.activeSpec;
     const out: string[] = [];
-    for (const e of this.app.doc.all()) {
+    // vue de dessus (2D) : seuls les objets dont l'emprise touche la fenêtre sont examinés
+    const wr = this.topViewRect(r.x0, r.y0, r.x1, r.y1);
+    const doc = this.app.doc;
+    const list = wr ? this.scene.queryRect(wr.x0, wr.y0, wr.x1, wr.y1).map((h) => doc.get(h)!).filter(Boolean) : doc.all();
+    for (const e of list) {
       if (!this.app.doc.isPickable(e)) continue;
       if (spec?.kind === 'selection' && spec.filter && !spec.filter(e.handle)) continue;
       const pd = this.scene.pickData(e.handle);
