@@ -26,6 +26,7 @@ import {
   layoutViews,
   materialLabel,
   newViewRecord,
+  paperOptions,
   paperSize,
   SCALES,
   scaleLabel,
@@ -100,11 +101,7 @@ const drawing = cmd('DRAWING', 'MISEENPLAN', ['MEP', 'VUESBASE', 'VIEWBASE', 'PL
         type: 'select',
         value: 'A3',
         options: [
-          { value: 'A4', label: 'A4 (297 × 210)' },
-          { value: 'A3', label: 'A3 (420 × 297)' },
-          { value: 'A2', label: 'A2 (594 × 420)' },
-          { value: 'A1', label: 'A1 (841 × 594)' },
-          { value: 'A0', label: 'A0 (1189 × 841)' },
+          ...paperOptions(),
           { value: 'none', label: 'Sans cadre (vues seules)' },
         ],
       },
@@ -480,7 +477,7 @@ const exportPdf = cmd('EXPORTPDF', 'EXPORTPDF', ['PDF', 'PDFOUT', 'TRACER', 'PLO
       title: 'Export PDF',
       fields: [
         { key: 'sheet', label: 'Feuille', type: 'select', value: first, options: opts },
-        { key: 'paper', label: 'Papier (étendue seulement)', type: 'select', value: 'A3', options: (['A4', 'A3', 'A2', 'A1', 'A0'] as const).map((f) => ({ value: f, label: f })) },
+        { key: 'paper', label: 'Papier (étendue seulement)', type: 'select', value: 'A3', options: paperOptions() },
         { key: 'color', label: 'Couleurs', type: 'select', value: 'mono', options: [{ value: 'mono', label: 'Noir et blanc (plan technique)' }, { value: 'color', label: 'Couleurs des calques' }] },
       ],
       ok: 'Exporter',
@@ -505,7 +502,7 @@ const exportPdf = cmd('EXPORTPDF', 'EXPORTPDF', ['PDF', 'PDFOUT', 'TRACER', 'PLO
       pool = pool.filter((e) => inWindow(e, o.x, o.y, o.x + W * k, o.y + H * k));
     } else ({ o, k, W, H, name } = fitExtents(app, pool, String(v.paper) as PaperFormat));
   } else {
-    const r = await getKeyword(ctx, 'Format du papier', (['A4', 'A3', 'A2', 'A1', 'A0'] as const).map((f) => kw(f, f, f)), 'A4');
+    const r = await getKeyword(ctx, 'Format du papier', (['A5', 'A4', 'A3', 'A2', 'A1', 'A0'] as const).map((f) => kw(f, f, f)), 'A4');
     const pre = app.takePreselection().map((h) => app.doc.get(h)).filter((e): e is Entity => !!e && e.type !== '3DSOLID' && e.type !== 'UNDERLAY');
     if (pre.length) pool = pre;
     ({ o, k, W, H, name } = fitExtents(app, pool, r as PaperFormat));

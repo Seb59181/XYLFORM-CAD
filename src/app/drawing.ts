@@ -384,7 +384,53 @@ export function viewEntities(g: ViewGeometry, at: Vec3): NewEntity[] {
 // Cadre, cartouche, mise en page
 // ---------------------------------------------------------------------------------------------
 
-export const PAPER: Record<PaperFormat, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
+export const PAPER: Record<PaperFormat, [number, number]> = {
+  A5: [210, 148],
+  A4: [297, 210],
+  A3: [420, 297],
+  A2: [594, 420],
+  A1: [841, 594],
+  A0: [1189, 841],
+  // formats allongés (ISO 5457)
+  A4x3: [630, 297],
+  A4x4: [841, 297],
+  A3x3: [891, 420],
+  A3x4: [1189, 420],
+  A2x3: [1261, 594],
+  A2x4: [1682, 594],
+  A2x5: [2102, 594],
+  A1x3: [1783, 841],
+  A1x4: [2378, 841],
+  A0x2: [1682, 1189],
+  A0x3: [2523, 1189],
+  // rouleau de 1200 mm de large (traceur A0) : longueur au choix
+  R1200x1500: [1500, 1200],
+  R1200x2000: [2000, 1200],
+  R1200x2500: [2500, 1200],
+  R1200x3000: [3000, 1200],
+  R1200x4000: [4000, 1200],
+  R1200x5000: [5000, 1200],
+};
+
+/** Groupes de formats pour les listes de choix. */
+export const PAPER_GROUPS: { label: string; formats: PaperFormat[] }[] = [
+  { label: 'Série A', formats: ['A5', 'A4', 'A3', 'A2', 'A1', 'A0'] },
+  { label: 'Formats allongés', formats: ['A4x3', 'A4x4', 'A3x3', 'A3x4', 'A2x3', 'A2x4', 'A2x5', 'A1x3', 'A1x4', 'A0x2', 'A0x3'] },
+  { label: 'Rouleau 1200 mm (traceur)', formats: ['R1200x1500', 'R1200x2000', 'R1200x2500', 'R1200x3000', 'R1200x4000', 'R1200x5000'] },
+];
+
+/** Libellé d'un format : « A3 (420 × 297) », « A1×3 (1783 × 841) », « Rouleau 1200 × 3000 ». */
+export function paperLabel(f: PaperFormat): string {
+  const [w, h] = PAPER[f];
+  if (f.startsWith('R')) return `Rouleau ${h} × ${w}`;
+  return `${f.replace('x', '×')} (${w} × ${h})`;
+}
+
+/** Nom court pour le cartouche : « A3 », « A1×3 », « 1200×3000 ». */
+export const paperShort = (f: PaperFormat): string => (f.startsWith('R') ? `${PAPER[f][1]}×${PAPER[f][0]}` : f.replace('x', '×'));
+
+/** Options d'une liste de formats (formulaires). */
+export const paperOptions = (): { value: string; label: string }[] => PAPER_GROUPS.flatMap((g) => g.formats.map((f) => ({ value: f, label: `${paperLabel(f)}${g.label === 'Série A' ? '' : ` — ${g.label.toLowerCase()}`}` })));
 
 export function paperSize(format: PaperFormat, landscape: boolean): [number, number] {
   const [w, h] = PAPER[format];
@@ -436,7 +482,7 @@ export function frameEntities(sheet: Pick<DrawingSheet, 'format' | 'landscape' |
   // repères de centrage
   out.push(line(W / 2, 0, W / 2, MARGIN), line(W / 2, H - MARGIN, W / 2, H), line(0, H / 2, MARGIN, H / 2), line(W - MARGIN, H / 2, W, H / 2));
   // cartouche
-  const x0 = W - MARGIN - TITLE_W, y0 = MARGIN;
+  const x0 = Math.max(MARGIN, W - MARGIN - TITLE_W), y0 = MARGIN;
   const c1 = x0 + 110, c2 = x0 + 145, x1 = W - MARGIN;
   out.push(rect(x0, y0, x1, y0 + TITLE_H));
   out.push(line(x0, y0 + 8, x1, y0 + 8), line(x0, y0 + 16, x1, y0 + 16), line(c1, y0, c1, y0 + TITLE_H), line(c2, y0 + 8, c2, y0 + 16), line(x0 + 55, y0, x0 + 55, y0 + 8));
@@ -444,7 +490,7 @@ export function frameEntities(sheet: Pick<DrawingSheet, 'format' | 'landscape' |
   out.push(text(x0 + 3, y0 + 19.5, 5, sheet.title || 'Sans titre'));
   out.push(text(x0 + 2, y0 + 10.8, 2.5, `Matière : ${info.material ?? '—'}`));
   out.push(text(c1 + 2, y0 + 10.8, 2.5, `Échelle ${scaleLabel(k)}`));
-  out.push(text(c2 + 2, y0 + 10.8, 2.5, `Format ${sheet.format}`));
+  out.push(text(c2 + 2, y0 + 10.8, 2.5, `Format ${paperShort(sheet.format)}`));
   out.push(text(x0 + 2, y0 + 2.8, 2.5, 'Dessiné avec Xylform CAD'));
   out.push(text(x0 + 57, y0 + 2.8, 2.5, `Date : ${info.date}`));
   out.push(text(c1 + 2, y0 + 2.8, 2.5, `Feuille ${info.sheetId} · cotes en mm`));

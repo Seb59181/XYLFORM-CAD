@@ -16,7 +16,7 @@ import type { PdfItem, PdfPage } from '../io/pdf';
 import { pdfTextWidth } from '../io/pdf';
 import type { AppHost } from './AppHost';
 import { pdfItems } from './commands/drawing';
-import { computeView, paperSize, VIEWS, type ViewGeometry, type ViewKind } from './drawing';
+import { computeView, paperShort, paperSize, VIEWS, type ViewGeometry, type ViewKind } from './drawing';
 import { HlrCancelled } from './meshHlr';
 import { drawingUnit } from './printCheck';
 
@@ -305,7 +305,7 @@ export function frameItems(app: AppHost, l: PrintLayout, pageNo: string): PdfIte
   items.push(text(c1 + 2, y1 - 3.2, 1.8, 'Échelle'));
   items.push(text(c1 + 2, y1 - 8, fit(scales.join(', ') || '—', 3, x1 - c1 - 4), scales.length ? scales.join(', ') : '—'));
   items.push(text(c1 + 2, y0 + 13.5, 2.4, `Date : ${l.date || new Date().toLocaleDateString('fr-FR')}`));
-  items.push(text(c1 + 2, y0 + 3.5, 2.4, `Format ${l.format}`));
+  items.push(text(c1 + 2, y0 + 3.5, 2.4, `Format ${paperShort(l.format)}`));
   items.push(text(c2 + 2, y0 + 3.5, 2.4, `Feuille ${l.sheetNo || pageNo}`));
   items.push(text(x1 - 2, y1 + 1.5, 1.8, 'Xylform CAD', 'right'));
   return items;

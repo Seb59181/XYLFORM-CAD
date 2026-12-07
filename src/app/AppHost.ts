@@ -52,7 +52,7 @@ export interface DocTab {
   /** Désabonnement du document. */
   off(): void;
 }
-export type PanelName = 'properties' | 'layers' | 'params' | 'underlays' | 'browser' | 'parts';
+export type PanelName = 'properties' | 'layers' | 'params' | 'underlays' | 'browser' | 'parts' | 'symbols';
 
 export interface Settings {
   grid: boolean;
@@ -133,7 +133,30 @@ export interface Settings {
   statusHidden: string[];
   /** Version bureau installée : recherche d'une mise à jour sur GitHub au démarrage. */
   autoUpdate: boolean;
+  /** Apparence (PERSONNALISER › Apparence) : couleurs de fond, grille, réticule, sélection, accent. */
+  appearance: Appearance;
+  /** Menu sur mesure dans la barre de menus (vide = masqué). */
+  customMenu: { label: string; items: string[] };
 }
+
+/** Réglages d'apparence ; chaîne vide = valeur par défaut du thème. */
+export interface Appearance {
+  /** Fond de la vue en espace 2D et en espace 3D. */
+  bg2d: string;
+  bg3d: string;
+  /** Couleur des lignes de la grille et intensité (%). */
+  gridColor: string;
+  gridIntensity: number;
+  /** Réticule : longueur des branches (% de la vue, 100 = toute la vue), couleur, demi-côté de la cible (px). */
+  crosshairSize: number;
+  crosshairColor: string;
+  pickbox: number;
+  /** Couleur de la sélection et couleur d'accent de l'interface. */
+  selectColor: string;
+  accent: string;
+}
+
+export const DEFAULT_APPEARANCE: Appearance = { bg2d: '', bg3d: '', gridColor: '', gridIntensity: 100, crosshairSize: 100, crosshairColor: '', pickbox: 5, selectColor: '', accent: '' };
 
 export type { Workspace };
 
@@ -177,6 +200,8 @@ const DEFAULT_SETTINGS: Settings = {
   viewportViews: ['TOP', 'FRONT', 'RIGHT'],
   statusHidden: [],
   autoUpdate: true,
+  appearance: DEFAULT_APPEARANCE,
+  customMenu: { label: 'Mon menu', items: [] },
 };
 
 /** Fond de l'image du lancer de rayons. */
@@ -1431,7 +1456,11 @@ export class AppHost {
     }
   }
 
+  /** Dernière modification du dessin actif (mise à jour partielle de la scène). */
+  docChange: { doc: DrawingDocument; version: number; change: DocumentChange } | null = null;
+
   private onDocChange(change: DocumentChange): void {
+    this.docChange = { doc: this.doc, version: this.doc.version, change };
     this.emit('doc');
     if (this.doc.paramsVersion !== this.histParamsVersion) {
       this.histParamsVersion = this.doc.paramsVersion;
@@ -1502,7 +1531,7 @@ function loadSettings(): Settings {
     const raw = localStorage.getItem('sebcad.settings');
     if (raw) {
       const stored = JSON.parse(raw) as Partial<Settings>;
-      const s = { ...DEFAULT_SETTINGS, ...stored };
+      const s = { ...DEFAULT_SETTINGS, ...stored, appearance: { ...DEFAULT_APPEARANCE, ...stored.appearance } };
       // 1.2.0 : nouveaux accrochages Prolongement et Parallèle, actifs une première fois
       if ((stored.snapRev ?? 0) < 2) Object.assign(s, { snapRev: 2, osnapModes: [...new Set<SnapKind>([...s.osnapModes, 'EXT', 'PAR'])] });
       return s;

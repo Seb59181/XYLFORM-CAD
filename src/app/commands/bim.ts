@@ -128,23 +128,48 @@ const exportIfc = cmd('EXPORTIFC', 'EXPORTIFC', ['IFCOUT', 'EIFC', 'EXPORTBIM'],
   const defl = Math.max(0.001, Number(v.deflection) || 1);
   ifcSettings.deflection = defl * k;
 
-  const end = app.ui.busy('Export IFC…');
+  // barre d'avancement (pourcentage + étape) et bouton Annuler : un gros bâtiment prend du temps
+  let cancelled = false;
+  const end = app.beginTask('Export IFC : préparation…', () => (cancelled = true));
+  const step = (fraction: number, msg: string) => end.progress(Math.max(0, Math.min(1, fraction)), `Export IFC ${Math.round(fraction * 100)} % · ${msg}`);
+  const yieldUi = () => new Promise((r) => setTimeout(r, 0));
+  const checkCancel = () => {
+    if (cancelled) throw new Error('__ifc_cancel__');
+  };
   let ok = false;
   try {
+    step(0, 'démarrage du noyau 3D');
     await app.ensureKernel(ctx);
     const boxes = es.map((s) => (ifcSettings.boxes ? boxOf(s, k) : null));
     const meshed = es.filter((_, i) => !boxes[i]);
+    step(0.03, `préparation de ${meshed.length} solide(s)`);
     const exact = await app.exactShapes(meshed, ctx);
-    let meshes;
+    const meshes: Awaited<ReturnType<typeof app.kernel.exportMesh>> = [];
     try {
       if (meshed.length) ctx.print(`Facettes : précision ${fmt(defl, 3)} ${unit} (${meshed.length} solide(s))…`);
-      meshes = meshed.length ? await app.kernel.exportMesh(exact.ids, defl, 15) : [];
+      // par paquets : avancement visible et annulation possible entre deux paquets
+      const CH = 8;
+      for (let i = 0; i < exact.ids.length; i += CH) {
+        checkCancel();
+        step(0.05 + 0.65 * (i / exact.ids.length), `facettes des solides ${i + 1} à ${Math.min(exact.ids.length, i + CH)} sur ${exact.ids.length}`);
+        meshes.push(...(await app.kernel.exportMesh(exact.ids.slice(i, i + CH), defl, 15)));
+      }
     } finally {
       exact.release();
     }
+    checkCancel();
     const counts = new Map<IfcClass, number>();
     let mi = 0;
-    const elements: IfcElementInput[] = es.map((s, i) => {
+    const elements: IfcElementInput[] = [];
+    for (let i = 0; i < es.length; i++) {
+      if (i % 20 === 0) {
+        checkCancel();
+        step(0.7 + 0.2 * (i / es.length), `classement et nettoyage des éléments ${i + 1} sur ${es.length}`);
+        await yieldUi();
+      }
+      elements.push(elementOf(es[i]!, i));
+    }
+    function elementOf(s: Solid, i: number): IfcElementInput {
       const b = s.display.bbox;
       const dx = (b.max.x - b.min.x) * k, dy = (b.max.y - b.min.y) * k, dz = (b.max.z - b.min.z) * k;
       const box = boxes[i];
@@ -176,7 +201,9 @@ const exportIfc = cmd('EXPORTIFC', 'EXPORTIFC', ['IFCOUT', 'EIFC', 'EXPORTBIM'],
         area: s.display.area * k * k,
         size: cls === 'IfcDoor' || cls === 'IfcWindow' ? { length: L, width: L, height: size.h } : { length: L, width: W, height: size.h },
       };
-    });
+    }
+    step(0.92, 'écriture du fichier IFC');
+    await yieldUi();
     const open = elements.filter((e) => e.mesh && !isClosed(e.mesh)).length;
     const text = writeIfc({
       schema: ifcSettings.schema,
@@ -189,6 +216,7 @@ const exportIfc = cmd('EXPORTIFC', 'EXPORTIFC', ['IFCOUT', 'EIFC', 'EXPORTBIM'],
       version: import.meta.env?.VITE_APP_VERSION ?? '',
       elements,
     });
+    step(1, 'enregistrement');
     const t = await saveFile(text, { name: `${baseName(app.doc.fileName)}.ifc`, mime: 'application/x-step', description: 'Maquette IFC (BIM)', extensions: ['.ifc'] });
     if (!t) {
       end('cancel');
@@ -199,6 +227,13 @@ const exportIfc = cmd('EXPORTIFC', 'EXPORTIFC', ['IFCOUT', 'EIFC', 'EXPORTBIM'],
     if (open) ctx.print(`${open} surface(s) ouverte(s) écrite(s) sans volume (EPAISSIR pour en faire des solides).`);
     end('ok', `Export IFC : ${es.length} élément(s)`);
     ok = true;
+  } catch (e) {
+    if ((e as Error).message === '__ifc_cancel__') {
+      ok = true;
+      end('cancel');
+      return ctx.print('Export IFC annulé.');
+    }
+    throw e;
   } finally {
     if (!ok) end('error');
   }

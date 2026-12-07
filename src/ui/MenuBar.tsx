@@ -160,6 +160,8 @@ export const MENUS: MenuDef[] = [
     label: 'Insertion',
     items: [
       { label: 'Bloc…', cmd: 'INSERER' },
+      { label: 'Symboles (palette)', cmd: 'SYMBOLES' },
+      { label: 'Ajouter à la palette Symboles…', cmd: 'AJOUTSYMBOLE' },
       { label: 'Pièce de la bibliothèque…', cmd: 'INSERERPIECE', only3d: true },
       { label: 'Mes composants…', cmd: 'MESCOMPOSANTS', only3d: true },
       '-',
@@ -169,6 +171,7 @@ export const MENUS: MenuDef[] = [
       '-',
       { label: 'Texte', cmd: 'TEXTE' },
       { label: 'Texte 3D…', cmd: 'TEXTE3D', only3d: true },
+      { label: 'Texte 3D « flip »…', cmd: 'TEXTEFLIP', only3d: true },
       { label: 'Lumière', cmd: 'LUMIERE', only3d: true },
       { label: 'Liaison (assemblage)', cmd: 'LIAISON', only3d: true },
     ],
@@ -500,8 +503,24 @@ function windowItems(app: AppHost, base: MenuItem[]): MenuItem[] {
   return [...base, { label: '', separator: true }, ...docs];
 }
 
+/** Menus affichés : ceux du logiciel et, avant « Aide », le menu sur mesure (PERSONNALISER › Menu). */
+function shownMenus(app: AppHost): MenuDef[] {
+  const cm = app.settings.customMenu;
+  if (!cm?.items.length) return MENUS;
+  const custom: MenuDef = {
+    label: cm.label || 'Mon menu',
+    items: cm.items.map((c) => {
+      const words = c.trim().split(/\s+/);
+      const def = app.registry.resolve(words[0] ?? '')?.def;
+      return { label: def && words.length === 1 ? `${c} — ${def.description}` : c, cmd: words.length > 1 ? words : c };
+    }),
+  };
+  return [...MENUS.slice(0, -1), custom, MENUS[MENUS.length - 1]!];
+}
+
 export function MenuBar() {
   const app = useHost(['settings', 'tabs']);
+  const menus = shownMenus(app);
   const [open, setOpen] = useState<{ index: number; x: number; y: number } | null>(null);
   // titre dont le menu vient d'être fermé par ce même clic (pas de réouverture immédiate)
   const closed = useRef<{ index: number; at: number } | null>(null);
@@ -509,10 +528,10 @@ export function MenuBar() {
     const r = el.getBoundingClientRect();
     setOpen({ index, x: r.left, y: r.bottom });
   };
-  const items = open ? menuItems(app, MENUS[open.index]!.items) : [];
+  const items = open && menus[open.index] ? menuItems(app, menus[open.index]!.items) : [];
   return (
     <nav className="menubar" role="menubar" aria-label="Menus">
-      {MENUS.map((m, i) => (
+      {menus.map((m, i) => (
         <button
           key={m.label}
           role="menuitem"
@@ -535,7 +554,7 @@ export function MenuBar() {
           key={open.index}
           x={open.x}
           y={open.y}
-          items={m(open.index) === 'Fenêtre' ? windowItems(app, items) : items}
+          items={menus[open.index]?.label === 'Fenêtre' ? windowItems(app, items) : items}
           onClose={() => {
             closed.current = { index: open.index, at: performance.now() };
             setOpen(null);
@@ -546,4 +565,3 @@ export function MenuBar() {
   );
 }
 
-const m = (i: number) => MENUS[i]!.label;

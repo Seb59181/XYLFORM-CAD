@@ -29,6 +29,9 @@ import { boxUVs, reliefPercent, type LightDef, type TextureDef, type TextureMapp
 import { heightFromPhoto, libraryTexture, libraryUrl, normalsFromHeight } from '../core/textureLibrary';
 import { dashPolys, patternOf } from '../core/linetypes';
 import { CadViewport } from './CadViewport';
+import { GlyphAtlas, glyphGeometry, glyphQuads } from './GlyphAtlas';
+import { SpatialIndex } from '../core/spatialIndex';
+import type { DocumentChange } from '../core/document/Document';
 
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
 
@@ -65,10 +68,17 @@ interface Rec {
   /** Fond de plan : définition affichée et contenu placé. */
   def?: UnderlayDef | undefined;
   sub?: UnderlaySub | null;
+  /** Caractères des textes et cotes (lots de l'atlas), relatifs à l'origine de la scène. */
+  glyphs: Float32Array | null;
+  glyphBatch: string | null;
+  /** Triangles pleins (flèches de cote), relatifs à l'origine. */
+  fills: Float32Array | null;
+  fillBatch: string | null;
 }
 
 interface Batch {
   key: string;
+  kind: 'line' | 'glyph' | 'fill';
   color: string;
   width: number;
   /** Niveau d'ordre de tracé des traits du lot. */
@@ -89,6 +99,8 @@ const LAYER_HOVER_COLOR = '#ffb000';
 const HOVER_COLOR = '#ffffff';
 const SUB_COLOR = '#ff9f1a';
 const PREVIEW_COLOR = '#dbe8ff';
+/** Objets par lot : modifier un objet ne reconstruit que son lot (au plus ~3000 objets). */
+const CHUNK = 3000;
 
 /** Segments (paires de points) d'un ensemble de polylignes. */
 function segmentsOf(polys: Vec3[][], out: number[] = []): number[] {
@@ -126,6 +138,23 @@ interface TextTex {
 export class SceneSync {
   private readonly recs = new Map<string, Rec>();
   private readonly batches = new Map<string, Batch>();
+  /** Lot en cours de remplissage pour chaque clé (couleur, épaisseur, niveau…). */
+  private readonly openChunk = new Map<string, string>();
+  private chunkSerial = 0;
+  /** Atlas des caractères (textes et cotes en lots). */
+  private readonly atlas = new GlyphAtlas();
+  private atlasGeneration = 0;
+  private glyphMatCache: THREE.MeshBasicMaterial | null = null;
+  /**
+   * Origine locale des lots : les plans géoréférencés (coordonnées de plusieurs millions) sont
+   * envoyés au GPU relativement à ce point, sinon la précision des flottants 32 bits déforme
+   * le dessin. Les matrices (en double précision) replacent les lots.
+   */
+  readonly origin = new THREE.Vector3();
+  /** Emprises (XY) des objets visibles : recherche rapide des objets sous le curseur en vue de dessus. */
+  readonly index = new SpatialIndex();
+  private syncedDoc: unknown = null;
+  private syncedVersion = -1;
   /** Position (renderOrder) d'un niveau d'ordre de tracé, recalculée à chaque synchronisation. */
   private levelSlot: (level: number) => number = () => 0;
   private readonly pointBatches = new Map<string, Batch>();
@@ -159,6 +188,7 @@ export class SceneSync {
   hotGrip = -1;
   private gripSquare: THREE.Texture;
   private readonly disposers: (() => void)[] = [];
+  private selectColorSeen = '';
 
   constructor(
     private readonly app: AppHost,
@@ -182,6 +212,8 @@ export class SceneSync {
       app.on('settings', () => {
         this.updateConstraints();
         this.syncRenderSetup();
+        const sc = app.settings.appearance?.selectColor ?? '';
+        if (sc !== this.selectColorSeen) (this.selectColorSeen = sc), this.updateHighlights();
       }),
     );
     vp.setTechnical(app.settings.visualStyle === 'technical');
@@ -267,7 +299,7 @@ export class SceneSync {
         metalness: lib.metalness,
         roughness: lib.roughness,
         clearcoat: lib.clearcoat ?? 0,
-        clearcoatRoughness: 0.15,
+        clearcoatRoughness: lib.clearcoatRoughness ?? 0.15,
         transparent: lib.opacity !== undefined,
         opacity: lib.opacity ?? 1,
         depthWrite: lib.opacity === undefined,
@@ -468,6 +500,7 @@ export class SceneSync {
   /** Reconstruit tout (changement de style visuel, d'épaisseurs…). */
   rebuild(): void {
     this.style++;
+    this.syncedDoc = null;
     this.vp.setTechnical(this.app.settings.visualStyle === 'technical');
     this.vp.setRenderMode(isRenderStyle(this.app.settings.visualStyle), this.app.settings.visualStyle === 'photo');
     this.renderKey = [];
@@ -477,33 +510,84 @@ export class SceneSync {
     this.updateConstraints();
   }
 
+  /**
+   * Met la scène à jour. Après une modification ordinaire, seuls les objets touchés sont
+   * reconstruits (le document fournit la liste) ; changement de dessin, de style ou annulation
+   * massive : tout est revu.
+   */
   sync(): void {
     const doc = this.app.doc;
     this.syncRenderSetup();
-    const seen = new Set<string>();
-    for (const e of doc.all()) {
-      seen.add(e.handle);
-      const layer = doc.layer(e.layer);
-      const rec = this.recs.get(e.handle);
-      if (rec && rec.entity === e && rec.layer === layer && rec.style === this.style && (e.type !== 'UNDERLAY' || rec.def === doc.underlays[e.ref])) continue;
-      if (rec) this.disposeRec(rec);
-      this.recs.set(e.handle, this.build(e, layer));
-    }
-    for (const [h, rec] of this.recs)
-      if (!seen.has(h)) {
-        this.disposeRec(rec);
-        this.recs.delete(h);
+    const dc = this.app.docChange;
+    const incremental = this.syncedDoc === doc && dc !== null && dc.doc === doc && dc.version === doc.version && this.syncedVersion === doc.version - 1 && dc.change.touched.size + dc.change.removed.size < 20000;
+    if (this.syncedDoc !== doc || this.recs.size === 0) this.chooseOrigin();
+    this.syncedDoc = doc;
+    this.syncedVersion = doc.version;
+    let orderDirty = !incremental;
+    if (incremental) {
+      const { touched, removed } = dc!.change;
+      const consider = (h: string) => {
+        const rec = this.recs.get(h);
+        if (rec && (rec.obj || rec.glyphs || rec.fills || levelOf(rec.entity) !== 0)) orderDirty = true;
+        const e = doc.get(h);
+        if (!e) {
+          if (rec) this.disposeRec(rec), this.recs.delete(h);
+          return;
+        }
+        const layer = doc.layer(e.layer);
+        if (rec && rec.entity === e && rec.layer === layer && rec.style === this.style && (e.type !== 'UNDERLAY' || rec.def === doc.underlays[e.ref])) return;
+        if (rec) this.disposeRec(rec);
+        const next = this.build(e, layer);
+        this.put(h, next);
+        if (next.obj || next.glyphs || levelOf(e) !== 0) orderDirty = true;
+      };
+      for (const h of removed) consider(h);
+      for (const h of touched) consider(h);
+      // fonds de plan : leur définition peut changer sans toucher l'objet
+      for (const h of this.underlayHandles) {
+        const rec = this.recs.get(h);
+        if (rec && rec.def !== doc.underlays[(rec.entity as Underlay).ref]) consider(h);
       }
-    // ordre de tracé (ORDRETRACE, core/drawOrder) : niveaux répartis entre −0,8 et 0,8 (fonds de
-    // plan et grille restent derrière), remplissages / traits / textes dans chaque niveau
+    } else {
+      const seen = new Set<string>();
+      for (const e of doc.all()) {
+        seen.add(e.handle);
+        const layer = doc.layer(e.layer);
+        const rec = this.recs.get(e.handle);
+        if (rec && rec.entity === e && rec.layer === layer && rec.style === this.style && (e.type !== 'UNDERLAY' || rec.def === doc.underlays[e.ref])) continue;
+        if (rec) this.disposeRec(rec);
+        this.put(e.handle, this.build(e, layer));
+      }
+      for (const [h, rec] of this.recs)
+        if (!seen.has(h)) {
+          this.disposeRec(rec);
+          this.recs.delete(h);
+        }
+    }
+    if (orderDirty) this.applyDrawOrder();
+    this.flush();
+    this.updateHighlights();
+    this.updateConstraints();
+    this.vp.requestRender();
+  }
+
+  /**
+   * Ordre de tracé (ORDRETRACE, core/drawOrder) : niveaux répartis entre −0,8 et 0,8 (fonds de
+   * plan et grille restent derrière), remplissages / traits / textes dans chaque niveau.
+   */
+  private applyDrawOrder(): void {
+    const doc = this.app.doc;
     const flat = doc.all().filter((e) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY');
     const lv = [...new Set([0, ...flat.map(levelOf)])].sort((a, b) => a - b);
-    const zero = lv.indexOf(0);
+    const index = new Map(lv.map((l, i) => [l, i]));
+    const zero = index.get(0)!;
     const span = Math.max(zero, lv.length - 1 - zero) + 1;
-    const slot = (l: number) => (0.8 * (lv.indexOf(l) - zero)) / span;
+    const slot = (l: number) => (0.8 * ((index.get(l) ?? zero) - zero)) / span;
     const w = 0.8 / span;
     this.levelSlot = slot;
-    const sorted = drawSorted(flat);
+    this.levelWidth = w;
+    const withObj = flat.filter((e) => this.recs.get(e.handle)?.obj);
+    const sorted = drawSorted(withObj);
     const n = Math.max(1, sorted.length);
     sorted.forEach((e, i) => {
       const o = this.recs.get(e.handle)?.obj;
@@ -511,16 +595,52 @@ export class SceneSync {
       const tr = typeRank(e);
       o.renderOrder = slot(levelOf(e)) + tr * 0.4 * w + (i / n) * 0.1 * w;
     });
-    for (const b of this.batches.values()) if (b.obj) b.obj.renderOrder = slot(b.level);
-    this.flush();
-    this.updateHighlights();
-    this.updateConstraints();
-    this.vp.requestRender();
+    for (const b of this.batches.values()) if (b.obj) b.obj.renderOrder = this.batchOrder(b);
+  }
+
+  private levelWidth = 0.8;
+
+  /** Lots : traits au rang du niveau, textes (et flèches de cote) devant les traits du niveau. */
+  private batchOrder(b: Batch): number {
+    const base = this.levelSlot(b.level);
+    return b.kind === 'line' ? base : base + 0.4 * this.levelWidth + 0.1 * this.levelWidth;
+  }
+
+  /** Origine locale du dessin : centre arrondi de son premier objet s'il est loin de 0. */
+  private chooseOrigin(): void {
+    let c: Vec3 | null = null;
+    for (const e of this.app.doc.all()) {
+      if (e.type === '3DSOLID') continue;
+      const b = entityBBox(e);
+      if (b) {
+        c = { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 };
+        break;
+      }
+    }
+    const far = c && Math.max(Math.abs(c.x), Math.abs(c.y), Math.abs(c.z)) > 1e5;
+    const r = (x: number) => Math.round(x / 1000) * 1000;
+    const next = far ? new THREE.Vector3(r(c!.x), r(c!.y), r(c!.z)) : new THREE.Vector3();
+    if (next.equals(this.origin)) return;
+    this.origin.copy(next);
+    // tout est reconstruit autour de la nouvelle origine
+    this.style++;
+  }
+
+  /** Coordonnées relatives à l'origine locale (lots). */
+  private relative(segs: number[]): Float32Array {
+    const out = new Float32Array(segs.length);
+    const { x, y, z } = this.origin;
+    for (let i = 0; i < segs.length; i += 3) {
+      out[i] = segs[i]! - x;
+      out[i + 1] = segs[i + 1]! - y;
+      out[i + 2] = segs[i + 2]! - z;
+    }
+    return out;
   }
 
   private build(e: Entity, layer: LayerDef | undefined): Rec {
     const visible = !!layer && layer.visible && !layer.frozen && !e.hidden;
-    const rec: Rec = { entity: e, layer, style: this.style, visible, batch: null, segs: null, pointBatch: null, obj: null, mesh: null, polys: [], bbox: null };
+    const rec: Rec = { entity: e, layer, style: this.style, visible, batch: null, segs: null, pointBatch: null, obj: null, mesh: null, polys: [], bbox: null, glyphs: null, glyphBatch: null, fills: null, fillBatch: null };
     const technical = this.app.settings.visualStyle === 'technical';
     const color = technical ? inkOnWhite(this.app.doc.colorOf(e)) : this.app.doc.colorOf(e);
     const width = this.lineWidth(layer);
@@ -548,13 +668,17 @@ export class SceneSync {
     const segs: number[] = [];
     switch (e.type) {
       case 'POINT': {
-        rec.pointBatch = color;
-        this.addTo(this.pointBatches, color, color, 1, e.handle);
+        rec.pointBatch = this.addTo(this.pointBatches, color, color, 1, e.handle);
         break;
       }
-      case 'TEXT':
-        rec.obj = this.textMesh(e.text, color, e.position, e.height, e.rotation, e);
+      case 'TEXT': {
+        // texte à plat : caractères de l'atlas, dessinés par lots
+        const out: number[] = [];
+        const L = textLayout(e);
+        glyphQuads(this.atlas, e.text, { at: e.position, origin: this.origin, height: e.height, rotation: e.rotation, align: e.align ?? 'left', base0: L.base0, pitch: (5 / 3) * (e.lineSpacing ?? 1) * CAP, widthFactor: e.widthFactor ?? 1, color: new THREE.Color(color) }, out);
+        if (out.length) rec.glyphs = new Float32Array(out);
         break;
+      }
       case 'DIMENSION': {
         const sv = this.app.sysvars;
         const g = dimensionGeometry(e, sv.DIMASZ);
@@ -562,12 +686,20 @@ export class SceneSync {
         // texte au-dessus de la ligne de cote (sens de lecture), centré
         const lab = dimensionLabel(e, h, sv.DIMASZ, sv.DIMDEC);
         segmentsOf([...g.lines, ...lab.lines], segs);
+        if (!lab.billboard) {
+          // cote à plat : textes et flèches en lots (aucun objet propre)
+          const out: number[] = [];
+          for (const t of lab.texts) glyphQuads(this.atlas, t.text, { at: t.at, origin: this.origin, height: t.height, rotation: lab.angle, align: 'center', base0: textLayout({ text: t.text, height: t.height }).base0, pitch: (5 / 3) * CAP, widthFactor: 1, color: new THREE.Color(color) }, out);
+          if (out.length) rec.glyphs = new Float32Array(out);
+          if (g.fills.length) {
+            const tri: number[] = [];
+            for (const t of g.fills) for (const p of t.slice(0, 3)) tri.push(p.x, p.y, p.z);
+            rec.fills = this.relative(tri);
+          }
+          break;
+        }
         const grp = new THREE.Group();
         for (const t of lab.texts) {
-          if (!lab.billboard) {
-            grp.add(this.textMesh(t.text, color, t.at, t.height, lab.angle, { align: 'center' }));
-            continue;
-          }
           // cote 3D : texte toujours face à l'écran et visible devant les solides
           const m = this.textMesh(t.text, color, t.at, t.height, 0, { align: 'center', valign: 'middle' });
           const mat = m.material as THREE.MeshBasicMaterial;
@@ -604,12 +736,13 @@ export class SceneSync {
       default:
         segmentsOf(layer?.linetype ? dashPolys(rec.polys, patternOf(layer.linetype, this.app.sysvars.LTSCALE)) : rec.polys, segs);
     }
+    const lvl = levelOf(e);
     if (segs.length) {
-      rec.segs = new Float32Array(segs);
-      const lvl = levelOf(e);
-      rec.batch = e.type === 'LINE' && e.guide ? `guide|${color}` : `${color}|${width}${lvl ? `|L${lvl}` : ''}`;
-      this.addTo(this.batches, rec.batch, color, width, e.handle, lvl);
+      rec.segs = this.relative(segs);
+      rec.batch = this.addTo(this.batches, e.type === 'LINE' && e.guide ? `guide|${color}` : `${color}|${width}${lvl ? `|L${lvl}` : ''}`, color, width, e.handle, lvl);
     }
+    if (rec.glyphs) rec.glyphBatch = this.addTo(this.batches, `glyph|L${lvl}`, color, 0, e.handle, lvl, 'glyph');
+    if (rec.fills) rec.fillBatch = this.addTo(this.batches, `fill|${color}|L${lvl}`, color, 0, e.handle, lvl, 'fill');
     if (rec.obj) {
       rec.obj.userData.handle = e.handle;
       this.vp.modelRoot.add(rec.obj);
@@ -617,21 +750,53 @@ export class SceneSync {
     return rec;
   }
 
-  private addTo(map: Map<string, Batch>, key: string, color: string, width: number, handle: string, level = 0): void {
+  /** Range l'objet dans un lot de la clé `base` (nouveau lot quand le courant est plein) ; renvoie la clé du lot. */
+  private addTo(map: Map<string, Batch>, base: string, color: string, width: number, handle: string, level = 0, kind: Batch['kind'] = 'line'): string {
+    const mapKey = map === this.batches ? base : `pt|${base}`;
+    let key = this.openChunk.get(mapKey) ?? base;
     let b = map.get(key);
-    if (!b) map.set(key, (b = { key, color, width, level, handles: new Set(), obj: null, dirty: true }));
+    if (b && b.handles.size >= CHUNK) {
+      key = `${base}#${++this.chunkSerial}`;
+      b = undefined;
+    }
+    if (!b) map.set(key, (b = { key, kind, color, width, level, handles: new Set(), obj: null, dirty: true }));
+    this.openChunk.set(mapKey, key);
     b.handles.add(handle);
     b.dirty = true;
+    return key;
+  }
+
+  /** Objets ayant un maillage (solides) : lancer de rayon sans parcourir tout le dessin. */
+  private readonly meshHandles = new Set<string>();
+  private readonly underlayHandles = new Set<string>();
+
+  private put(h: string, r: Rec): void {
+    this.recs.set(h, r);
+    if (r.mesh) this.meshHandles.add(h);
+    if (r.entity.type === 'UNDERLAY') this.underlayHandles.add(h);
+    if (r.visible && r.bbox) this.index.insert(h, r.bbox);
+  }
+
+  /** Objets visibles dont l'emprise XY touche le rectangle (vue de dessus). */
+  queryRect(x0: number, y0: number, x1: number, y1: number): string[] {
+    return this.index.query(x0, y0, x1, y1);
   }
 
   private disposeRec(r: Rec): void {
     const h = r.entity.handle;
+    this.index.remove(h);
+    this.meshHandles.delete(h);
+    this.underlayHandles.delete(h);
     if (r.batch) {
       const b = this.batches.get(r.batch);
       if (b) b.handles.delete(h), (b.dirty = true);
     }
     if (r.pointBatch) {
       const b = this.pointBatches.get(r.pointBatch);
+      if (b) b.handles.delete(h), (b.dirty = true);
+    }
+    for (const k of [r.glyphBatch, r.fillBatch]) {
+      const b = k ? this.batches.get(k) : undefined;
       if (b) b.handles.delete(h), (b.dirty = true);
     }
     if (r.obj) {
@@ -651,32 +816,75 @@ export class SceneSync {
     }
   }
 
+  /** Matériau des lots de caractères (atlas blanc teinté par la couleur de chaque sommet). */
+  private glyphMat(): THREE.MeshBasicMaterial {
+    if (!this.glyphMatCache) {
+      const m = new THREE.MeshBasicMaterial({ map: this.atlas.texture, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      m.toneMapped = false;
+      this.glyphMatCache = m;
+    }
+    return this.glyphMatCache;
+  }
+
+  private readonly fillMats = new Map<string, THREE.MeshBasicMaterial>();
+
+  private fillMat(color: string): THREE.MeshBasicMaterial {
+    let m = this.fillMats.get(color);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+      m.toneMapped = false;
+      this.fillMats.set(color, m);
+    }
+    return m;
+  }
+
   /** Reconstruit les lots modifiés. */
   private flush(): void {
+    this.atlas.commit();
+    // atlas agrandi : coordonnées de texture de tous les lots de caractères à refaire
+    if (this.atlas.generation !== this.atlasGeneration) {
+      this.atlasGeneration = this.atlas.generation;
+      for (const b of this.batches.values()) if (b.kind === 'glyph') b.dirty = true;
+    }
     for (const b of this.batches.values()) {
       if (!b.dirty) continue;
       b.dirty = false;
       if (b.obj) {
         this.vp.modelRoot.remove(b.obj);
-        (b.obj as LineSegments2).geometry.dispose();
+        (b.obj as THREE.Mesh).geometry.dispose();
         b.obj = null;
       }
+      const pick = (r: Rec | undefined) => (b.kind === 'line' ? r?.segs : b.kind === 'glyph' ? r?.glyphs : r?.fills);
       let n = 0;
-      for (const h of b.handles) n += this.recs.get(h)?.segs?.length ?? 0;
+      for (const h of b.handles) n += pick(this.recs.get(h))?.length ?? 0;
       if (!n) continue;
       const arr = new Float32Array(n);
       let o = 0;
       for (const h of b.handles) {
-        const s = this.recs.get(h)?.segs;
+        const s = pick(this.recs.get(h));
         if (s) arr.set(s, o), (o += s.length);
       }
-      const geo = new LineSegmentsGeometry();
-      geo.setPositions(arr);
-      const guide = b.key.startsWith('guide|');
-      const obj = new LineSegments2(geo, this.lineMat(b.color, b.width, guide ? { opacity: 0.75 } : {}));
+      let obj: THREE.Object3D;
+      if (b.kind === 'glyph') {
+        const m = new THREE.Mesh(glyphGeometry(arr, this.atlas), this.glyphMat());
+        m.raycast = () => undefined;
+        obj = m;
+      } else if (b.kind === 'fill') {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+        const m = new THREE.Mesh(g, this.fillMat(b.color));
+        m.raycast = () => undefined;
+        obj = m;
+      } else {
+        const geo = new LineSegmentsGeometry();
+        geo.setPositions(arr);
+        const guide = b.key.startsWith('guide|');
+        obj = new LineSegments2(geo, this.lineMat(b.color, b.width, guide ? { opacity: 0.75 } : {}));
+        if (guide) obj.userData.noBounds = true;
+      }
       obj.name = `Lot ${b.key}`;
-      obj.renderOrder = this.levelSlot(b.level);
-      if (guide) obj.userData.noBounds = true;
+      obj.position.copy(this.origin);
+      obj.renderOrder = this.batchOrder(b);
       b.obj = obj;
       this.vp.modelRoot.add(obj);
     }
@@ -691,7 +899,7 @@ export class SceneSync {
       const pts: number[] = [];
       for (const h of b.handles) {
         const e = this.recs.get(h)?.entity;
-        if (e?.type === 'POINT') pts.push(e.position.x, e.position.y, e.position.z);
+        if (e?.type === 'POINT') pts.push(e.position.x - this.origin.x, e.position.y - this.origin.y, e.position.z - this.origin.z);
       }
       if (!pts.length) continue;
       const geo = new THREE.BufferGeometry();
@@ -699,6 +907,7 @@ export class SceneSync {
       const mat = new THREE.PointsMaterial({ color: b.color, size: 3, sizeAttenuation: false });
       mat.toneMapped = false;
       b.obj = new THREE.Points(geo, mat);
+      b.obj.position.copy(this.origin);
       this.vp.modelRoot.add(b.obj);
     }
   }
@@ -1028,7 +1237,10 @@ export class SceneSync {
   /** Maillages des solides visibles (lancer de rayon). */
   solidMeshes(): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
-    for (const r of this.recs.values()) if (r.visible && r.mesh) out.push(r.mesh);
+    for (const h of this.meshHandles) {
+      const r = this.recs.get(h);
+      if (r?.visible && r.mesh) out.push(r.mesh);
+    }
     return out;
   }
 
@@ -1051,8 +1263,9 @@ export class SceneSync {
   private overlayLines(group: THREE.Group, segs: number[], color: string, width: number, opacity = 1, solidEdge = false): void {
     if (!segs.length) return;
     const geo = new LineSegmentsGeometry();
-    geo.setPositions(segs);
+    geo.setPositions(this.relative(segs));
     const l = new LineSegments2(geo, this.lineMat(color, width, { overlay: true, opacity, solidEdge }));
+    l.position.copy(this.origin);
     l.renderOrder = group.renderOrder;
     group.add(l);
   }
@@ -1092,7 +1305,7 @@ export class SceneSync {
 
   updateHighlights(): void {
     this.clearGroup(this.selectionGroup);
-    this.highlight(this.selectionGroup, this.app.selection.list(), SELECT_COLOR, 2.5, 0.9);
+    this.highlight(this.selectionGroup, this.app.selection.list(), this.app.settings.appearance?.selectColor || SELECT_COLOR, 2.5, 0.9);
     this.updateSub();
     this.updateGrips();
     this.updateHover();
@@ -1160,7 +1373,8 @@ export class SceneSync {
     }
     if (this.grips.length) {
       const cold: number[] = [], hot: number[] = [];
-      this.grips.forEach((g, i) => (i === this.hotGrip ? hot : cold).push(g.point.x, g.point.y, g.point.z));
+      const O = this.origin;
+      this.grips.forEach((g, i) => (i === this.hotGrip ? hot : cold).push(g.point.x - O.x, g.point.y - O.y, g.point.z - O.z));
       for (const [pts, color] of [
         [cold, '#2f81f7'],
         [hot, '#ff4d4f'],
@@ -1171,6 +1385,7 @@ export class SceneSync {
         const mat = new THREE.PointsMaterial({ color, size: 10, sizeAttenuation: false, map: this.gripSquare, transparent: true, depthTest: false, alphaTest: 0.2 });
         mat.toneMapped = false;
         const p = new THREE.Points(geo, mat);
+        p.position.copy(O);
         p.userData.ownMaterial = true;
         p.renderOrder = 10;
         this.gripGroup.add(p);

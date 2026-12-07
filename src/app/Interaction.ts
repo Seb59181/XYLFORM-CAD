@@ -252,6 +252,21 @@ export class Interaction {
 
   private candidates(sx: number, sy: number, tol: number): string[] {
     const out: string[] = [];
+    // vue de dessus en projection parallèle (espace 2D) : index spatial, sans parcourir le dessin
+    const cam = this.vp.activeCamera;
+    if (cam instanceof THREE.OrthographicCamera && cam.getWorldDirection(new THREE.Vector3()).z < -0.999999) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        const o = this.ray(sx + dx * (tol + 2), sy + dy * (tol + 2)).origin;
+        x0 = Math.min(x0, o.x), y0 = Math.min(y0, o.y), x1 = Math.max(x1, o.x), y1 = Math.max(y1, o.y);
+      }
+      const found = this.scene.queryRect(x0, y0, x1, y1).sort((a, b) => parseInt(a, 16) - parseInt(b, 16));
+      for (const h of found) {
+        const d = this.scene.pickData(h);
+        if (d?.bbox && this.boxNear(d.bbox, sx, sy, tol)) out.push(h);
+      }
+      return out;
+    }
     for (const e of this.app.doc.all()) {
       const d = this.scene.pickData(e.handle);
       if (d?.bbox && this.boxNear(d.bbox, sx, sy, tol)) out.push(e.handle);

@@ -27,6 +27,8 @@ export interface DesktopApi {
   /** Chemin complet d'un fichier choisi ou déposé. */
   pathForFile(file: File): string;
   readFile(path: string): Promise<Uint8Array>;
+  /** Polices installées (nom affiché, fichier) ; absent des versions < 1.10.0. */
+  listFonts?(): Promise<{ name: string; file: string }[]>;
   /** Existence, date de modification et taille de fichiers (absent des versions < 1.9.1). */
   fileStats?(paths: string[]): Promise<{ exists: boolean; mtime?: number; size?: number }[]>;
   writeFile(path: string, data: Uint8Array): Promise<void>;

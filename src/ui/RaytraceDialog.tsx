@@ -3,8 +3,10 @@
  * yeux (bruitée au départ, nette ensuite). Réglages à gauche, image à droite ; Enregistrer écrit
  * le PNG à la taille réelle à tout moment, même avant la fin.
  *
- * Taille, fond, sol et douceur des ombres relancent le calcul ; rebonds, exposition, lissage du
- * bruit et nombre de passes s'appliquent sans reconstruire la scène.
+ * Rien n'est calculé à l'ouverture ni quand un réglage change : le bouton « Lancer le calcul »
+ * démarre l'image avec les réglages affichés, « Arrêter » la termine (l'image reste et peut être
+ * enregistrée). Un seul calcul à la fois : le bouton est grisé tant que le précédent tourne.
+ * Rebonds, exposition, lissage du bruit et nombre de passes s'appliquent aussi au calcul en cours.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings, RaytraceToneMapping } from '../app/AppHost';
@@ -94,39 +96,54 @@ export function RaytraceDialog({ initial, onClose }: { initial: RaytraceSettings
     last = { ...s, size };
   }, [s, size]);
 
-  // (re)construction : taille, fond, sol, douceur des ombres
-  useEffect(() => {
-    let job: RaytraceJob | null = null;
-    let cancelled = false;
-    let raf = 0;
-    const timer = window.setTimeout(async () => {
-      if (!app.viewport?.raytrace) return;
-      try {
-        job = await app.viewport.raytrace({ ...s, width: W, height: H });
-      } catch (e) {
-        app.ui.toast(`Lancer de rayons indisponible : ${e instanceof Error ? e.message : String(e)}`, 'error');
-        return;
-      }
-      if (cancelled) return job.dispose();
-      jobRef.current = job;
-      job.canvas.className = 'rt-canvas';
-      job.canvas.style.aspectRatio = `${W} / ${H}`;
-      holder.current?.replaceChildren(job.canvas);
-      job.onUpdate = () => {
-        if (!raf) raf = requestAnimationFrame(() => ((raf = 0), setTick((t) => t + 1)));
-      };
-      setTick((t) => t + 1);
-      void job.start();
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      if (raf) cancelAnimationFrame(raf);
-      job?.dispose();
-      if (jobRef.current === job) jobRef.current = null;
+  const [stopped, setStopped] = useState(false);
+  /** Réglages du dernier calcul lancé (pour signaler qu'ils ont changé depuis). */
+  const [ranWith, setRanWith] = useState<string | null>(null);
+  const rafRef = useRef(0);
+  const disposeJob = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current), (rafRef.current = 0);
+    jobRef.current?.dispose();
+    jobRef.current = null;
+  };
+  // fermeture de la fenêtre : calcul arrêté et mémoire graphique libérée
+  useEffect(() => () => disposeJob(), []);
+
+  const settingsKey = JSON.stringify([W, H, s.background, s.floor, s.softness]);
+  const launch = async () => {
+    const cur = jobRef.current;
+    if (cur && !stopped && (cur.status === 'building' || cur.status === 'running' || cur.status === 'paused')) return;
+    if (!app.viewport?.raytrace) return;
+    if (!app.doc.all().some((e) => e.type === '3DSOLID' && app.doc.isVisible(e))) {
+      app.ui.toast('Aucun solide visible à rendre : le lancer de rayons rend les solides et surfaces 3D (calques allumés et non gelés).', 'error');
+      return;
+    }
+    disposeJob();
+    setStopped(false);
+    let job: RaytraceJob;
+    try {
+      job = await app.viewport.raytrace({ ...s, width: W, height: H });
+    } catch (e) {
+      app.ui.toast(`Lancer de rayons indisponible : ${e instanceof Error ? e.message : String(e)}`, 'error');
+      return;
+    }
+    jobRef.current = job;
+    setRanWith(settingsKey);
+    job.canvas.className = 'rt-canvas';
+    job.canvas.style.aspectRatio = `${W} / ${H}`;
+    holder.current?.replaceChildren(job.canvas);
+    job.onUpdate = () => {
+      if (!rafRef.current) rafRef.current = requestAnimationFrame(() => ((rafRef.current = 0), setTick((t) => t + 1)));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app, W, H, s.background, s.floor, s.softness]);
+    setTick((t) => t + 1);
+    void job.start();
+  };
+  /** Arrêt : plus aucune passe, l'image calculée reste affichée et enregistrable. */
+  const stop = () => {
+    const job = jobRef.current;
+    if (!job) return;
+    job.setPaused(true);
+    setStopped(true);
+  };
 
   // réglages appliqués sans reconstruire
   useEffect(() => {
@@ -152,15 +169,18 @@ export function RaytraceDialog({ initial, onClose }: { initial: RaytraceSettings
     }
   };
 
-  const status = job?.status ?? 'building';
+  const status = job?.status ?? 'idle';
+  const busy = !!job && !stopped && (status === 'building' || status === 'running' || status === 'paused');
   const pct = job && job.maxSamples > 0 ? Math.min(100, (job.samples / job.maxSamples) * 100) : null;
   const rest = job ? remainingMs(job.samples, job.maxSamples, job.elapsedMs) : null;
   let line: string;
-  if (!job || status === 'building') line = `Préparation de la scène${job && job.progress > 0 ? ` (${Math.round(job.progress * 100)} %)` : ''}… la première passe peut demander quelques secondes.`;
+  if (!job) line = 'Choisissez les réglages puis cliquez sur « Lancer le calcul ». Rien n’est calculé avant.';
+  else if (status === 'building') line = `Préparation de la scène${job && job.progress > 0 ? ` (${Math.round(job.progress * 100)} %)` : ''}… la première passe peut demander quelques secondes.`;
   else if (status === 'error') line = `Échec : ${job.error ?? 'erreur inconnue'}`;
   else {
     line = `Passe ${job.samples}${job.maxSamples > 0 ? ` / ${job.maxSamples}` : ''} · ${fmtTime(job.elapsedMs)}`;
     if (status === 'done') line += ' · terminé';
+    else if (stopped) line += ' · arrêté';
     else if (status === 'paused') line += ' · en pause';
     else if (rest !== null && job.samples >= 3) line += ` · reste ≈ ${fmtTime(rest)}`;
   }
@@ -172,11 +192,17 @@ export function RaytraceDialog({ initial, onClose }: { initial: RaytraceSettings
       className="rt-panel"
       footer={
         <>
-          <button className="primary" onClick={save} disabled={!job || status === 'building' || status === 'error' || saving}>
-            Enregistrer l’image…
+          <button className="primary" onClick={() => void launch()} disabled={busy} title={busy ? 'Un calcul est en cours : arrêtez-le avant d’en lancer un autre' : 'Calcule l’image avec les réglages affichés'}>
+            Lancer le calcul
           </button>
-          <button onClick={() => job?.setPaused(status === 'running')} disabled={!job || (status !== 'running' && status !== 'paused')}>
+          <button onClick={stop} disabled={!busy} title="Arrête le calcul ; l’image obtenue reste et peut être enregistrée">
+            Arrêter
+          </button>
+          <button onClick={() => job?.setPaused(status === 'running')} disabled={!busy || (status !== 'running' && status !== 'paused')}>
             {status === 'paused' ? 'Reprendre' : 'Pause'}
+          </button>
+          <button onClick={save} disabled={!job || status === 'building' || status === 'error' || saving}>
+            Enregistrer l’image…
           </button>
           <button onClick={close}>Fermer</button>
         </>
@@ -268,6 +294,7 @@ export function RaytraceDialog({ initial, onClose }: { initial: RaytraceSettings
             </div>
             <span>
               {W} × {H} · {line}
+              {job && ranWith !== null && ranWith !== settingsKey ? ' · réglages modifiés : relancez le calcul pour les appliquer' : ''}
             </span>
           </div>
         </div>

@@ -2793,6 +2793,8 @@ code {
 .cz-add .cz-key { flex: 0 0 150px; text-align: center; font-family: ui-monospace, Consolas, monospace; cursor: pointer; }
 .cz-add .cz-key:focus { outline: 2px solid #4ea1ff; }
 .cz-lbl { flex: 0 0 auto; color: var(--text-dim); }
+.cz-sec .cz-add > .cz-lbl:first-child { flex: 0 0 170px; }
+.cz-add input[type="color"] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
 .cz-warn { color: #f0b54a; font-size: 12px; margin: 0; }
 .cz-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .cz-table td { padding: 4px 6px; border-bottom: 1px solid var(--line-soft); }
@@ -4611,3 +4613,23 @@ code {
   margin: 0;
   line-height: 1.45;
 }
+
+/* Palette Symboles (bibliothèque personnelle en groupes) */
+.sy-bar { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px; }
+.sy-bar .pp-input { flex: 1 1 120px; min-width: 0; }
+.sy-bar button, .sy-tools button { background: var(--bg2); border: 1px solid var(--line); color: var(--text); border-radius: var(--radius); padding: 2px 7px; cursor: pointer; font-size: 12px; }
+.sy-bar button:hover, .sy-tools button:hover:not(:disabled) { border-color: var(--accent); }
+.sy-tools button:disabled { opacity: 0.4; cursor: default; }
+.sy-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.sy-fold { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }
+.sy-fold em { color: var(--text-faint); font-style: normal; }
+.sy-tools { display: flex; gap: 2px; }
+.sy-tools button { padding: 0 5px; font-size: 11px; line-height: 18px; }
+.sy-cell { position: relative; }
+.sy-card { width: 100%; }
+.sy-thumb { color: var(--text); }
+.sy-more { position: absolute; top: 2px; right: 2px; background: none; border: 0; color: var(--text-dim); cursor: pointer; font-size: 13px; line-height: 1; padding: 2px 4px; border-radius: 3px; }
+.sy-more:hover { background: var(--bg3); color: var(--text); }
+.sy-menu { position: absolute; z-index: 20; top: 20px; right: 0; display: flex; flex-direction: column; background: var(--bg1); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); min-width: 190px; }
+.sy-menu button { background: none; border: 0; color: var(--text); text-align: left; padding: 6px 10px; cursor: pointer; font-size: 12.5px; }
+.sy-menu button:hover { background: var(--accent-soft); }

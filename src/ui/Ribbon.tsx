@@ -206,6 +206,7 @@ const TABS: Tab[] = [
         large: [
           { label: 'Créer un bloc', icon: 'block', cmd: 'BLOC', tip: 'Regroupe des objets 2D sous un nom ; un nom existant redéfinit le bloc et toutes ses copies' },
           { label: 'Insérer', icon: 'insert', cmd: 'INSERER', tip: 'Pose une copie liée d’un bloc (point, échelle, rotation)' },
+          { label: 'Symboles', icon: 'components', cmd: 'SYMBOLES', tip: 'Palette Symboles : votre bibliothèque de blocs et symboles rangés en groupes, posés d’un clic ; ajoutez-y vos propres symboles' },
         ],
         small: [
           { label: 'Modifier le bloc', icon: 'block', cmd: 'MODIFBLOC', tip: 'Modifie un bloc sur place ; FERMERBLOC met à jour toutes ses copies' },
@@ -503,6 +504,7 @@ const TABS: Tab[] = [
           { label: 'Lissage', icon: 'loft', cmd: 'LISSAGE' },
           { label: 'Hélice', icon: 'helix', cmd: 'HELICE' },
           { label: 'Texte 3D', icon: 'text3d', cmd: 'TEXTE3D', tip: 'Texte en relief : posé sur le plan de travail, gravé dans une face ou embossé (polices avec accents)' },
+          { label: 'Texte flip', icon: 'text3d', cmd: 'TEXTEFLIP', tip: 'Texte 3D « flip » : un volume qui lit un mot de face et un autre vu de côté, police au choix parmi celles de l’ordinateur' },
         ],
       },
       {

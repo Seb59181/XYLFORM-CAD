@@ -5,6 +5,43 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.10.0 — 7 décembre 2026
+
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip ».
+
+### Plans 2D plus légers et plus rapides
+- **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
+- **Mise à jour partielle** : modifier, déplacer ou effacer un objet ne reconstruit plus tout le dessin, seulement le paquet d'objets concerné (environ 5 fois plus rapide sur un plan de 70 000 objets).
+- **Survol et accrochage instantanés** en vue de dessus : les objets proches du curseur sont trouvés par un index spatial au lieu de parcourir tout le plan (environ 20 fois plus rapide sur un gros plan).
+- **Plans géoréférencés** (coordonnées de plusieurs millions, Lambert, plans de géomètre) : traits, textes et poignées restent nets et justes à tous les zooms, au lieu de trembler ou de se déformer.
+
+### Grille
+- **Grille invisible corrigée** : sur les plans éloignés de l'origine, la grille disparaissait ou n'occupait qu'une partie de la vue (fond noir, GRILLE activée, F7 sans effet). Elle est maintenant calculée près du dessin et reste visible quel que soit le pas (1, 100…).
+- Lignes plus contrastées sur les fonds très sombres ; couleur et intensité réglables (voir Apparence).
+
+### Rendu
+- **Lancer de rayons (`RAYONS`)** : rien n'est calculé à l'ouverture de la fenêtre ni quand on change un réglage. Le bouton **Lancer le calcul** démarre l'image, **Arrêter** la termine (l'image reste et peut être enregistrée) ; un seul calcul à la fois, le bouton est grisé tant que le précédent tourne. Les réglages modifiés après un calcul sont signalés.
+- Plus d'« Échec : Aucun solide visible à rendre » à l'ouverture : le message n'apparaît qu'en lançant un calcul sans solide visible ; les solides affichés dans un style sans matière (Technique, Ombré) sont aussi rendus.
+- **Peintures** dans les matériaux (Propriétés › Matériau, `MATERIAU`) : mate, velours, satinée, semi-brillante, brillante, laque (effet miroir), métallisée vernie, thermolaquage et résine époxy de sol. Elles prennent la couleur de l'objet.
+
+### Export IFC
+- **Barre d'avancement** pendant `EXPORTIFC` : pourcentage et étape en cours (préparation, facettes des solides 1 à 8 sur 327…, classement, écriture), avec bouton **Annuler**. Un gros bâtiment ne semble plus bloqué sur « Export IFC… ».
+
+### Personnalisation (`PERSONNALISER`)
+- Nouvel onglet **Apparence** : couleur de fond en 2D et en 3D (anthracite, noir, bleu nuit, gris, blanc ou au choix), couleur et intensité de la grille, couleur et taille du réticule, taille de la cible de sélection, couleur des objets sélectionnés, couleur d'accent de l'interface, barre de menus, onglets des dessins et thème clair. « Rétablir les couleurs » revient aux réglages d'origine.
+- Nouvel onglet **Menu** : un menu sur mesure dans la barre de menus (avant Aide), avec vos commandes, y compris suivies de leurs réponses (« CERCLE 2P », « VUE Dessus »).
+
+### Bibliothèque personnelle de symboles
+- **Palette Symboles** (`SYMBOLES`, onglet Insertion, menu Insertion) : vos blocs et symboles rangés en **groupes** repliables, avec vignettes ; un clic pose le symbole autant de fois que voulu (Échelle et Rotation au clavier), Entrée pour terminer.
+- **Ajouter ses propres symboles** : « + » dans un groupe (ou `AJOUTSYMBOLE`) prend des objets du dessin avec leur point de base ; un bloc du dessin peut aussi être ajouté. Renommer, déplacer vers un autre groupe, retirer ; créer, renommer, réordonner et retirer des groupes ; recherche par nom.
+- **Partage** : Exporter / Importer toute la bibliothèque dans un fichier `.json`. Quelques symboles d'exemple sont fournis (nord, repère de coupe, niveau, prise, interrupteur, point lumineux, lavabo, WC, porte).
+
+### Présentations
+- **Formats A5 à A0**, **formats allongés** normalisés (A4×3 à A0×3) et **rouleau de 1200 mm** pour traceur A0 (longueurs 1,5 à 5 m), dans `MISEENPAGE`, l'éditeur de présentation et la mise en plan. Le cartouche indique le format.
+
+### Texte 3D « flip »
+- **`TEXTEFLIP`** (onglet Solides, menu Dessin) : un seul volume qui lit un mot **vu de face** et un autre mot **vu de côté**, à 90°, sur un socle, prêt à imprimer. Police au choix : polices intégrées, **n'importe quelle police installée sur l'ordinateur** (version bureau) ou un fichier `.ttf` / `.otf`. Hauteur des lettres, écart et épaisseur du socle réglables.
+
 ## 1.9.1 — 30 novembre 2026
 
 Xylform CAD 1.9.1 : présentations à imprimer (feuille, cartouche, plusieurs vues à l'échelle, PDF), mise en plan rapide et fiable des gros modèles 3D, ordre de tracé complet, aperçu des calques au survol, dessins récents avec miniatures, geler et verrouiller depuis les Propriétés.
