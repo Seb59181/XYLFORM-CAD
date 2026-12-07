@@ -10,37 +10,14 @@ import { curvePoints, transformEntity, underlayMatrix } from '../../core/entitie
 import { boundsOf, underlayEntities } from '../../core/entities/underlay';
 import { translation } from '../../core/math/affine';
 import type { AppHost } from '../AppHost';
-import { cmd, DEG, getAngle, getNumber, getPoint, getString, selectObjects } from './helpers';
+import { cmd, DEG, getAngle, getNumber, getPoint, getPointOrKeyword, getString, kw as kwOpt, selectObjects } from './helpers';
 
 type Insert = Extract<Entity, { type: 'UNDERLAY' }>;
 
-/** Bibliothèque « Mes composants » (stockage local de l'application). */
-const LIB_KEY = 'xylform.components';
+import { putSymbol, readLibrary, writeLibrary, type StoredComponent } from '../symbols';
 
-export interface StoredComponent {
-  name: string;
-  entities: NewEntity[];
-  layers: { name: string; color: string; visible: boolean }[];
-  savedAt: number;
-}
-
-export function readLibrary(): StoredComponent[] {
-  try {
-    const raw = localStorage.getItem(LIB_KEY);
-    return raw ? (JSON.parse(raw) as StoredComponent[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLibrary(list: StoredComponent[]): boolean {
-  try {
-    localStorage.setItem(LIB_KEY, JSON.stringify(list));
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { readLibrary };
+export type { StoredComponent };
 
 const blockable = (e: Entity) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY' && !(e.type === 'LINE' && e.guide);
 
@@ -241,4 +218,78 @@ function invertAffine(m: number[]): [number, number, number, number, number, num
   return [r0, r1, r2, -(r0 * tx + r1 * ty + r2 * tz), r3, r4, r5, -(r3 * tx + r4 * ty + r5 * tz), r6, r7, r8, -(r6 * tx + r7 * ty + r8 * tz)];
 }
 
-export const blockCommands = [block, insert, editBlock, closeBlock, library];
+// ---------------------------------------------------------------------------
+// Palette Symboles (bibliothèque personnelle en groupes)
+// ---------------------------------------------------------------------------
+
+/** Symbole choisi dans la palette (INSERERSYMBOLE) et groupe visé par AJOUTSYMBOLE. */
+let pendingSymbol: string | null = null;
+let pendingGroup: string | null = null;
+
+export function requestSymbol(app: AppHost, name: string): void {
+  pendingSymbol = name;
+  app.run('INSERERSYMBOLE');
+}
+
+export function requestAddSymbol(app: AppHost, group: string): void {
+  pendingGroup = group;
+  app.run('AJOUTSYMBOLE');
+}
+
+const symbols = cmd('SYMBOLS', 'SYMBOLES', ['PALETTEOUTILS', 'TOOLPALETTE', 'SYM'], 'Palette Symboles : votre bibliothèque de blocs et symboles rangés en groupes, à poser d’un clic', async (_ctx, app) => {
+  if (app.settings.panel !== 'symbols') app.showPanel('symbols');
+});
+
+const addSymbol = cmd('ADDSYMBOL', 'AJOUTSYMBOLE', ['NOUVEAUSYMBOLE'], 'Ajoute des objets du dessin à la palette Symboles (nom, groupe, point de base)', async (ctx, app) => {
+  const group = pendingGroup ?? 'Mes symboles';
+  pendingGroup = null;
+  const hs = (await selectObjects(ctx, 'Choisissez les objets du symbole', blockable)).filter((h) => blockable(app.doc.get(h)!));
+  if (!hs.length) return ctx.print('Aucun objet 2D choisi (les solides 3D ne vont pas dans un symbole).');
+  const base = await getPoint(ctx, 'Point de base (point d’insertion du symbole)');
+  const name = (await getString(ctx, `Nom du symbole (groupe « ${group} »)`))?.trim();
+  if (!name) return ctx.print('Symbole non ajouté (nom vide).');
+  const entities = localOf(app, hs, base).map((e) => ({ ...e, layer: e.layer ?? '0' }));
+  const used = new Set(entities.map((e) => e.layer ?? '0'));
+  const layers = app.doc.layers.filter((l) => used.has(l.name)).map((l) => ({ name: l.name, color: l.color, visible: true }));
+  const replaced = readLibrary().some((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (!putSymbol({ name, group, entities, layers, savedAt: Date.now() })) return ctx.print('Bibliothèque pleine ou indisponible.');
+  ctx.print(`« ${name} » ${replaced ? 'remplacé' : 'ajouté'} dans le groupe « ${group} » de la palette Symboles.`);
+});
+
+const insertSymbol = cmd('INSERTSYMBOL', 'INSERERSYMBOLE', ['POSERSYMBOLE'], 'Pose un symbole de la palette (plusieurs fois ; Entrée pour terminer)', async (ctx, app) => {
+  let name = pendingSymbol;
+  pendingSymbol = null;
+  const lib = readLibrary();
+  if (!name) name = (await getString(ctx, `Symbole (${lib.slice(0, 8).map((c) => c.name).join(', ')}${lib.length > 8 ? '…' : ''})`))?.trim() ?? null;
+  const c = name ? lib.find((x) => x.name.toLowerCase() === name!.toLowerCase()) : undefined;
+  if (!c) return ctx.print(name ? `Symbole « ${name} » introuvable dans la palette.` : 'Aucun symbole choisi.');
+  for (const l of c.layers) if (!app.doc.layer(l.name)) app.doc.addLayer(l.name, l.color);
+  // les objets de calques absents vont sur le calque courant
+  const entities = c.entities.map((e) => (e.layer && !app.doc.layer(e.layer) ? { ...e, layer: undefined } : e));
+  const def = blockByName(app, c.name) ?? defineBlock(app, c.name, entities);
+  let scale = 1, rotation = 0, count = 0;
+  for (;;) {
+    const r = await getPointOrKeyword(ctx, `Point d’insertion de « ${c.name} »${count ? ' (Entrée pour terminer)' : ''}`, {
+      noRubberBand: true,
+      allowNone: count > 0,
+      keywords: [kwOpt('Scale', 'Échelle', 'E'), kwOpt('Rotate', 'Rotation', 'R')],
+      preview: preview(def, scale, rotation),
+    });
+    if (r.keyword === 'Scale') {
+      const v = await getNumber(ctx, 'Échelle', { defaultValue: scale, allowZero: false });
+      if (typeof v === 'number' && v > 0) scale = v;
+      continue;
+    }
+    if (r.keyword === 'Rotate') {
+      const v = await getNumber(ctx, 'Rotation (°)', { defaultValue: (rotation * 180) / Math.PI });
+      if (typeof v === 'number') rotation = (v * Math.PI) / 180;
+      continue;
+    }
+    if (!r.point) break;
+    insertBlock(app, def, r.point, scale, rotation);
+    count++;
+  }
+  ctx.print(count ? `${count} « ${c.name} » posé(s).` : 'Aucun symbole posé.');
+});
+
+export const blockCommands = [block, insert, editBlock, closeBlock, library, symbols, addSymbol, insertSymbol];

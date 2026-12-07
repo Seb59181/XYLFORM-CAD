@@ -160,6 +160,8 @@ export const MENUS: MenuDef[] = [
     label: 'Insertion',
     items: [
       { label: 'Bloc…', cmd: 'INSERER' },
+      { label: 'Symboles (palette)', cmd: 'SYMBOLES' },
+      { label: 'Ajouter à la palette Symboles…', cmd: 'AJOUTSYMBOLE' },
       { label: 'Pièce de la bibliothèque…', cmd: 'INSERERPIECE', only3d: true },
       { label: 'Mes composants…', cmd: 'MESCOMPOSANTS', only3d: true },
       '-',

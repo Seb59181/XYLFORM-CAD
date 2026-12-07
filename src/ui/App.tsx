@@ -15,6 +15,7 @@ import { ParametersPanel } from './panels/Parameters';
 import { PropertiesPanel } from './panels/Properties';
 import { UnderlaysPanel } from './panels/Underlays';
 import { PartsPanel } from './panels/Parts';
+import { SymbolsPanel } from './panels/Symbols';
 import { Ribbon } from './Ribbon';
 import { MenuBar } from './MenuBar';
 import { DocTabs, StartPage, closeFromUi, switchTo } from './DocTabs';
@@ -156,6 +157,7 @@ function TitleBar() {
         {panel('underlays', 'xref-palette', 'Fonds de plan (REFEXT)')}
         {panel('browser', 'browser', 'Navigateur : corps, esquisses, fonds de plan')}
         {panel('parts', 'parts', 'Bibliothèque de pièces (vis, écrous, tubes, profilés, boîtes)')}
+        {panel('symbols', 'block', 'Symboles : votre bibliothèque de blocs rangés en groupes')}
         <button className="tb-btn" title={app.settings.uiTheme === 'light' ? 'Barres en thème sombre' : 'Barres en thème clair'} onClick={() => app.set('uiTheme', app.settings.uiTheme === 'light' ? 'dark' : 'light')}>
           <Icon name={app.settings.uiTheme === 'light' ? 'moon' : 'sun'} size={18} />
         </button>
@@ -176,6 +178,7 @@ const PANELS: { id: PanelName; label: string }[] = [
   { id: 'underlays', label: 'Fonds de plan' },
   { id: 'browser', label: 'Navigateur' },
   { id: 'parts', label: 'Pièces' },
+  { id: 'symbols', label: 'Symboles' },
 ];
 
 interface PaletteLayout {
@@ -337,6 +340,7 @@ function Palette() {
         {panel === 'underlays' && <UnderlaysPanel />}
         {panel === 'browser' && <BrowserPanel />}
         {panel === 'parts' && <PartsPanel />}
+        {panel === 'symbols' && <SymbolsPanel />}
       </div>
     </aside>
   );
