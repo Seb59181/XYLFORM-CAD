@@ -170,6 +170,29 @@ export const ICONS: Record<string, JSX.Element> = {
     </>
   ),
   helix: <path d="M9 27c14 0 14-4 0-4s14-4 0-4 14-4 0-4 14-4 0-4 14-4 0-4" stroke={A} />,
+  field: (
+    <>
+      <rect x={4} y={9} width={24} height={14} rx={2} fill="#e8f0fb" stroke="#8a96a6" />
+      <path d="M9 16h14" stroke={A} strokeDasharray="3 2" />
+      <path d="M7 12l-2 4 2 4M25 12l2 4-2 4" stroke={A} />
+    </>
+  ),
+  titleblock: (
+    <>
+      <rect x={3} y={5} width={26} height={22} rx={1} fill="#f3f5f8" stroke="#9aa6b5" />
+      <rect x={10} y={17} width={17} height={8} fill="#fff" stroke="#20262e" strokeWidth={1.1} />
+      <path d="M10 21h17M20 17v8" stroke="#20262e" strokeWidth={0.8} />
+      <path d="M12 19h6M12 23h5M22 19h3" stroke={A} strokeWidth={1.2} />
+    </>
+  ),
+  template: (
+    <>
+      <path d="M8 4h11l6 6v18H8z" fill="#f3f5f8" stroke="#9aa6b5" />
+      <path d="M19 4v6h6" stroke="#9aa6b5" />
+      <path d="M11 14h11M11 18h11" stroke={A} />
+      <rect x={14} y={21} width={9} height={4} fill="none" stroke="#20262e" strokeWidth={1} />
+    </>
+  ),
   // --- Cotes ---------------------------------------------------------------------
   dimaligned: (
     <>

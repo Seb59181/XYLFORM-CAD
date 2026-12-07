@@ -2,6 +2,8 @@
  * Menu Application et onglets Insertion / Sortie : nouveau, ouvrir, enregistrer (.xcad),
  * importer (DXF, DWG, STEP), exporter (DXF, STEP, STL, 3MF, SVG) et capture PNG.
  */
+import { BLANK, defaultTemplate } from '../templates';
+import { newFromTemplate } from './templates';
 import type { CommandContext, CommandDefinition, Vec3 } from '../../core/commands';
 import type { Entity, LayerDef, NewEntity } from '../../core/document/Document';
 import { mergeMeshes, type IndexedMesh } from '../../core/mesh/IndexedMesh';
@@ -363,7 +365,9 @@ async function importFile(ctx: CommandContext, app: AppHost, file: File): Promis
 
 // ---------------------------------------------------------------------------
 
-const newDoc = cmd('NEW', 'NOUVEAU', ['NV', 'QNEW'], 'Nouveau dessin dans un nouvel onglet (Ctrl+N)', async (ctx, app) => {
+const newDoc = cmd('NEW', 'NOUVEAU', ['NV', 'QNEW'], 'Nouveau dessin dans un nouvel onglet, à partir du gabarit par défaut (Ctrl+N ; GABARITS pour en choisir un autre)', async (ctx, app) => {
+  const t = defaultTemplate();
+  if (t !== BLANK) return newFromTemplate(ctx, app, t);
   app.newTab();
   ctx.print(`Nouveau dessin : ${app.doc.fileName}`);
 });

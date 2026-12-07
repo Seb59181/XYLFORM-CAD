@@ -223,6 +223,7 @@ const TABS: Tab[] = [
           { label: 'Définir un attribut', icon: 'text', cmd: 'DEFATT', tip: 'Texte variable d’un bloc (référence, puissance, pièce…) demandé à chaque insertion' },
           { label: 'Modifier les attributs', icon: 'list', cmd: 'MODIFATT', tip: 'Valeurs des attributs d’une copie (double-clic sur la copie aussi)' },
           { label: 'Extraire (CSV)', icon: 'bom', cmd: 'EXTRATTRIB', tip: 'Comptage des blocs et tableau de leurs attributs pour un tableur' },
+          { label: 'Champ', icon: 'field', cmd: 'CHAMP', tip: 'Texte qui affiche une propriété du dessin (titre, indice, auteur…), le nom du fichier ou la date, mis à jour tout seul' },
         ],
       },
       {
@@ -660,6 +661,11 @@ const TABS: Tab[] = [
         large: [
           { label: 'Présentation', icon: 'layout-page', cmd: 'MISEENPAGE', tip: 'Mise en page d’impression : feuille A4 à A0, cadre et cartouche, plusieurs vues du dessin chacune à son échelle (MISEENPAGE)' },
           { label: 'Imprimer', icon: 'printer', cmd: 'IMPRIMERPRES', tip: 'Imprime ou exporte en PDF une présentation ou toutes (IMPRIMERPRES)' },
+        ],
+        small: [
+          { label: 'Cartouche', icon: 'titleblock', cmd: 'CARTOUCHE', tip: 'Cartouche à champs (bloc modifiable) pour les présentations, valeurs par feuille' },
+          { label: 'Propriétés', icon: 'list', cmd: 'PROPSDESSIN', tip: 'Titre, projet, client, auteur, indice… qui remplissent le cartouche et les champs' },
+          { label: 'Gabarits', icon: 'template', cmd: 'GABARITS', tip: 'Nouveau dessin à partir d’un gabarit ; ENREGGABARIT enregistre le dessin comme gabarit' },
         ],
       },
       {

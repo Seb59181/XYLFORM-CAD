@@ -338,6 +338,10 @@ export interface PrintLayout {
   author?: string;
   date?: string;
   sheetNo?: string;
+  /** Cartouche : bloc du dessin (id) placé par son point de base au coin bas droit du cadre ; absent = cartouche standard. */
+  titleBlock?: string;
+  /** Valeurs propres à cette feuille des attributs du cartouche (par étiquette). */
+  fields?: Record<string, string>;
   /** Noir et blanc (sinon couleurs des calques). */
   mono: boolean;
   viewports: LayoutViewport[];
@@ -458,6 +462,7 @@ interface Snapshot {
   layouts: PrintLayout[];
   underlays: Record<string, UnderlayDef>;
   parameters: Record<string, string>;
+  props: Record<string, string>;
   lights: LightDef[];
   textures: Record<string, TextureDef>;
   renderEnv: RenderEnvironment;
@@ -504,6 +509,8 @@ export class DrawingDocument {
   sheets: DrawingSheet[] = [];
   /** Présentations (mises en page d'impression). */
   layouts: PrintLayout[] = [];
+  /** Propriétés du dessin (PROPSDESSIN) : valeurs des champs %<TITRE>%, %<AUTEUR>%… */
+  props: Record<string, string> = {};
   /** Vues nommées (VUESNOMMEES) : cadrage, projection et style visuel (scènes). */
   namedViews: NamedView[] = [];
   /** Plans de coupe enregistrés et plan actif (affiché dans la vue). */
@@ -577,7 +584,7 @@ export class DrawingDocument {
   }
 
   private snapshot(label: string): Snapshot {
-    return { entities: [...this.entities.values()], constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
+    return { entities: [...this.entities.values()], constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, props: this.props, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
   }
 
   private pushUndo(label: string): void {
@@ -618,6 +625,7 @@ export class DrawingDocument {
     this.renderEnv = s.renderEnv;
     if (s.parameters !== this.parameters) this.paramsVersion++;
     this.parameters = s.parameters;
+    this.props = s.props;
     for (const h of before) if (!this.entities.has(h)) this.pendingChange.removed.add(h);
     for (const h of this.entities.keys()) this.pendingChange.touched.add(h);
   }
@@ -926,6 +934,19 @@ export class DrawingDocument {
     if (!this.openTx) this.emit();
   }
 
+  /** Remplace les propriétés du dessin (annulable) : les textes à champs sont redessinés. */
+  setProps(props: Record<string, string>, label = 'Propriétés du dessin'): void {
+    this.touch(label);
+    this.props = { ...props };
+    this.touchFieldTexts();
+    if (!this.openTx) this.emit();
+  }
+
+  /** Textes et copies de blocs à redessiner quand la valeur d'un champ change. */
+  touchFieldTexts(): void {
+    for (const e of this.entities.values()) if ((e.type === 'TEXT' && e.text.includes('%<')) || (e.type === 'UNDERLAY' && this.underlays[e.ref]?.kind === 'block')) this.pendingChange.touched.add(e.handle);
+  }
+
   /** Identifiant libre de présentation (P1, P2…). */
   nextLayoutId(): string {
     let i = 1;
@@ -1162,6 +1183,7 @@ export class DrawingDocument {
     fileName: string;
     layerStates?: Record<string, LayerDef[]>;
     parameters?: Record<string, string>;
+    props?: Record<string, string>;
     underlays?: Record<string, UnderlayDef>;
     joints?: Joint[];
     sheets?: DrawingSheet[];
@@ -1183,6 +1205,7 @@ export class DrawingDocument {
     this.constraints = data.constraints;
     this.layerStates = data.layerStates ?? {};
     this.parameters = data.parameters ?? {};
+    this.props = data.props ?? {};
     this.underlays = data.underlays ?? {};
     this.lights = data.lights ?? [];
     this.textures = data.textures ?? {};

@@ -3,6 +3,7 @@
  * d'accrochage, transformations, décalage, profils pour le noyau, mesures.
  * Tout est analytique ; la discrétisation ne sert qu'à l'écran.
  */
+import { expandFields } from '../fields';
 import type { Vec3 } from '../commands/types';
 import type { Entity, NewEntity } from '../document/Document';
 import type { ProfileDef } from '../../kernel/protocol';
@@ -254,7 +255,7 @@ export const textWf = (e: { widthFactor?: number; bold?: boolean }) => (e.widthF
 
 /** Lignes affichées d'un texte : paragraphes coupés à la largeur `boxWidth` s'il y en a une. */
 export function textLines(e: TextLike): string[] {
-  const paras = e.text.split('\n');
+  const paras = expandFields(e.text).split('\n');
   return e.boxWidth && e.boxWidth > 0 ? paras.flatMap((l) => wrapTextLine(l, e.boxWidth!, e.height, textWf(e))) : paras;
 }
 

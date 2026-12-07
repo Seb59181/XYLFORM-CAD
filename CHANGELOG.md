@@ -7,7 +7,7 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.10.0 — 7 décembre 2026
 
-Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs.
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs.
 
 ### Plans 2D plus légers et plus rapides
 - **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
@@ -58,6 +58,12 @@ Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rend
 - **Modifier les valeurs** : double-clic sur la copie, `MODIFATT`, ou directement dans la palette Propriétés.
 - **`EXTRATTRIB`** : comptage des blocs (résumé à la ligne de commande) et **tableau CSV** pour le tableur, soit une ligne par jeu de valeurs identiques avec le nombre de copies, soit une ligne par copie avec sa position ; sur la sélection ou tout le dessin.
 - Enregistrement DWG/DXF : vrais attributs (ATTDEF dans le bloc, ATTRIB sur chaque copie).
+
+### Gabarits, cartouche à champs et propriétés du dessin
+- **`PROPSDESSIN`** (menu Fichier, onglet Sortie › Présentations) : titre, sous-titre, projet, client, adresse, société, dessiné par, vérifié par, n° de plan, indice, phase, commentaires, et vos propres champs. Enregistrées avec le dessin.
+- **Champs** : `%<TITRE>%`, `%<INDICE>%`, `%<FICHIER>%`, `%<DATE>%`… dans n’importe quel texte ou valeur d’attribut, remplacés à l’affichage, à l’impression et à l’export DWG/DXF. Commande **`CHAMP`** et liste « Champ… » dans l’éditeur de texte.
+- **`CARTOUCHE`** : cartouche à champs prêt à l’emploi pour les présentations (standard 180 × 40 mm ou réduit 120 × 25 mm), qui se remplit seul avec les propriétés du dessin, l’échelle, le format et le n° de feuille. C’est un bloc du dessin : `MODIFBLOC` pour ajouter un logo ou changer les cases. N’importe quel bloc peut servir de cartouche (point de base = coin bas droit du cadre). Chaque feuille peut avoir ses propres valeurs (« Valeurs du cartouche… » dans l’éditeur de présentation). Les vues sont remontées pour ne pas chevaucher le cartouche.
+- **Gabarits** : `ENREGGABARIT` enregistre le dessin actif comme gabarit (calques, styles de cote, variables, blocs, cartouche, présentations, propriétés ; les objets en option). `GABARITS` : nouveau dessin depuis un gabarit, gabarit par défaut de `NOUVEAU`, import et export en fichier `.xtpl`. Deux gabarits fournis : « Plan de bâtiment A3 » et « Dessin de pièce A4 ».
 
 ## 1.9.1 — 30 novembre 2026
 

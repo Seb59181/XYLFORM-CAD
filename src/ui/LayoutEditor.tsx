@@ -9,6 +9,7 @@ import type { AppHost } from '../app/AppHost';
 import { exportLayoutsPdf, printLayouts } from '../app/commands/layouts';
 import { PAPER_GROUPS, paperLabel, paperSize } from '../app/drawing';
 import {
+  clearTitleBlock,
   ensureProjections,
   fitViewport,
   HlrCancelled,
@@ -24,6 +25,9 @@ import {
   VIEW_LABEL,
 } from '../app/layouts';
 import type { LayoutViewport, PaperFormat, PrintLayout } from '../core/document/Document';
+import { blockDefs } from '../app/commands/blocks';
+import { createTitleBlock, editDrawingProps, editLayoutFields } from '../app/commands/templates';
+import { TITLE_BLOCK_MODELS } from '../app/titleBlocks';
 import { useHost } from './context';
 import { Icon } from './icons';
 
@@ -356,15 +360,59 @@ function PageSettings({ app, layout, patch, remove }: { app: AppHost; layout: Pr
       </label>
       {layout.frame && (
         <>
+          <Field label="Cartouche">
+            <select
+              value={layout.titleBlock && app.doc.underlays[layout.titleBlock] ? layout.titleBlock : ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v.startsWith('model:')) {
+                  const model = TITLE_BLOCK_MODELS.find((m) => m.name === v.slice(6));
+                  const id = createTitleBlock(app, model);
+                  app.doc.putLayout(clearTitleBlock(app, { ...layout, titleBlock: id }));
+                } else if (v) app.doc.putLayout(clearTitleBlock(app, { ...layout, titleBlock: v }));
+                else {
+                  const { titleBlock: _t, ...rest } = layout;
+                  app.doc.putLayout(rest);
+                }
+              }}
+              title="Cartouche de la feuille : standard, ou bloc du dessin à attributs (MODIFBLOC pour le personnaliser)"
+            >
+              <option value="">Standard (intégré)</option>
+              {blockDefs(app).length > 0 && (
+                <optgroup label="Blocs du dessin">
+                  {blockDefs(app).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Nouveau cartouche à champs">
+                {TITLE_BLOCK_MODELS.filter((m) => !blockDefs(app).some((b) => b.name === m.name)).map((m) => (
+                  <option key={m.name} value={`model:${m.name}`}>
+                    {m.label}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </Field>
+          <div className="le-row2">
+            <button onClick={() => void editLayoutFields(app, layout)} title="Valeurs des attributs du cartouche propres à cette feuille">
+              Valeurs du cartouche…
+            </button>
+            <button onClick={() => void editDrawingProps(app)} title="Titre, projet, client, auteur, indice… communs à toutes les feuilles (champs %<NOM>%)">
+              Propriétés du dessin…
+            </button>
+          </div>
           <Field label="Titre">
-            <Text value={layout.title} onCommit={(v) => patch({ title: v })} />
+            <Text value={layout.title} placeholder={app.doc.props.TITRE || undefined} onCommit={(v) => patch({ title: v })} />
           </Field>
           <Field label="Projet / client">
-            <Text value={layout.project ?? ''} onCommit={(v) => patch({ project: v || undefined })} />
+            <Text value={layout.project ?? ''} placeholder={app.doc.props.PROJET || undefined} onCommit={(v) => patch({ project: v || undefined })} />
           </Field>
           <div className="le-row2">
             <Field label="Dessiné par">
-              <Text value={layout.author ?? ''} onCommit={(v) => patch({ author: v || undefined })} />
+              <Text value={layout.author ?? ''} placeholder={app.doc.props.AUTEUR || undefined} onCommit={(v) => patch({ author: v || undefined })} />
             </Field>
             <Field label="Date">
               <Text value={layout.date ?? ''} onCommit={(v) => patch({ date: v || undefined })} />

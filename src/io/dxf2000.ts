@@ -6,6 +6,7 @@
  * C'est aussi la source de l'enregistrement DWG : le texte produit ici est converti en DWG 2000
  * par le module `dwgWrite` (LibreDWG compilé en WebAssembly).
  */
+import { expandFields, hasFields } from '../core/fields';
 import { LINETYPE_IDS, LINETYPES } from '../core/linetypes';
 import type { Vec3 } from '../core/commands/types';
 import type { Entity, LayerDef, NewEntity, UnderlayDef } from '../core/document/Document';
@@ -469,6 +470,7 @@ function writeAttr(c: Ctx, kind: 'ATTDEF' | 'ATTRIB', e: Extract<AnyEntity, { ty
 function writeText(c: Ctx, e: Extract<AnyEntity, { type: 'TEXT' }>, owner: string): void {
   const w = c.w;
   if (e.attr) return writeAttr(c, 'ATTDEF', e, owner, e.attr.value ?? '');
+  if (hasFields(e.text)) e = { ...e, text: expandFields(e.text) };
   const rich = !!(e.boxWidth || e.bold || e.italic || e.underline);
   if (!e.text.includes('\n') && !rich) {
     head(c, 'TEXT', e, owner, 'AcDbText');
@@ -758,7 +760,7 @@ function writeEntity(c: Ctx, e: AnyEntity, owner: string, userBr: Map<string, st
       w.p(41, e.mirrored ? -e.scale : e.scale), w.p(42, e.scale), w.p(43, e.scale);
       if (e.rotation) w.p(50, e.rotation * DEG);
       if (atts.length) {
-        for (const a of atts) writeAttr(c, 'ATTRIB', { ...a, layer: e.layer, color: undefined }, owner, attrValue(a.attr!, e.attrs));
+        for (const a of atts) writeAttr(c, 'ATTRIB', { ...a, layer: e.layer, color: undefined }, owner, expandFields(attrValue(a.attr!, e.attrs)));
         head(c, 'SEQEND', e, owner, '');
       }
       return;

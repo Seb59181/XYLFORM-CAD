@@ -28,6 +28,8 @@ interface ProjectJson {
   constraints: Constraint[];
   layerStates: Record<string, LayerDef[]>;
   parameters: Record<string, string>;
+  /** Propriétés du dessin / valeurs des champs (Xylform CAD ≥ 1.10). */
+  props?: Record<string, string>;
   sysvars: Record<string, unknown>;
   underlays?: StoredUnderlay[];
   joints?: Joint[];
@@ -93,6 +95,7 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
     constraints: doc.constraints,
     layerStates: doc.layerStates,
     parameters: doc.parameters,
+    ...(Object.keys(doc.props).length ? { props: doc.props } : {}),
     sysvars: { ...doc.sysvars },
     ...(doc.joints.length ? { joints: doc.joints } : {}),
     ...(doc.sheets.length ? { sheets: doc.sheets } : {}),
@@ -220,6 +223,7 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     fileName,
     layerStates: json.layerStates,
     parameters: json.parameters,
+    props: json.props,
     underlays,
     joints: json.joints,
     sheets: json.sheets,

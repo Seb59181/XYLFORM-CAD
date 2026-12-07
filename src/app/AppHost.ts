@@ -16,6 +16,7 @@ import { assocRefs, curvePoints, dimensionText, findAssocRef, setDimStyleResolve
 import { gripsOf } from '../core/entities/edit';
 import { apply, applyVector, isIsometry, norm, rotationAxis, scale, translation, type Affine } from '../core/math/affine';
 import { KernelClient } from '../kernel/KernelClient';
+import { fieldResolver, setFieldResolver, type FieldResolver } from '../core/fields';
 import type { KernelRequest, SolidResult } from '../kernel/protocol';
 import type { StandardView, Workspace } from '../render/CadViewport';
 import type { SaveHandle } from '../io/fileAccess';
@@ -345,7 +346,7 @@ export interface TaskState {
 }
 
 /** Commandes qui laissent l'éditeur de présentation ouvert. */
-const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT']);
+const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS']);
 
 /** Activité sans affichage (tests, scripts sans interface). */
 export const silentBusy = (): BusyHandle => Object.assign(() => undefined, { progress: () => undefined });
@@ -632,6 +633,13 @@ export class AppHost {
     this.selection = new SelectionSet(() => this.emit('selection'));
     setDimStyleResolver((e) => this.doc.dimStyleFor(e));
     setEntityLookup((h) => this.doc.get(h));
+    // champs %<TITRE>%… des textes : propriétés du dessin affiché
+    let memo: { props: object; file: string; day: string; r: FieldResolver } | null = null;
+    setFieldResolver((k) => {
+      const d = this.doc, day = new Date().toDateString();
+      if (!memo || memo.props !== d.props || memo.file !== d.fileName || memo.day !== day) memo = { props: d.props, file: d.fileName, day, r: fieldResolver(d.props, d.fileName) };
+      return memo.r(k);
+    });
     setItemLookup((h) => itemNumber(this, h));
     this.on('doc', () => this.syncSection());
     this.on('tabs', () => this.syncSection());

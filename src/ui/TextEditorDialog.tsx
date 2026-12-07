@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TextEditState } from '../app/AppHost';
 import type { TextAlign, TextVAlign } from '../core/document/Document';
 import { Frame, useKeys } from './Dialogs';
+import { AUTO_FIELDS, DRAWING_PROPS, fieldCode, LAYOUT_FIELDS } from '../core/fields';
 
 const SYMBOLS: [string, string][] = [
   ['Ø', 'Diamètre'],
@@ -107,6 +108,14 @@ export function TextEditorDialog({ initial, title, onDone }: { initial: TextEdit
           {SYMBOLS.map(([c, l]) => (
             <option key={c} value={c}>
               {c} {l}
+            </option>
+          ))}
+        </select>
+        <select value="" title="Insérer un champ : valeur mise à jour toute seule (propriétés du dessin, fichier, date ; échelle et feuille dans un cartouche)" onChange={(e) => e.target.value && insert(fieldCode(e.target.value))}>
+          <option value="">Champ…</option>
+          {[...DRAWING_PROPS, ...AUTO_FIELDS, ...LAYOUT_FIELDS].map((f) => (
+            <option key={f.key} value={f.key}>
+              {f.label}
             </option>
           ))}
         </select>
