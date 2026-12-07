@@ -249,6 +249,25 @@ Avant chaque export STL / 3MF (case cochée par défaut), et à la demande avec 
   dans la vue ; les faces posées sur le plateau ne comptent pas ;
 - l'unité proposée est celle du dessin ; le fichier est toujours écrit en millimètres.
 
+### Module métier : génie climatique, plomberie, électricité (1.11.0)
+
+Désactivé par défaut. **Outils › Options… › Module métier** l'active : l'onglet et le menu **Métier**
+apparaissent ; décoché, rien n'en est visible.
+
+1. **Mur** (`MUR`) : cliquez les points de l'axe, `C` pour fermer. `P` règle l'épaisseur, la hauteur,
+   le type de paroi et la composition (U). Les angles se coupent en onglet tout seuls.
+2. **Porte / Fenêtre** : cliquez sur le mur (pour une porte, du côté où elle s'ouvre).
+3. **Pièce** (`LOCAL`) : cliquez dans chaque pièce, choisissez l'usage et la consigne.
+4. **Climat** puis **Déperditions** : pertes par pièce (NF EN 12831), tableau ou CSV.
+5. **Tuyau** (`TUYAU`) : réseau (`R`), diamètre et hauteur (`P`) ; les évacuations prennent leur pente
+   seules. **Raccords** liste les coudes, tés et réductions.
+6. **Appareil** (prises, points lumineux, tableau…), **Affecter un circuit** (`CIRCUIT`, option Auto),
+   **Circuits** (contrôle NF C 15-100) et **Unifilaire**.
+7. **Maquette 3D** et **Métré** pour la vue en volume et les quantités.
+
+Les valeurs climatiques et les règles électriques sont des valeurs usuelles résumées : elles ne
+remplacent pas les textes des normes pour un dossier réel.
+
 ### Menu du clic droit long
 
 Répéter, Commandes récentes ›, Effacer / Déplacer / Copier / Échelle / Pivoter /
@@ -283,7 +302,7 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
 ## Fonctions
 
 - **Interface** : espaces de travail 2D (léger) et 3D, ruban à 9 onglets (Début, Insertion, Annoter, Paramétrique, Vue, Solides, Surfaces,
-  Outils 3D, Sortie), barre d'accès rapide, ligne de commande flottante (autocomplétion, alias,
+  Outils 3D, Sortie) + onglet Métier en option, barre d'accès rapide, ligne de commande flottante (autocomplétion, alias,
   historique F2, options cliquables, noms internationaux `_LINE`, commandes transparentes `'ZOOM`),
   saisie dynamique près du curseur, menus contextuels, palettes Propriétés / Calques / Paramètres / Fonds de plan,
   barre d'état (GRILLE, RESOL, ORTHO, POLAIRE, ACCROBJ, DYN, EP).

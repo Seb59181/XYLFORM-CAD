@@ -19,6 +19,7 @@ import type { TableRef } from '../tables';
 import { assocPoint } from '../entities/geometry';
 import { DEFAULT_RENDER_ENV, type LightDef, type RenderEnvironment, type TextureDef, type TextureMapping } from '../render';
 import type { BimInfo } from '../bim';
+import type { MepInfo } from '../mep/types';
 
 export interface LayerDef {
   name: string;
@@ -46,6 +47,8 @@ interface EntityBase {
   locked?: boolean;
   /** Niveau d'ordre de tracé (0 par défaut ; plus grand = devant), voir core/drawOrder. */
   order?: number;
+  /** Données du module métier (mur, pièce, tuyau, appareil…), voir core/mep. */
+  mep?: MepInfo;
 }
 
 export type TextAlign = 'left' | 'center' | 'right';

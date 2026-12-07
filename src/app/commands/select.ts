@@ -137,6 +137,7 @@ const options = cmd('OPTIONS', 'OPTIONS', ['OP', 'PREFERENCES'], 'Options de l�
       { key: 'showConstraints', label: 'Afficher les contraintes', type: 'checkbox', value: s.showConstraints },
       { key: 'holeComp', label: 'Compensation des trous imprimés (mm sur le Ø)', type: 'number', value: s.holeComp ?? 0, min: 0, max: 2, step: 0.05, hint: 'Agrandit les nouveaux trous de passage et ceux des pièces (plaquette de calibration : Ø nominal − Ø mesuré).' },
       { key: 'threadExport', label: 'Filetages réels : aperçu cosmétique, filet exact à l’export', type: 'checkbox', value: s.threadMode !== 'always' },
+      { key: 'metier', label: 'Module métier : génie climatique, plomberie, électricité', type: 'checkbox', value: !!s.metier, hint: 'Ajoute l’onglet et le menu Métier, leurs commandes (MUR, LOCAL, DEPERDITIONS, TUYAU, CIRCUITS…) et les propriétés métier. Décoché, rien du module n’est visible ; les objets déjà dessinés restent.' },
     ],
   });
   if (!v) return;
@@ -148,6 +149,10 @@ const options = cmd('OPTIONS', 'OPTIONS', ['OP', 'PREFERENCES'], 'Options de l�
   app.set('showConstraints', !!v.showConstraints);
   app.set('holeComp', Math.max(0, Math.min(2, Number(v.holeComp) || 0)));
   app.set('threadMode', v.threadExport ? 'export' : 'always');
+  if (!!v.metier !== !!s.metier) {
+    app.set('metier', !!v.metier);
+    ctx.print(v.metier ? 'Module métier activé : onglet et menu Métier.' : 'Module métier désactivé.');
+  }
   ctx.print('Options enregistrées.');
 });
 

@@ -14,6 +14,8 @@ import { attrDefs, attrValue } from '../../core/entities/underlay';
 import { useHost } from '../context';
 import { HistoryRows } from './History';
 import { IFC_CLASSES, type IfcClass } from '../../core/bim';
+import { applyMepFields, MEP_TITLES, mepFields } from '../../app/commands/mep';
+import { OPENING_LABELS } from '../../core/mep/building';
 import { MATERIALS } from '../../core/materials';
 import { ANNOT_SCALES, scaleChoice } from '../../app/commands/dimensions';
 
@@ -715,8 +717,39 @@ function HiddenLockedRows({ app }: { app: AppHost }) {
   );
 }
 
+/** Données du module métier de l'objet (mur, pièce, tuyau, appareil…), modifiables en place. */
+function MepRows({ app, e }: { app: AppHost; e: Entity }) {
+  const fields = mepFields(app, e);
+  if (!fields) return null;
+  const values = Object.fromEntries(fields.map((f) => [f.key, f.value]));
+  const commit = (key: string, v: unknown) => applyMepFields(app, e, { ...values, [key]: v });
+  return (
+    <>
+      {fields.map((f) => (
+        <Row key={f.key} label={f.label}>
+          {f.key === 'length' ? (
+            <span className="pp-ro">{String(f.value)}</span>
+          ) : f.type === 'select' ? (
+            <select className="pp-input" value={String(f.value)} onChange={(ev) => commit(f.key, ev.target.value)}>
+              {f.options!.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ) : f.type === 'number' ? (
+            <NumInput value={Number(f.value)} onCommit={(v) => commit(f.key, v)} />
+          ) : (
+            <TextInput value={String(f.value)} onCommit={(v) => commit(f.key, v)} />
+          )}
+        </Row>
+      ))}
+    </>
+  );
+}
+
 export function PropertiesPanel() {
-  const app = useHost(['selection', 'doc']);
+  const app = useHost(['selection', 'doc', 'settings']);
   const doc = app.doc;
   const sel = app.selection.list().map((h) => doc.get(h)).filter((e): e is Entity => !!e);
   const [typeFilter, setTypeFilter] = useState<string>('');
@@ -795,6 +828,11 @@ export function PropertiesPanel() {
       {shown.length === 1 && (
         <Section title={first.type === '3DSOLID' ? '3D' : 'Géométrie'}>
           <Geometry app={app} e={first} />
+        </Section>
+      )}
+      {shown.length === 1 && !!app.settings.metier && first.mep && mepFields(app, first) && (
+        <Section title={`Métier — ${first.mep.kind === 'opening' ? OPENING_LABELS[first.mep.type] : MEP_TITLES[first.mep.kind]}`}>
+          <MepRows app={app} e={first} />
         </Section>
       )}
       {shown.length === 1 && first.type === '3DSOLID' && first.history && (
