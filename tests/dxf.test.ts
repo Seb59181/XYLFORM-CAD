@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DrawingDocument, type Entity } from '../src/core/document/Document';
 import { readDxf, writeDxf } from '../src/io/dxf';
 import { aciToHex, hexToAci } from '../src/io/aci';
-import { curvePoints } from '../src/core/entities/geometry';
+import { curvePoints, textLines } from '../src/core/entities/geometry';
 
 describe('DXF', () => {
   it('couleurs ACI', () => {
@@ -81,7 +81,9 @@ describe('DXF', () => {
     expect(t.length).toBe(3);
     expect(t[0]).toMatchObject({ position: { x: 50, y: 10 }, align: 'center', valign: 'middle', widthFactor: 0.8 });
     expect(t[1]).toMatchObject({ position: { x: 100, y: 50 }, align: 'center', valign: 'middle' });
-    expect(t[1]!.text.split('\n').length).toBeGreaterThan(1);
+    // MTEXT large de 12 : le cadre est gardé, le texte se coupe à l'affichage
+    expect(t[1]!.boxWidth).toBe(12);
+    expect(textLines(t[1]!).length).toBeGreaterThan(1);
     expect(t[2]).toMatchObject({ text: '12', position: { x: 5, y: 5 }, align: 'right' });
     // emprise centrée sur le point d'accroche
     const box = curvePoints(t[0] as Entity)[0]!;

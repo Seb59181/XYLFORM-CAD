@@ -4633,3 +4633,22 @@ code {
 .sy-menu { position: absolute; z-index: 20; top: 20px; right: 0; display: flex; flex-direction: column; background: var(--bg1); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); min-width: 190px; }
 .sy-menu button { background: none; border: 0; color: var(--text); text-align: left; padding: 6px 10px; cursor: pointer; font-size: 12.5px; }
 .sy-menu button:hover { background: var(--accent-soft); }
+
+/* Éditeur de texte multiligne */
+.text-editor.modal { width: min(640px, calc(100vw - 32px)); }
+.te-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.te-bar > button { width: 28px; height: 26px; padding: 0; font-size: 14px; }
+.te-bar > button.on, .te-just button.on { background: var(--accent-soft); border-color: var(--accent); }
+.te-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.te-lbl { font-size: 11px; opacity: 0.75; }
+.te-just { display: grid; grid-template-columns: repeat(3, 14px); grid-template-rows: repeat(3, 9px); gap: 2px; }
+.te-just button { width: 14px; height: 9px; min-width: 0; min-height: 0; padding: 0; border-radius: 2px; border: 1px solid var(--line); background: var(--bg2, #2b323c); }
+.te-check { display: flex; align-items: center; gap: 4px; font-size: 12px; margin-left: auto; }
+.te-fields { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 8px; }
+.te-fields label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--fg2, #aab); }
+.te-fields input { width: 100%; height: 24px; padding: 1px 6px; }
+.text-editor .modal-body { overflow: auto; }
+.te-area { width: 100%; min-height: 150px; resize: vertical; padding: 8px; font-family: Arial, Helvetica, sans-serif; font-size: 15px; box-sizing: border-box; }
+.te-hint { margin-right: auto; font-size: 11px; opacity: 0.7; }
+.pp-checks { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
+.pp-checks label { display: flex; align-items: center; gap: 3px; }

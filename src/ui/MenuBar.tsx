@@ -173,6 +173,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Importer…', cmd: 'IMPORTER', icon: 'import' },
       '-',
       { label: 'Texte', cmd: 'TEXTE' },
+      { label: 'Texte multiligne', cmd: 'TEXTEM' },
       { label: 'Texte 3D…', cmd: 'TEXTE3D', only3d: true },
       { label: 'Texte 3D « flip »…', cmd: 'TEXTEFLIP', only3d: true },
       { label: 'Lumière', cmd: 'LUMIERE', only3d: true },
@@ -266,6 +267,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Point', cmd: 'POINT' },
       { label: 'Hachures…', cmd: 'HACHURES', icon: 'hatch' },
       { label: 'Texte', cmd: 'TEXTE' },
+      { label: 'Texte multiligne', cmd: 'TEXTEM' },
       '-',
       {
         label: 'Modélisation',

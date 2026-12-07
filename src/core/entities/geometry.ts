@@ -220,8 +220,46 @@ export const textPitch = (height: number, lineSpacing = 1) => height * (5 / 3) *
  * Mise en page d'un texte dans son repère local (x le long du texte, y vers le haut, origine au
  * point d'accroche) : ordonnée de la première ligne de base et largeur de chaque ligne.
  */
-export function textLayout(e: { text: string; height: number; align?: string; valign?: string; widthFactor?: number; lineSpacing?: number }) {
-  const lines = e.text.split('\n');
+/** Champs de mise en page d'un texte (TEXT simple ou multiligne). */
+export interface TextLike {
+  text: string;
+  height: number;
+  align?: string;
+  valign?: string;
+  widthFactor?: number;
+  lineSpacing?: number;
+  /** Largeur du paragraphe : retour à la ligne automatique aux espaces (texte multiligne). */
+  boxWidth?: number;
+  bold?: boolean;
+}
+
+/** Coupe une ligne aux espaces pour tenir dans `width` (mots trop longs laissés entiers). */
+export function wrapTextLine(line: string, width: number, height: number, wf = 1): string[] {
+  if (!(width > 0) || textWidth(line, height, wf) <= width * 1.02) return [line];
+  const out: string[] = [];
+  let cur = '';
+  for (const word of line.split(' ')) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (cur && textWidth(next, height, wf) > width * 1.02) {
+      out.push(cur);
+      cur = word;
+    } else cur = next;
+  }
+  if (cur || !out.length) out.push(cur);
+  return out;
+}
+
+/** Facteur de largeur effectif (le gras élargit les caractères d'environ 7 %). */
+export const textWf = (e: { widthFactor?: number; bold?: boolean }) => (e.widthFactor ?? 1) * (e.bold ? 1.07 : 1);
+
+/** Lignes affichées d'un texte : paragraphes coupés à la largeur `boxWidth` s'il y en a une. */
+export function textLines(e: TextLike): string[] {
+  const paras = e.text.split('\n');
+  return e.boxWidth && e.boxWidth > 0 ? paras.flatMap((l) => wrapTextLine(l, e.boxWidth!, e.height, textWf(e))) : paras;
+}
+
+export function textLayout(e: TextLike) {
+  const lines = textLines(e);
   const h = e.height, pitch = textPitch(h, e.lineSpacing);
   const n = lines.length;
   let base0: number;
@@ -238,7 +276,7 @@ export function textLayout(e: { text: string; height: number; align?: string; va
     default:
       base0 = 0;
   }
-  const widths = lines.map((l) => textWidth(l, h, e.widthFactor ?? 1));
+  const widths = lines.map((l) => textWidth(l, h, textWf(e)));
   const W = Math.max(...widths);
   const x0 = e.align === 'center' ? -W / 2 : e.align === 'right' ? -W : 0;
   return { lines, widths, pitch, base0, W, x0, top: base0 + h, bottom: base0 - (n - 1) * pitch };

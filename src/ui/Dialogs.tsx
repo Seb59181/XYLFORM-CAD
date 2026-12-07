@@ -3,8 +3,9 @@
  * menu contextuel et notifications. `UiRoot` implémente `UiApi` et l'installe sur l'hôte.
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { FormSpec, FormValues, MenuItem, MeshExportSettings, RaytraceSettings, ScriptEditorResult, ScriptEditorState, TextureLibraryChoice, UiApi } from '../app/AppHost';
+import type { FormSpec, FormValues, MenuItem, MeshExportSettings, RaytraceSettings, ScriptEditorResult, ScriptEditorState, TextEditState, TextureLibraryChoice, UiApi } from '../app/AppHost';
 import { TextureLibraryDialog } from './TextureLibraryDialog';
+import { TextEditorDialog } from './TextEditorDialog';
 import { RaytraceDialog } from './RaytraceDialog';
 import { ScriptDialog } from './ScriptDialog';
 import { McpDialog } from './McpDialog';
@@ -34,7 +35,8 @@ type Dialog =
   | { id: number; kind: 'render'; initial: RenderPanelResult; resolve: (v: RenderPanelResult | null) => void }
   | { id: number; kind: 'raytrace'; initial: RaytraceSettings; resolve: () => void }
   | { id: number; kind: 'script'; state: ScriptEditorState; resolve: (v: ScriptEditorResult | null) => void }
-  | { id: number; kind: 'texlib'; initial: TextureLibraryChoice & { solids: number }; resolve: (v: TextureLibraryChoice | null) => void };
+  | { id: number; kind: 'texlib'; initial: TextureLibraryChoice & { solids: number }; resolve: (v: TextureLibraryChoice | null) => void }
+  | { id: number; kind: 'text'; title: string; initial: TextEditState; resolve: (v: TextEditState | null) => void };
 
 interface Toast {
   id: number;
@@ -119,6 +121,7 @@ export function UiRoot() {
       raytracePanel: (initial) => new Promise((resolve) => push({ id: nextId++, kind: 'raytrace', initial, resolve })),
       scriptEditor: (state) => new Promise((resolve) => push({ id: nextId++, kind: 'script', state, resolve })),
       textureLibrary: (initial) => new Promise((resolve) => push({ id: nextId++, kind: 'texlib', initial, resolve })),
+      textEditor: (title, initial) => new Promise((resolve) => push({ id: nextId++, kind: 'text', title, initial, resolve })),
     };
     const previous = app.ui;
     app.ui = api;
@@ -182,6 +185,17 @@ export function UiRoot() {
           {top.kind === 'render' && (
             <RenderDialog
               key={top.id}
+              initial={top.initial}
+              onDone={(v) => {
+                close(top.id);
+                top.resolve(v);
+              }}
+            />
+          )}
+          {top.kind === 'text' && (
+            <TextEditorDialog
+              key={top.id}
+              title={top.title}
               initial={top.initial}
               onDone={(v) => {
                 close(top.id);

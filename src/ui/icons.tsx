@@ -163,6 +163,12 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M23 8v16M20 8h6M20 24h6" stroke={A} />
     </>
   ),
+  mtext: (
+    <>
+      <rect x={5} y={6} width={22} height={20} rx={1.5} stroke="#8a96a6" strokeDasharray="2 2" />
+      <path d="M9 11h14M9 16h14M9 21h9" stroke={A} />
+    </>
+  ),
   helix: <path d="M9 27c14 0 14-4 0-4s14-4 0-4 14-4 0-4 14-4 0-4 14-4 0-4" stroke={A} />,
   // --- Cotes ---------------------------------------------------------------------
   dimaligned: (

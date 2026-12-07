@@ -138,7 +138,10 @@ const TABS: Tab[] = [
       },
       {
         title: 'Annotation',
-        large: [{ label: 'Texte', icon: 'text', cmd: 'TEXTE' }],
+        large: [
+          { label: 'Texte', icon: 'text', cmd: 'TEXTE' },
+          { label: 'Texte multiligne', icon: 'mtext', cmd: 'TEXTEM', tip: 'Texte dans un cadre : retour à la ligne automatique, gras, italique, souligné, masque de fond (double-clic sur un texte pour le modifier)' },
+        ],
         small: [
           { label: 'Alignée', icon: 'dimaligned', cmd: 'COTALI' },
           { label: 'Linéaire', icon: 'dimlinear', cmd: 'COTLIN' },
@@ -254,7 +257,7 @@ const TABS: Tab[] = [
     id: 'annotate',
     label: 'Annoter',
     panels: [
-      { title: 'Texte', large: [{ label: 'Texte', icon: 'text', cmd: 'TEXTE' }] },
+      { title: 'Texte', large: [{ label: 'Texte', icon: 'text', cmd: 'TEXTE' }, { label: 'Multiligne', icon: 'mtext', cmd: 'TEXTEM' }], small: [{ label: 'Modifier le texte', icon: 'text', cmd: 'MODIFTEXTE' }] },
       {
         title: 'Cotes',
         large: [

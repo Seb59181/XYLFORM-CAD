@@ -71,6 +71,10 @@ export class CadViewport {
   readonly grid = new AdaptiveGrid();
   /** Couleur du fond (hors style Technique). */
   private background: THREE.ColorRepresentation = 0x212830;
+  /** Couleur de fond courante de la vue (masques des textes). */
+  backgroundColor(): THREE.Color {
+    return new THREE.Color(this.background);
+  }
   readonly gizmo = new UcsGizmo();
   readonly perspective: THREE.PerspectiveCamera;
   readonly ortho: THREE.OrthographicCamera;

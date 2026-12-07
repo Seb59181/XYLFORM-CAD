@@ -89,6 +89,13 @@ export type Entity =
       widthFactor?: number;
       /** Facteur d'interligne (1 = 5/3 de la hauteur). */
       lineSpacing?: number;
+      /** Texte multiligne : largeur du paragraphe, retour à la ligne automatique aux espaces. */
+      boxWidth?: number;
+      bold?: boolean;
+      italic?: boolean;
+      underline?: boolean;
+      /** Masque d'arrière-plan : le texte cache ce qui est derrière lui (couleur du fond). */
+      mask?: boolean;
     })
   /**
    * Cote : alignée (p1–p2), linéaire (projection sur la direction `rotation`), rayon ou diamètre

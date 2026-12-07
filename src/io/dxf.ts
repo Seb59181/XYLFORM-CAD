@@ -638,9 +638,10 @@ function mtextFromRaw(r: Raw, z: number) {
   const align = H_ALIGN[(attach - 1) % 3]!;
   const valign = (['top', 'middle', 'bottom'] as const)[Math.floor((attach - 1) / 3)]!;
   const box = f(own, 41);
-  let lines = decodeMText(raw).split('\n');
-  if (box > 0) lines = lines.flatMap((l) => wrapLine(l, box, height, widthFactor));
+  const lines = decodeMText(raw).split('\n');
   const lineSpacing = f(own, 44, 1) || 1;
+  // gras, italique, souligné appliqués au texte (codes \fPolice|b1|i1; et \L)
+  const bold = /\\f[^;|]*\|b1/i.test(raw), italic = /\\f[^;|]*\|[^;]*i1/i.test(raw), underline = /\\L/.test(raw);
   return {
     type: 'TEXT' as const,
     position: P(f(own, 10), f(own, 20), z),
@@ -651,6 +652,10 @@ function mtextFromRaw(r: Raw, z: number) {
     valign,
     ...(Math.abs(widthFactor - 1) > 1e-6 && { widthFactor }),
     ...(Math.abs(lineSpacing - 1) > 1e-6 && { lineSpacing }),
+    ...(box > 0 && lines.some((l) => textWidth(l, height, widthFactor) > box * 1.02) && { boxWidth: box }),
+    ...(bold && { bold }),
+    ...(italic && { italic }),
+    ...(underline && { underline }),
   };
 }
 
@@ -719,35 +724,24 @@ function multileader(r: Raw, base: { layer: string; color?: string }): NewEntity
   return out;
 }
 
-/** Coupe une ligne aux espaces pour tenir dans `width` (mots trop longs laissés entiers). */
-function wrapLine(line: string, width: number, height: number, wf: number): string[] {
-  if (textWidth(line, height, wf) <= width * 1.02) return [line];
-  const out: string[] = [];
-  let cur = '';
-  for (const word of line.split(' ')) {
-    const next = cur ? `${cur} ${word}` : word;
-    if (cur && textWidth(next, height, wf) > width * 1.02) {
-      out.push(cur);
-      cur = word;
-    } else cur = next;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
-
 function decodeText(t: string): string {
   return t.replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
 function decodeMText(t: string): string {
   return decodeText(t)
+    .replace(/\\\\/g, '\u0001')
+    .replace(/\\\{/g, '\u0002')
+    .replace(/\\\}/g, '\u0003')
     .replace(/\\[PNX]/g, '\n')
     .replace(/\\[ACcFfHhQTWp][^;]*;/g, '')
     .replace(/\\[LlOoKk]/g, '')
     .replace(/\\S([^;^#/]*)[\^#/]([^;]*);/g, (_, a: string, b: string) => (a.trim() && b.trim() ? `${a.trim()}/${b.trim()}` : a.trim() || b.trim()))
     .replace(/[{}]/g, '')
     .replace(/\\~/g, ' ')
-    .replace(/\\\\/g, '\\');
+    .replace(/\u0001/g, '\\')
+    .replace(/\u0002/g, '{')
+    .replace(/\u0003/g, '}');
 }
 
 /** Regroupe POLYLINE/VERTEX/SEQEND puis convertit. */

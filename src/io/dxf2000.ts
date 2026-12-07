@@ -446,8 +446,8 @@ function polyline3d(c: Ctx, e: { layer?: string; color?: string; hidden?: boolea
 
 function writeText(c: Ctx, e: Extract<AnyEntity, { type: 'TEXT' }>, owner: string): void {
   const w = c.w;
-  const multi = e.text.includes('\n');
-  if (!multi) {
+  const rich = !!(e.boxWidth || e.bold || e.italic || e.underline);
+  if (!e.text.includes('\n') && !rich) {
     head(c, 'TEXT', e, owner, 'AcDbText');
     const hj = e.align === 'center' ? 1 : e.align === 'right' ? 2 : 0;
     const vj = e.valign === 'bottom' ? 1 : e.valign === 'middle' ? 2 : e.valign === 'top' ? 3 : 0;
@@ -460,17 +460,34 @@ function writeText(c: Ctx, e: Extract<AnyEntity, { type: 'TEXT' }>, owner: strin
     if (vj) w.i(73, vj);
     return;
   }
-  // texte de plusieurs lignes : MTEXT accroché en haut, à gauche / au centre / à droite
-  const L = textLayout(e);
+  // texte multiligne : MTEXT (cadre de largeur `boxWidth`, gras / italique / souligné en codes de format)
   const u = { x: Math.cos(e.rotation), y: Math.sin(e.rotation) }, v = { x: -u.y, y: u.x };
-  const top = { x: e.position.x + v.x * L.top, y: e.position.y + v.y * L.top, z: e.position.z };
+  const col = e.align === 'center' ? 2 : e.align === 'right' ? 3 : 1;
+  let at: Vec3 = e.position, row = 0;
+  if (e.valign === 'top') row = 0;
+  else if (e.valign === 'middle') row = 1;
+  else if (e.valign === 'bottom') row = 2;
+  else {
+    // ligne de base de la 1re ligne : accroche en haut du bloc
+    const L = textLayout(e);
+    at = { x: e.position.x + v.x * L.top, y: e.position.y + v.y * L.top, z: e.position.z };
+  }
   head(c, 'MTEXT', e, owner, 'AcDbMText');
-  w.xyz(10, top), w.p(40, e.height), w.p(41, 0), w.i(71, e.align === 'center' ? 2 : e.align === 'right' ? 3 : 1), w.i(72, 1);
+  w.xyz(10, at), w.p(40, e.height), w.p(41, e.boxWidth ?? 0), w.i(71, row * 3 + col), w.i(72, 1);
   const body = mtextString(symbols(e.text));
   const wf = e.widthFactor && e.widthFactor !== 1 ? `\\W${fmt(e.widthFactor)};` : '';
-  const s = wf + body;
-  for (let i = 0; i + 250 < s.length; i += 250) w.p(3, s.slice(i, i + 250));
-  w.p(1, s.slice(Math.floor(Math.max(0, s.length - 1) / 250) * 250));
+  const font = e.bold || e.italic ? `\\fArial|b${e.bold ? 1 : 0}|i${e.italic ? 1 : 0}|c0|p34;` : '';
+  const str = font || wf || e.underline ? `{${font}${wf}${e.underline ? '\\L' : ''}${body}}` : body;
+  // morceaux de 250 caractères au plus, sans couper un code (\\U+00E9, \\P…)
+  let rest = str;
+  while (rest.length > 250) {
+    let cut = 250;
+    const bs = rest.lastIndexOf('\\', cut);
+    if (bs > cut - 8) cut = bs > 0 ? bs : cut;
+    w.p(3, rest.slice(0, cut));
+    rest = rest.slice(cut);
+  }
+  w.p(1, rest);
   w.p(7, 'Standard'), w.xyz(11, { x: u.x, y: u.y, z: 0 }), w.i(73, 1), w.p(44, e.lineSpacing ?? 1);
 }
 

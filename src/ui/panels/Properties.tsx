@@ -267,6 +267,20 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
           <Row label="Facteur de largeur">
             <NumInput value={e.widthFactor ?? 1} onCommit={(w) => w > 0 && set({ widthFactor: w === 1 ? undefined : w })} />
           </Row>
+          <Row label="Largeur du cadre (0 = sans)">
+            <NumInput value={e.boxWidth ?? 0} onCommit={(w) => w >= 0 && set({ boxWidth: w > 0 ? w : undefined })} />
+          </Row>
+          <Row label="Interligne">
+            <NumInput value={e.lineSpacing ?? 1} onCommit={(v) => v > 0 && set({ lineSpacing: v === 1 ? undefined : v })} />
+          </Row>
+          <Row label="Style">
+            <span className="pp-checks">
+              <label><input type="checkbox" checked={!!e.bold} onChange={(ev) => set({ bold: ev.target.checked || undefined })} /> Gras</label>
+              <label><input type="checkbox" checked={!!e.italic} onChange={(ev) => set({ italic: ev.target.checked || undefined })} /> Italique</label>
+              <label><input type="checkbox" checked={!!e.underline} onChange={(ev) => set({ underline: ev.target.checked || undefined })} /> Souligné</label>
+              <label><input type="checkbox" checked={!!e.mask} onChange={(ev) => set({ mask: ev.target.checked || undefined })} /> Masque</label>
+            </span>
+          </Row>
           <Row label="Hauteur">
             <NumInput value={e.height} onCommit={(height) => height > 0 && set({ height })} />
           </Row>

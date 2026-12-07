@@ -23,6 +23,7 @@ import { ask } from '../core/commands';
 import { cmd, outlines } from './commands/helpers';
 import type { AppHost, MenuItem } from './AppHost';
 import { editConstraintExpression } from './commands/constraints';
+import { editTextEntity } from './commands/draw';
 import { editDimensionProps } from './commands/dimensions';
 import { reorderSelection } from './commands/select';
 
@@ -1243,7 +1244,7 @@ export class Interaction {
     if (!ent) return;
     this.app.selection.set([hit.handle]);
     if (ent.type === 'TEXT') {
-      void this.app.ui.prompt('Modifier le texte', ent.text.replace(/\n/g, '\\P'), 'Texte (\\P = nouvelle ligne)').then((t) => t !== null && (t = t.replace(/\\P/g, '\n')) !== ent.text && this.app.doc.replaceEntity(ent.handle, { text: t }));
+      void editTextEntity(this.app, ent);
     } else if (ent.type === 'DIMENSION') {
       void this.app.ui.prompt('Texte de la cote', ent.textOverride ?? '<>', '<> = valeur mesurée').then((t) => t !== null && this.app.doc.replaceEntity(ent.handle, { textOverride: t === '<>' || t === '' ? undefined : t }));
     } else this.app.set('panel', 'properties');

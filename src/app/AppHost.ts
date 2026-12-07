@@ -7,7 +7,7 @@ import { ScriptRunner, type ScriptReport } from './script/ScriptRunner';
 import { CommandCancelled, CommandProcessor, CommandRegistry, ask, type CommandContext, type CommandDefinition, type PromptSpec } from '../core/commands';
 import type { Vec3 } from '../core/commands/types';
 import type { LightDef, RenderEnvironment } from '../core/render';
-import { DrawingDocument, featureId, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp } from '../core/document/Document';
+import { DrawingDocument, featureId, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp, type TextAlign, type TextVAlign } from '../core/document/Document';
 import { hasExpressions, hasRealThread, refreshExpressions, replayHistory } from './history';
 import { itemNumber } from './drawingExtra';
 import { solveConstraints } from '../core/constraints/Solver';
@@ -382,9 +382,29 @@ export interface UiApi {
   scriptEditor(state: ScriptEditorState): Promise<ScriptEditorResult | null>;
   /** Bibliothèque de matériaux réalistes (vignettes par catégorie) : choix validé, ou null. */
   textureLibrary(initial: TextureLibraryChoice & { solids: number }): Promise<TextureLibraryChoice | null>;
+  /** Éditeur de texte multiligne : texte et mise en forme validés, ou null si annulé. */
+  textEditor(title: string, initial: TextEditState): Promise<TextEditState | null>;
 }
 
 /** Choix dans la bibliothèque de matériaux : matériau, taille du motif (mm), rotation (°), relief (%). */
+/** Contenu et mise en forme d'un texte dans l'éditeur de texte multiligne. */
+export interface TextEditState {
+  text: string;
+  height: number;
+  /** 0 = pas de retour à la ligne automatique. */
+  boxWidth: number;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  mask: boolean;
+  align: TextAlign;
+  valign: TextVAlign;
+  lineSpacing: number;
+  widthFactor: number;
+  /** Rotation en degrés. */
+  rotation: number;
+}
+
 export interface TextureLibraryChoice {
   id?: string;
   size?: number;
@@ -509,6 +529,7 @@ const fallbackUi: UiApi = {
   renderPanel: async () => null,
   raytracePanel: async () => undefined,
   textureLibrary: async () => null,
+  textEditor: async (_t, initial) => initial,
 };
 
 let tabCounter = 0;
