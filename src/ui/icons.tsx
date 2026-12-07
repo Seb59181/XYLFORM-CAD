@@ -506,6 +506,68 @@ export const ICONS: Record<string, JSX.Element> = {
       <circle cx={16} cy={16} r={3} fill={A} stroke="none" />
     </>
   ),
+  group: (
+    <>
+      <rect x={4} y={4} width={24} height={24} rx={2} stroke={A} strokeDasharray="3 2" />
+      <rect x={8} y={9} width={8} height={8} />
+      <circle cx={20} cy={20} r={4} />
+    </>
+  ),
+  pedit: (
+    <>
+      <path d="M4 24l8-12 8 6 8-12" />
+      {[[4, 24], [12, 12], [20, 18], [28, 6]].map(([x, y]) => (
+        <rect key={x} x={x! - 2} y={y! - 2} width={4} height={4} fill={A} stroke="none" />
+      ))}
+    </>
+  ),
+  lengthen: (
+    <>
+      <path d="M4 16h16" />
+      <path d="M20 16h8" stroke={A} strokeDasharray="2 2" />
+      <path d="M24 12l4 4-4 4" stroke={A} />
+    </>
+  ),
+  align: (
+    <>
+      <rect x={4} y={18} width={10} height={6} />
+      <path d="M18 4l6 3-3 6-6-3z" stroke={A} />
+      <path d="M14 18l4-8" strokeDasharray="2 2" />
+    </>
+  ),
+  measure: (
+    <>
+      <path d="M4 22c6-10 18-10 24 0" />
+      {[[9, 15], [16, 13], [23, 15]].map(([x, y]) => (
+        <path key={x} d={`M${x! - 2} ${y! - 2}l4 4M${x! + 2} ${y! - 2}l-4 4`} stroke={A} />
+      ))}
+    </>
+  ),
+  boundary: (
+    <>
+      <path d="M4 6h24M4 26h24M6 4v24M26 4v24" stroke="#8a96a6" />
+      <rect x={6} y={6} width={20} height={20} stroke={A} strokeWidth={2} />
+      <circle cx={16} cy={16} r={1.6} fill={Y} stroke="none" />
+    </>
+  ),
+  region: (
+    <>
+      <path d="M6 8h20v16H6z" fill="#e8f0fb" stroke={A} />
+      <circle cx={16} cy={16} r={4} />
+    </>
+  ),
+  mline: (
+    <>
+      <path d="M4 10h18v18" />
+      <path d="M4 16h12v12" />
+      <path d="M4 10v6M16 28h6" stroke={A} />
+    </>
+  ),
+  revcloud: (
+    <>
+      <path d="M8 10a3 3 0 0 1 5-2a3 3 0 0 1 6 0a3 3 0 0 1 5 2a3 3 0 0 1 0 6a3 3 0 0 1 0 6a3 3 0 0 1-5 2a3 3 0 0 1-6 0a3 3 0 0 1-5-2a3 3 0 0 1 0-6a3 3 0 0 1 0-6z" stroke={A} />
+    </>
+  ),
   divide: (
     <>
       <path d="M4 16h24" />

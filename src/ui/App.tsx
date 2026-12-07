@@ -549,7 +549,7 @@ function useGlobalKeys(app: AppHost, holder: { current: { escape(): boolean } | 
           s: () => app.run(e.shiftKey ? 'ENREGSOUS' : 'ENREG'),
           o: () => app.run('OUVRIR'),
           n: () => app.run('NOUVEAU'),
-          a: typed ? undefined : () => app.run('TOUTSEL'),
+          a: typed ? undefined : () => app.run(e.shiftKey ? 'SELGROUPE' : 'TOUTSEL'),
           c: typed || hasTextSelection() ? undefined : () => app.selection.size && app.run('COPIERPP'),
           x: typed ? undefined : () => app.selection.size && app.run('COUPERPP'),
           v: typed ? undefined : () => app.run('COLLERPP'),

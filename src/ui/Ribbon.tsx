@@ -87,6 +87,17 @@ const TABS: Tab[] = [
           { label: 'Spline', icon: 'spline', cmd: 'SPLINE' },
           { label: 'Hachures', icon: 'hatch', cmd: 'HACHURES' },
           { label: 'Point', icon: 'point', cmd: 'POINT' },
+          { label: 'Multiligne', icon: 'mline', cmd: 'MULTILIGNE', tip: 'Murs, cloisons, gaines : deux traits parallèles d’épaisseur donnée' },
+          {
+            label: 'Contour',
+            icon: 'boundary',
+            cmd: 'CONTOUR',
+            menu: [
+              { label: 'Contour (clic dans une zone)', icon: 'boundary', cmd: 'CONTOUR' },
+              { label: 'Région', icon: 'region', cmd: 'REGION' },
+            ],
+          },
+          { label: 'Nuage de révision', icon: 'revcloud', cmd: 'NUAGE' },
         ],
       },
       {
@@ -133,7 +144,29 @@ const TABS: Tab[] = [
           { label: 'Décomposer', icon: 'explode', cmd: 'DECOMPOS' },
           { label: 'Coupure', icon: 'break', cmd: 'COUPURE' },
           { label: 'Joindre', icon: 'join', cmd: 'JOINDRE' },
-          { label: 'Diviser', icon: 'divide', cmd: 'DIVISER' },
+          {
+            label: 'Diviser',
+            icon: 'divide',
+            cmd: 'DIVISER',
+            menu: [
+              { label: 'Diviser (n parts)', icon: 'divide', cmd: 'DIVISER' },
+              { label: 'Mesurer (intervalle)', icon: 'measure', cmd: 'MESURER' },
+            ],
+          },
+          { label: 'Modifier polyligne', icon: 'pedit', cmd: 'EDITPOLY' },
+          { label: 'Modifier longueur', icon: 'lengthen', cmd: 'MODIFLONG' },
+          { label: 'Aligner', icon: 'align', cmd: 'ALIGNER' },
+          {
+            label: 'Grouper',
+            icon: 'group',
+            cmd: ['GROUPE', 'C'],
+            menu: [
+              { label: 'Grouper', icon: 'group', cmd: ['GROUPE', 'C'] },
+              { label: 'Dégrouper', icon: 'group', cmd: 'DEGROUPER' },
+              { label: 'Liste des groupes', icon: 'group', cmd: ['GROUPE', 'L'] },
+              { label: 'Sélection par groupe', icon: 'group', cmd: 'SELGROUPE' },
+            ],
+          },
         ],
       },
       {

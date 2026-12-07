@@ -7,7 +7,7 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.10.0 — 7 décembre 2026
 
-Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides, styles de tracé.
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides, styles de tracé, outils 2D (polylignes, longueurs, murs, contours, nuages), groupes nommés et cycle de sélection.
 
 ### Plans 2D plus légers et plus rapides
 - **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
@@ -85,6 +85,19 @@ Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rend
 - Chaque présentation choisit son style (éditeur de présentation › Style de tracé) ; l’export PDF le propose aussi.
 - Palette Calques : colonne **Impr.** pour un calque visible à l’écran mais jamais imprimé (aussi écrit et relu dans les DXF/DWG).
 - Correction : les copies de blocs et les fonds de plan DXF/DWG sont maintenant imprimés dans les présentations et le PDF (estompage compris).
+
+### Outils 2D
+- **`EDITPOLY`** : ouvrir ou fermer une polyligne, joindre les lignes et arcs qui la prolongent, lisser en spline, délisser, inverser le sens, ajouter, supprimer ou déplacer un sommet ; une ligne ou un arc désigné devient une polyligne.
+- **`MODIFLONG`** : allonge ou raccourcit lignes, arcs et polylignes ouvertes de tant, en pourcentage, à une longueur totale ou à la souris, du côté cliqué.
+- **`ALIGNER`** : amène un point sur un autre puis une direction sur une autre, avec mise à l’échelle en option.
+- **`MESURER`** : points ou copies d’un bloc (alignés sur la courbe ou non) tous les *n* mm le long d’un objet. La mesure de distance entre deux points reste `DIST` (alias `DI`, `DISTANCE`).
+- **`CONTOUR`** : un clic dans une zone fermée crée sa polyligne (îlots compris) : surface d’une pièce, zone à hachurer, profil à extruder. **`REGION`** transforme des contours fermés en surfaces planes (aire, booléens, extrusion).
+- **`MULTILIGNE`** (alias `MUR`) : murs, cloisons et gaines en deux traits parallèles, épaisseur, calage haut, centre ou bas, extrémités fermées.
+- **`NUAGE`** : nuage de révision par rectangle, polygone ou objet existant, longueur d’arc et style calligraphie réglables.
+
+### Groupes et sélection
+- **`GROUPE`** : groupes nommés (avec description) ; un clic sur un membre sélectionne tout le groupe. Ajouter, retirer, renommer, rendre non sélectionnable, liste. **`DEGROUPER`** supprime le groupe. **`SELGROUPE`** ou **Ctrl+Maj+A** désactive provisoirement la sélection par groupe. Enregistrés dans le `.xcad`.
+- **Cycle de sélection** : quand des objets se superposent, cliquer à nouveau au même endroit passe à l’objet suivant (le numéro s’affiche, ex. 2/3).
 
 ## 1.9.1 — 30 novembre 2026
 

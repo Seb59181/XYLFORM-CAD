@@ -114,6 +114,8 @@ export interface Settings {
   propsWindow: boolean;
   /** Un clic sur un objet (hors commande) affiche ses Propriétés. */
   propsOnClick: boolean;
+  /** Cycle de sélection : un nouveau clic au même endroit désigne l’objet superposé suivant. */
+  selectionCycling: boolean;
   /**
    * Compensation des trous imprimés (mm sur le Ø) : ajoutée aux nouveaux trous de passage,
    * lamés, fraisés (PERCAGE) et aux trous des pièces de la bibliothèque. 0 = cotes exactes.
@@ -194,6 +196,7 @@ const DEFAULT_SETTINGS: Settings = {
   propsFloating: false,
   propsWindow: false,
   propsOnClick: true,
+  selectionCycling: true,
   holeComp: 0,
   threadMode: 'export',
   fileTabs: true,

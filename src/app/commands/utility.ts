@@ -382,7 +382,7 @@ const setvar = cmd(
 const distance = cmd(
   'DIST',
   'DIST',
-  ['DI', 'MESURER'],
+  ['DI', 'DISTANCE'],
   'Mesure la distance et l’angle entre deux points',
   async (ctx) => {
     const a = await getPoint(ctx, 'Spécifiez le premier point');
