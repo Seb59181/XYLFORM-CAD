@@ -5,7 +5,7 @@
 import type { CommandContext, Vec3 } from '../../core/commands';
 import type { DrawingSheet, DrawingView, Entity, NewEntity } from '../../core/document/Document';
 import type { AppHost } from '../AppHost';
-import { ensureDrawingLayers, LAYERS } from '../drawing';
+import { ensureDrawingLayers, LAYERS, paperSize } from '../drawing';
 import {
   bomEntities,
   bomRows,
@@ -130,7 +130,7 @@ const bom = cmd('BOM', 'NOMENCLATURE', ['NOM', 'PARTSLIST', 'LISTEPIECES'], 'Nom
   const k = sheet.k;
   // par défaut au-dessus du cartouche, aligné à droite du cadre
   const W = 154 * k, H = (rows.length + 1) * 7 * k;
-  const def = sheet.format ? { x: sheet.origin.x + (sheet.landscape ? ({ A4: 297, A3: 420, A2: 594, A1: 841, A0: 1189 } as const)[sheet.format] : ({ A4: 210, A3: 297, A2: 420, A1: 594, A0: 841 } as const)[sheet.format]) * k - 10 * k - W, y: sheet.origin.y + 42 * k, z: 0 } : null;
+  const def = sheet.format ? { x: sheet.origin.x + paperSize(sheet.format, sheet.landscape)[0] * k - 10 * k - W, y: sheet.origin.y + 42 * k, z: 0 } : null;
   const r = await getPointOrKeyword(ctx, def ? 'Coin inférieur gauche du tableau (Entrée = au-dessus du cartouche)' : 'Coin inférieur gauche du tableau', {
     allowNone: !!def,
     noRubberBand: true,

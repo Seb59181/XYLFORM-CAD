@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppHost } from '../app/AppHost';
 import { exportLayoutsPdf, printLayouts } from '../app/commands/layouts';
-import { paperSize } from '../app/drawing';
+import { PAPER_GROUPS, paperLabel, paperSize } from '../app/drawing';
 import {
   ensureProjections,
   fitViewport,
@@ -330,8 +330,14 @@ function PageSettings({ app, layout, patch, remove }: { app: AppHost; layout: Pr
       <div className="le-row2">
         <Field label="Format">
           <select value={layout.format} onChange={(e) => reformat(e.target.value as PaperFormat, layout.landscape)}>
-            {(['A4', 'A3', 'A2', 'A1', 'A0'] as const).map((f) => (
-              <option key={f}>{f}</option>
+            {PAPER_GROUPS.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.formats.map((f) => (
+                  <option key={f} value={f}>
+                    {paperLabel(f)}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </Field>

@@ -10,6 +10,7 @@ import { writePdf, type PdfPage } from '../../io/pdf';
 import type { AppHost } from '../AppHost';
 import { HlrCancelled, layoutPages, newLayout, printPages } from '../layouts';
 import { cmd } from './helpers';
+import { paperOptions } from '../drawing';
 
 const VIEW_SETS: Record<string, LayoutViewport['view'][]> = {
   plan: ['plan'],
@@ -32,11 +33,7 @@ const newPage = cmd('LAYOUTPAGE', 'MISEENPAGE', ['PRESENTATIONPAGE', 'NOUVPRES',
         type: 'select',
         value: 'A3',
         options: [
-          { value: 'A4', label: 'A4 (297 × 210)' },
-          { value: 'A3', label: 'A3 (420 × 297)' },
-          { value: 'A2', label: 'A2 (594 × 420)' },
-          { value: 'A1', label: 'A1 (841 × 594)' },
-          { value: 'A0', label: 'A0 (1189 × 841)' },
+          ...paperOptions(),
         ],
       },
       {

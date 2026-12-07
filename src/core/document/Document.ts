@@ -241,7 +241,14 @@ export interface DrawingView {
   detail?: { parent: string; center: Vec3; radius: number; scale: number; label: string; marks: string[] };
 }
 
-export type PaperFormat = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
+/**
+ * Formats de papier : série A (A5 à A0), formats allongés normalisés (A0×2, A1×3…) et
+ * longueurs de rouleau 1200 mm (traceur grand format), donnés en paysage (largeur × hauteur).
+ */
+export type PaperFormat =
+  | 'A5' | 'A4' | 'A3' | 'A2' | 'A1' | 'A0'
+  | 'A4x3' | 'A4x4' | 'A3x3' | 'A3x4' | 'A2x3' | 'A2x4' | 'A2x5' | 'A1x3' | 'A1x4' | 'A0x2' | 'A0x3'
+  | 'R1200x1500' | 'R1200x2000' | 'R1200x2500' | 'R1200x3000' | 'R1200x4000' | 'R1200x5000';
 
 /** Feuille de mise en plan : vues vraie grandeur, cadre et cartouche agrandis de 1/échelle. */
 export interface DrawingSheet {
