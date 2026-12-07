@@ -978,6 +978,10 @@ export class CadViewport {
       zMin = zc - sphere.radius;
       zMax = zc + sphere.radius;
     }
+    // vue parallèle : le plan de la grille reste entre les plans de découpe, même quand la cible
+    // est à une autre altitude (dessin importé avec des objets hors du plan XY)
+    const gd = this.grid.visible && cam instanceof THREE.OrthographicCamera ? this.grid.planeDepth : null;
+    if (gd !== null) (zMin = Math.min(zMin, gd)), (zMax = Math.max(zMax, gd));
     if (cam instanceof THREE.PerspectiveCamera) {
       // la grille s'estompe à 8 × la distance de la cible
       const far = Math.max(d * 12, zMax) * 1.05;
@@ -1104,8 +1108,8 @@ export class CadViewport {
         if (lm.isLineMaterial) lineMats.push({ m: lm, x: lm.resolution.x, y: lm.resolution.y }), lm.resolution.set(w, h);
       }
     });
-    this.updateClipping(cam, target);
     this.grid.update(cam, target);
+    this.updateClipping(cam, target);
     this.applySection();
     const pixel = cam instanceof THREE.OrthographicCamera ? (cam.top - cam.bottom) / cam.zoom / Math.max(h, 1) : (2 * cam.position.distanceTo(target) * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))) / Math.max(h, 1);
     this.ucsIcon.matrix.copy(this.ucs).multiply(new THREE.Matrix4().makeScale(50 * pixel, 50 * pixel, 50 * pixel));

@@ -72,6 +72,15 @@ const fragmentShader = /* glsl */ `
 export class AdaptiveGrid extends THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
   /** Pas minimal (GRIDUNIT). */
   baseStep = 1;
+  /**
+   * Profondeur du plan de la grille le long de la visée depuis la caméra (null : visée rasante).
+   * La cible de la caméra n'est pas toujours dans ce plan : zoom étendu sur un dessin dont des
+   * objets sont à une autre altitude (Z), plans importés à une élévation…
+   */
+  planeDepth: number | null = null;
+  private readonly tmpN = new THREE.Vector3();
+  private readonly tmpO = new THREE.Vector3();
+  private readonly tmpD = new THREE.Vector3();
 
   constructor() {
     super(
@@ -116,8 +125,15 @@ export class AdaptiveGrid extends THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMa
     const u = this.material.uniforms;
     u.uStep!.value = this.baseStep * Math.pow(10, Math.floor(level));
     u.uBlend!.value = level - Math.floor(level);
-    // en parallèle, la distance réelle de la caméra est arbitraire : on la ramène à l'échelle de la vue
-    u.uShift!.value = camera instanceof THREE.OrthographicCamera ? camera.position.distanceTo(target) - distance : 0;
+    // profondeur du plan de la grille (repère SCU parent) le long de la visée
+    const n = this.tmpN.set(0, 0, 1), o = this.tmpO.set(0, 0, 0);
+    if (this.parent) this.parent.updateMatrixWorld(), n.transformDirection(this.parent.matrixWorld), o.setFromMatrixPosition(this.parent.matrixWorld);
+    const dir = camera.getWorldDirection(this.tmpD);
+    const nd = n.dot(dir);
+    this.planeDepth = Math.abs(nd) > 1e-3 ? n.dot(o.sub(camera.position)) / nd : null;
+    // en parallèle, la distance réelle de la caméra est arbitraire : on la ramène à l'échelle de la
+    // vue, mesurée jusqu'au plan de la grille (et non jusqu'à la cible, qui peut en être loin)
+    u.uShift!.value = camera instanceof THREE.OrthographicCamera ? (this.planeDepth ?? camera.position.distanceTo(target)) - distance : 0;
     u.uFadeDistance!.value = distance * 8;
     const size = distance * 20;
     const local = this.parent ? this.parent.worldToLocal(target.clone()) : target;

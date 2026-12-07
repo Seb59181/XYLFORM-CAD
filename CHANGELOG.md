@@ -5,6 +5,15 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.11.1 — 7 décembre 2026
+
+Xylform CAD 1.11.1 : correctif de la grille.
+
+### Correction
+- **La grille ne s'affichait plus** sur certains plans importés (DWG/DXF) dont des objets ne sont pas à Z = 0 : après un zoom étendu, la vue était centrée à l'altitude moyenne du dessin et la grille, restée dans le plan XY, était estompée ou coupée. Son fondu et les plans de découpe de la vue se calculent maintenant par rapport au plan de la grille.
+
+---
+
 ## 1.11.0 — 7 décembre 2026
 
 Xylform CAD 1.11.0 : module métier optionnel pour le génie climatique, la plomberie et l'électricité du bâtiment. Il s'active dans les Options ; désactivé, rien n'en est visible.
