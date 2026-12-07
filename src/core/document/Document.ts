@@ -195,7 +195,7 @@ export function placePrimitive(p: PrimitiveDef | undefined, m: Affine): Primitiv
 /** Opérations du noyau qui créent un corps à partir de rien (premier élément d'un historique). */
 export type CreateOp = Extract<KernelOp, { op: 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'pyramid' | 'extrude' | 'revolve' | 'sweep' | 'loft' | 'extrudeRegions' | 'sheetMetal' }>;
 /** Opérations qui modifient la forme courante (`shapeId` remplacé à la reconstruction). */
-export type ModifyOp = Extract<KernelOp, { op: 'fillet' | 'chamfer' | 'shell' | 'pressPull' | 'thicken' }>;
+export type ModifyOp = Extract<KernelOp, { op: 'fillet' | 'chamfer' | 'shell' | 'pressPull' | 'thicken' | 'faceEdit' }>;
 
 /**
  * Étape de l'historique paramétrique d'un corps (une chronologie des opérations) : rejouer les

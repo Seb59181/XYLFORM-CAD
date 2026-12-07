@@ -39,6 +39,8 @@ function exec(k: OccKernel, r: KernelRequest): unknown {
     case 'chamfer': return k.chamfer(r.shapeId, r.edges, r.distance);
     case 'shell': return k.shell(r.shapeId, r.faces, r.thickness);
     case 'pressPull': return k.pressPull(r.shapeId, r.face, r.distance);
+    case 'faceEdit': return k.faceEdit(r);
+    case 'copyFaces': return k.copyFaces(r.shapeId, r.faces, r.vector);
     case 'transform': return k.transform(r.shapeId, r.matrix);
     case 'display': return k.display(r.shapeId);
     case 'exportMesh': return k.exportMesh(r.shapeIds, r.linearDeflection, r.angularDeflectionDeg);

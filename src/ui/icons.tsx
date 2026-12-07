@@ -188,6 +188,34 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M14 13h10M19 8c-2 3-2 7 0 10M19 8c2 3 2 7 0 10" stroke={A} strokeWidth={0.8} />
     </>
   ),
+  'face-delete': (
+    <>
+      <path d="M5 12l9-5 13 5-9 5z" fill="#e8f0fb" stroke="#8a96a6" />
+      <path d="M5 12v10l13 5V17M18 27l9-5V12" stroke="#8a96a6" />
+      <path d="M12 9.5l9 5.5M21 9.5l-9 5.5" stroke="#e5484d" strokeWidth={1.6} />
+    </>
+  ),
+  'face-move': (
+    <>
+      <path d="M5 14v10l12 4V18zM17 18l10-4v10l-10 4" stroke="#8a96a6" />
+      <path d="M5 14l10-4 12 4-10 4z" fill="#dce9f7" stroke={A} />
+      <path d="M16 9V3M13.5 5.5L16 3l2.5 2.5" stroke={A} />
+    </>
+  ),
+  'face-offset': (
+    <>
+      <path d="M5 16v8l12 4V20zM17 20l10-4v8l-10 4" stroke="#8a96a6" />
+      <path d="M5 16l10-4 12 4-10 4z" stroke="#8a96a6" />
+      <path d="M5 9l10-4 12 4-10 4z" fill="#dce9f7" stroke={A} strokeDasharray="2 1.5" />
+    </>
+  ),
+  'face-taper': (
+    <>
+      <path d="M6 27h20L22 6H10z" fill="#e8f0fb" stroke="#8a96a6" />
+      <path d="M10 6L6 27" stroke={A} strokeWidth={1.6} />
+      <path d="M10 6v21" stroke="#8a96a6" strokeDasharray="2 2" />
+    </>
+  ),
   field: (
     <>
       <rect x={4} y={9} width={24} height={14} rx={2} fill="#e8f0fb" stroke="#8a96a6" />

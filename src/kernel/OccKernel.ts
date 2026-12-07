@@ -886,6 +886,236 @@ export class OccKernel {
     }
   }
 
+  // =========================================================================
+  // Édition de faces
+  // =========================================================================
+
+  private facesOf(shape: any, ids: number[]): any[] {
+    const oc = this.oc;
+    if (!ids.length) throw new KernelError('Aucune face choisie.');
+    const map = this.indexedMap(shape, 'FACE');
+    return [...new Set(ids)].map((i) => {
+      if (i < 0 || i >= map.Size()) throw new KernelError(`Face ${i} inexistante.`);
+      return oc.TopoDS.Face_1(map.FindKey(i + 1));
+    });
+  }
+
+  /** Normale extérieure d'une face plane, null sinon. */
+  private planeNormal(f: any): Vec3 | null {
+    const oc = this.oc;
+    const surf = new oc.BRepAdaptor_Surface_2(f, true);
+    let n: Vec3 | null = null;
+    if (surf.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_Plane) {
+      const d = surf.Plane().Axis().Direction();
+      const s = f.Orientation_1() === oc.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
+      n = { x: d.X() * s, y: d.Y() * s, z: d.Z() * s };
+    }
+    surf.delete();
+    return n;
+  }
+
+  /** Suppression de faces (congés, chanfreins, trous, bossages) : les faces voisines se prolongent. */
+  private defeature(shape: any, faces: any[]): any {
+    const oc = this.oc;
+    const algo = new oc.BRepAlgoAPI_Defeaturing();
+    algo.SetShape(shape);
+    for (const f of faces) algo.AddFaceToRemove(f);
+    algo.SetRunParallel(false);
+    algo.Build(this.progress());
+    if (!algo.IsDone() || algo.HasErrors()) {
+      algo.delete();
+      throw new KernelError('Ces faces ne peuvent pas être supprimées : les faces voisines ne se referment pas (choisissez toutes les faces d’un trou, d’un congé ou d’un bossage).');
+    }
+    const out = algo.Shape();
+    algo.delete();
+    if (this.solidCount(out) === 0) throw new KernelError('Suppression de faces : résultat vide.');
+    return out;
+  }
+
+  private rawBool(kind: 'cut' | 'fuse', a: any, b: any): any {
+    const oc = this.oc;
+    const algo = kind === 'cut' ? new oc.BRepAlgoAPI_Cut_3(a, b, this.progress()) : new oc.BRepAlgoAPI_Fuse_3(a, b, this.progress());
+    if (algo.HasErrors()) throw new KernelError('Le noyau n’a pas pu calculer l’opération booléenne.');
+    const out = algo.Shape();
+    algo.delete();
+    return out;
+  }
+
+  private unified(shape: any): any {
+    const unify = new this.oc.ShapeUpgrade_UnifySameDomain_2(shape, true, true, false);
+    unify.SetLinearTolerance(1e-6);
+    unify.SetAngularTolerance(1e-4);
+    unify.Build();
+    return unify.Shape();
+  }
+
+  /** Centre et aire d'une face. */
+  private faceCentroid(f: any): { c: Vec3; area: number } {
+    const oc = this.oc;
+    const props = new oc.GProp_GProps_1();
+    oc.BRepGProp.SurfaceProperties_1(f, props, false, false);
+    const g = props.CentreOfMass();
+    const out = { c: { x: g.X(), y: g.Y(), z: g.Z() }, area: props.Mass() };
+    props.delete();
+    return out;
+  }
+
+  /**
+   * Décale des faces planes le long de leur normale, une à une sur le résultat précédent : la
+   * face suivante est retrouvée par son plan (elle a pu grandir), les coins se remplissent.
+   */
+  private offsetPlanar(shape: any, faces: any[], d: number): any {
+    const oc = this.oc;
+    if (!Number.isFinite(d) || Math.abs(d) < 1e-9) throw new KernelError('Distance nulle.');
+    const planes = faces.map((f) => {
+      const n = this.planeNormal(f);
+      if (!n) throw new KernelError('Décaler : seules les faces planes se décalent (pour un trou ou un cylindre, utilisez Déplacer ou Supprimer).');
+      const { c } = this.faceCentroid(f);
+      return { n, k: n.x * c.x + n.y * c.y + n.z * c.z, c };
+    });
+    let res = shape;
+    for (const [i, pl] of planes.entries()) {
+      // première face : celle choisie ; suivantes : la plus grande face du même plan, côté choisi
+      let face = i === 0 ? faces[0] : null;
+      if (!face) {
+        const map = this.indexedMap(res, 'FACE');
+        let best = -1;
+        for (let j = 1; j <= map.Size(); j++) {
+          const f = oc.TopoDS.Face_1(map.FindKey(j));
+          const n = this.planeNormal(f);
+          if (!n || n.x * pl.n.x + n.y * pl.n.y + n.z * pl.n.z < 1 - 1e-7) continue;
+          const g = this.faceCentroid(f);
+          if (Math.abs(n.x * g.c.x + n.y * g.c.y + n.z * g.c.z - pl.k) > 1e-6 * (1 + Math.abs(pl.k))) continue;
+          const dist = Math.hypot(g.c.x - pl.c.x, g.c.y - pl.c.y, g.c.z - pl.c.z);
+          const score = g.area / (1 + dist);
+          if (score > best) {
+            best = score;
+            face = f;
+          }
+        }
+        if (!face) continue; // face absorbée par un décalage précédent
+      }
+      const prism = new oc.BRepPrimAPI_MakePrism_1(face, new oc.gp_Vec_4(pl.n.x * d, pl.n.y * d, pl.n.z * d), false, true);
+      res = this.unified(this.rawBool(d > 0 ? 'fuse' : 'cut', res, prism.Shape()));
+      prism.delete();
+      if (this.solidCount(res) === 0) throw new KernelError('Décaler : le résultat est vide (distance trop grande).');
+    }
+    return res;
+  }
+
+  faceEdit(r: Extract<import('./protocol').KernelRequest, { op: 'faceEdit' }>): SolidResult {
+    const oc = this.oc;
+    const shape = this.get(r.shapeId);
+    const faces = this.facesOf(shape, r.faces);
+    const vec = (v: Vec3 | undefined, what: string) => {
+      if (!v || !Number.isFinite(v.x + v.y + v.z)) throw new KernelError(`${what} manquant.`);
+      return v;
+    };
+    switch (r.mode) {
+      case 'delete':
+        return this.finish(this.unified(this.defeature(shape, faces)));
+      case 'offset':
+        return this.finish(this.offsetPlanar(shape, faces, r.distance ?? 0));
+      case 'taper': {
+        const dir = vec(r.dir, 'Direction de dépouille'), o = vec(r.origin, 'Point du plan neutre');
+        const a = ((r.angleDeg ?? 0) * Math.PI) / 180;
+        if (Math.abs(a) < 1e-9) throw new KernelError('Angle de dépouille nul.');
+        const draft = new oc.BRepOffsetAPI_DraftAngle_2(shape);
+        const d = new oc.gp_Dir_4(dir.x, dir.y, dir.z);
+        const pln = new oc.gp_Pln_3(new oc.gp_Pnt_3(o.x, o.y, o.z), d);
+        for (const f of faces) {
+          draft.Add(f, d, a, pln, true);
+          if (!draft.AddDone()) {
+            draft.delete();
+            throw new KernelError('Dépouille impossible sur cette face (face parallèle à la direction ou voisines incompatibles).');
+          }
+        }
+        draft.Build(this.progress());
+        if (!draft.IsDone()) {
+          draft.delete();
+          throw new KernelError('Dépouille impossible : angle trop grand pour la géométrie.');
+        }
+        const out = draft.Shape();
+        draft.delete();
+        return this.finish(out);
+      }
+      case 'move':
+      case 'rotate': {
+        const t = new oc.gp_Trsf_1();
+        if (r.mode === 'move') {
+          const v = vec(r.vector, 'Déplacement');
+          t.SetTranslation_1(new oc.gp_Vec_4(v.x, v.y, v.z));
+        } else {
+          const o = vec(r.origin, 'Point de l’axe'), d = vec(r.dir, 'Direction de l’axe');
+          t.SetRotation_1(new oc.gp_Ax1_2(new oc.gp_Pnt_3(o.x, o.y, o.z), new oc.gp_Dir_4(d.x, d.y, d.z)), ((r.angleDeg ?? 0) * Math.PI) / 180);
+        }
+        const moved = (s: any) => {
+          const tr = new oc.BRepBuilderAPI_Transform_2(s, t, true);
+          const out = tr.Shape();
+          tr.delete();
+          return out;
+        };
+        // faces planes déplacées le long de leur normale (côté d'une boîte, dessus d'un bossage) : décalage
+        if (r.mode === 'move') {
+          const v = r.vector!;
+          const L = Math.hypot(v.x, v.y, v.z);
+          if (L < 1e-12) throw new KernelError('Déplacement nul.');
+          const ns = faces.map((f) => this.planeNormal(f));
+          if (ns.every((n) => !!n)) {
+            const ds = ns.map((n) => v.x * n!.x + v.y * n!.y + v.z * n!.z);
+            if (ds.every((d) => Math.abs(Math.abs(d) - L) < 1e-9 * Math.max(1, L)) && ds.every((d) => Math.abs(d - ds[0]!) < 1e-9 * Math.max(1, L))) return this.finish(this.offsetPlanar(shape, faces, ds[0]!));
+          }
+        }
+        try {
+          // la forme bordée par les faces (trou, bossage, poche) est enlevée puis reposée ailleurs
+          const base = this.defeature(shape, faces);
+          const total = Math.abs(this.volumeOf(shape)) + Math.abs(this.volumeOf(base));
+          const tiny = 1e-9 * total + 1e-12;
+          const added = this.rawBool('cut', shape, base);
+          const removed = this.rawBool('cut', base, shape);
+          let res = base;
+          if (Math.abs(this.volumeOf(removed)) > tiny) res = this.rawBool('cut', res, moved(removed));
+          if (Math.abs(this.volumeOf(added)) > tiny) res = this.rawBool('fuse', res, moved(added));
+          else if (Math.abs(this.volumeOf(removed)) <= tiny) throw new KernelError('Ces faces ne bordent pas une forme déplaçable : choisissez toutes les faces d’un trou, d’une poche ou d’un bossage.');
+          if (this.solidCount(res) === 0) throw new KernelError('Déplacement de faces : résultat vide.');
+          return this.finish(this.unified(res));
+        } catch (e) {
+          // face plane d'un bord (côté d'une boîte…) : déplacée le long de sa normale
+          if (r.mode === 'move' && faces.every((f) => this.planeNormal(f))) {
+            const v = r.vector!;
+            const ds = faces.map((f) => {
+              const n = this.planeNormal(f)!;
+              return v.x * n.x + v.y * n.y + v.z * n.z;
+            });
+            const d = ds[0]!;
+            if (Math.abs(d) > 1e-9 && ds.every((x) => Math.abs(x - d) < 1e-9 * Math.max(1, Math.abs(d)))) return this.finish(this.offsetPlanar(shape, faces, d));
+          }
+          throw e;
+        }
+      }
+    }
+    throw new KernelError('Édition de faces inconnue.');
+  }
+
+  /** Copie de faces en surface (coque ouverte), déplacée de `vector`. */
+  copyFaces(shapeId: string, ids: number[], vector: Vec3): SolidResult {
+    const oc = this.oc;
+    const faces = this.facesOf(this.get(shapeId), ids);
+    const sew = new oc.BRepBuilderAPI_Sewing(1e-6, true, true, true, false);
+    for (const f of faces) sew.Add(f);
+    sew.Perform(this.progress());
+    let shape = sew.SewedShape();
+    sew.delete();
+    if (Math.hypot(vector.x, vector.y, vector.z) > 0) {
+      const t = new oc.gp_Trsf_1();
+      t.SetTranslation_1(new oc.gp_Vec_4(vector.x, vector.y, vector.z));
+      const tr = new oc.BRepBuilderAPI_Transform_2(shape, t, true);
+      shape = tr.Shape();
+      tr.delete();
+    }
+    return this.finish(shape, [], undefined, true);
+  }
+
   transform(shapeId: string, m: Affine): SolidResult {
     const oc = this.oc;
     const mb = this.meshes.get(shapeId);

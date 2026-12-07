@@ -424,6 +424,18 @@ export const MENUS: MenuDef[] = [
         ],
       },
       {
+        label: 'Faces de solides',
+        only3d: true,
+        children: [
+          { label: 'Supprimer des faces', cmd: 'SUPPRFACE', icon: 'face-delete' },
+          { label: 'Déplacer des faces', cmd: 'DEPLACERFACE', icon: 'face-move' },
+          { label: 'Tourner des faces', cmd: 'ROTATIONFACE' },
+          { label: 'Décaler des faces', cmd: 'DECALERFACE', icon: 'face-offset' },
+          { label: 'Dépouille', cmd: 'DEPOUILLE', icon: 'face-taper' },
+          { label: 'Copier des faces', cmd: 'COPIERFACE' },
+        ],
+      },
+      {
         label: 'Opérations booléennes',
         only3d: true,
         children: [

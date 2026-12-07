@@ -559,6 +559,17 @@ const TABS: Tab[] = [
           { label: 'Convertir en solide', icon: 'convsolid', cmd: 'CONVSOLIDE', tip: 'Corps maillé importé (STL/3MF) → vrai solide : raccords, coque, appuyer/tirer deviennent possibles' },
         ],
       },
+      {
+        title: 'Faces',
+        small: [
+          { label: 'Supprimer', icon: 'face-delete', cmd: 'SUPPRFACE', tip: 'Supprime un congé, un chanfrein, un trou ou un bossage : les faces voisines se referment' },
+          { label: 'Déplacer', icon: 'face-move', cmd: 'DEPLACERFACE', tip: 'Déplace un trou, une poche, un bossage, ou fait avancer une face plane' },
+          { label: 'Tourner', icon: 'rotate3d', cmd: 'ROTATIONFACE', tip: 'Tourne un trou, une poche ou un bossage autour d’un axe' },
+          { label: 'Décaler', icon: 'face-offset', cmd: 'DECALERFACE', tip: 'Décale des faces planes le long de leur normale' },
+          { label: 'Dépouille', icon: 'face-taper', cmd: 'DEPOUILLE', tip: 'Incline des faces d’un angle par rapport à la direction de démoulage' },
+          { label: 'Copier', icon: 'copy', cmd: 'COPIERFACE', tip: 'Copie des faces en surface' },
+        ],
+      },
     ],
   },
   {

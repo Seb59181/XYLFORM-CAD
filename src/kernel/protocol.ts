@@ -56,6 +56,14 @@ export type KernelOp =
   | { op: 'shell'; shapeId: string; faces: number[]; thickness: number }
   /** Appuyer/tirer : face plane déplacée de `distance` le long de sa normale extérieure. */
   | { op: 'pressPull'; shapeId: string; face: number; distance: number }
+  /**
+   * Édition de faces : supprimer (congés, trous, bossages), déplacer ou tourner (la forme qu'elles
+   * bordent suit), décaler (faces planes, le long de leur normale), dépouille (angle par rapport à
+   * la direction de démoulage `dir`, plan neutre par `origin`).
+   */
+  | { op: 'faceEdit'; shapeId: string; faces: number[]; mode: 'delete' | 'move' | 'rotate' | 'offset' | 'taper'; vector?: Vec3; origin?: Vec3; dir?: Vec3; angleDeg?: number; distance?: number }
+  /** Copie de faces : nouvelle surface (coque ouverte), déplacée de `vector`. */
+  | { op: 'copyFaces'; shapeId: string; faces: number[]; vector: Vec3 }
   | { op: 'transform'; shapeId: string; matrix: Affine }
   | { op: 'display'; shapeId: string }
   | { op: 'exportMesh'; shapeIds: string[]; linearDeflection: number; angularDeflectionDeg: number }
