@@ -369,8 +369,12 @@ export class RayTracer implements RaytraceJob {
     vp.modelRoot.traverseVisible((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.userData.handle || m.userData.outline || Array.isArray(m.material)) return;
-      const mat = m.material as THREE.MeshStandardMaterial;
-      if (!mat.isMeshStandardMaterial) return;
+      let mat = m.material as THREE.MeshStandardMaterial;
+      // style d'affichage sans matériau physique (technique, ombré…) : couleur de l'objet, mat
+      if (!mat.isMeshStandardMaterial) {
+        const c = (m.material as THREE.MeshBasicMaterial).color;
+        mat = new THREE.MeshStandardMaterial({ color: c ? c.clone() : 0xcccccc, roughness: 0.6 });
+      }
       solids.push({ mesh: m, mat });
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
       box.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld));
