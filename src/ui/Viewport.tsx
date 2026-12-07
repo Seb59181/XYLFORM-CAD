@@ -53,6 +53,16 @@ export function Viewport() {
     const it = new Interaction(app, vp, scene);
     vp.grid.visible = app.settings.grid;
     vp.setGridUnit(app.settings.gridUnit);
+    let lookKey = '';
+    const applyLook = () => {
+      const a = app.settings.appearance;
+      const bg = app.settings.workspace === '2d' ? a.bg2d : a.bg3d;
+      const key = `${bg}|${a.gridColor}|${a.gridIntensity}`;
+      if (key === lookKey) return;
+      lookKey = key;
+      vp.setAppearance(bg, a.gridColor, a.gridIntensity);
+    };
+    applyLook();
     const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z);
     const detectView = () => {
       const dir = new THREE.Vector3().subVectors(vp.activeCamera.position, vp.controls.target).normalize();
@@ -175,6 +185,7 @@ export function Viewport() {
     let section: { origin: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number } } | null = null;
     const offSettings = app.on('settings', () => {
       vp.grid.visible = app.settings.grid;
+      applyLook();
       vp.requestRender();
     });
     vp.renderer.domElement.style.cursor = 'none';
@@ -274,9 +285,21 @@ function Marker({ kind, x, y }: { kind: SnapKind; x: number; y: number }) {
   }
 }
 
+/** Réticule selon PERSONNALISER › Apparence : couleur (auto = contraste avec le fond), longueur, cible. */
+function crosshairLook(app: ReturnType<typeof useApp>): { color: string; arm: number; pb: number } {
+  const a = app.settings.appearance;
+  const bg = (app.settings.workspace === '2d' ? a.bg2d : a.bg3d) || (app.settings.visualStyle === 'technical' ? '#ffffff' : '#212830');
+  const c = new THREE.Color(bg);
+  const light = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45;
+  const size = Math.max(2, Math.min(100, a.crosshairSize || 100));
+  return { color: a.crosshairColor || (light ? '#1c2530' : '#e6edf3'), arm: size >= 100 ? 4000 : size * 20, pb: Math.max(2, Math.min(15, a.pickbox || 5)) };
+}
+
 function Overlay() {
   const it = useInteraction();
+  const app = useHost(['settings']);
   if (!it) return null;
+  const look = crosshairLook(app);
   const st = it.state;
   const c = st.cursor;
   return (
@@ -294,10 +317,10 @@ function Overlay() {
         />
       )}
       {c && st.crosshair && (
-        <g stroke="#e6edf3" strokeWidth={1} shapeRendering="crispEdges">
-          <path d={`M${c.x - 2000} ${c.y + 0.5}H${c.x - (st.pickbox ? 6 : 0)}M${c.x + (st.pickbox ? 6 : 0)} ${c.y + 0.5}H${c.x + 2000}`} strokeOpacity={0.85} />
-          <path d={`M${c.x + 0.5} ${c.y - 2000}V${c.y - (st.pickbox ? 6 : 0)}M${c.x + 0.5} ${c.y + (st.pickbox ? 6 : 0)}V${c.y + 2000}`} strokeOpacity={0.85} />
-          {st.pickbox && <rect x={c.x - 5.5} y={c.y - 5.5} width={11} height={11} fill="none" />}
+        <g stroke={look.color} strokeWidth={1} shapeRendering="crispEdges">
+          <path d={`M${c.x - look.arm} ${c.y + 0.5}H${c.x - (st.pickbox ? look.pb + 1 : 0)}M${c.x + (st.pickbox ? look.pb + 1 : 0)} ${c.y + 0.5}H${c.x + look.arm}`} strokeOpacity={0.85} />
+          <path d={`M${c.x + 0.5} ${c.y - look.arm}V${c.y - (st.pickbox ? look.pb + 1 : 0)}M${c.x + 0.5} ${c.y + (st.pickbox ? look.pb + 1 : 0)}V${c.y + look.arm}`} strokeOpacity={0.85} />
+          {st.pickbox && <rect x={c.x - look.pb - 0.5} y={c.y - look.pb - 0.5} width={2 * look.pb + 1} height={2 * look.pb + 1} fill="none" />}
         </g>
       )}
       {st.guides.map((g, i) => (

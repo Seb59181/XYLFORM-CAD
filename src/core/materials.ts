@@ -6,12 +6,14 @@
 export interface RenderMaterial {
   id: string;
   label: string;
-  group: 'Métaux' | 'Plastiques' | 'Autres';
+  group: 'Métaux' | 'Plastiques' | 'Peintures' | 'Autres';
   /** Couleur propre ; absente = couleur de l'objet. */
   color?: string;
   metalness: number;
   roughness: number;
   clearcoat?: number;
+  /** Rugosité du vernis (0 = miroir) ; 0,15 par défaut. */
+  clearcoatRoughness?: number;
   opacity?: number;
   /**
    * Lancer de rayons : part de lumière qui traverse la matière (verre, plastique translucide),
@@ -40,6 +42,16 @@ export const MATERIALS: RenderMaterial[] = [
   { id: 'petg', label: 'PETG translucide', group: 'Plastiques', metalness: 0, roughness: 0.12, clearcoat: 0.8, opacity: 0.6, transmission: 0.9, ior: 1.57, attenuation: 0.6 },
   { id: 'resin', label: 'Résine', group: 'Plastiques', metalness: 0, roughness: 0.3, clearcoat: 1 },
   { id: 'rubber', label: 'Caoutchouc', group: 'Plastiques', color: '#1d1f22', metalness: 0, roughness: 0.95 },
+  // peintures : couleur de l'objet, du mat au laqué (rugosité et vernis croissants)
+  { id: 'paint-matte', label: 'Peinture mate', group: 'Peintures', metalness: 0, roughness: 0.9 },
+  { id: 'paint-velvet', label: 'Peinture velours', group: 'Peintures', metalness: 0, roughness: 0.7 },
+  { id: 'paint-satin', label: 'Peinture satinée', group: 'Peintures', metalness: 0, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.45 },
+  { id: 'paint-semigloss', label: 'Peinture semi-brillante', group: 'Peintures', metalness: 0, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.25 },
+  { id: 'paint-gloss', label: 'Peinture brillante', group: 'Peintures', metalness: 0, roughness: 0.18, clearcoat: 0.8, clearcoatRoughness: 0.08 },
+  { id: 'paint-lacquer', label: 'Laque (effet miroir)', group: 'Peintures', metalness: 0, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.02 },
+  { id: 'paint-metallic', label: 'Peinture métallisée vernie', group: 'Peintures', metalness: 0.65, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.04 },
+  { id: 'paint-powder', label: 'Thermolaquage (peinture poudre)', group: 'Peintures', metalness: 0, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.35 },
+  { id: 'paint-epoxy', label: 'Résine époxy de sol', group: 'Peintures', metalness: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.1 },
   { id: 'glass', label: 'Verre', group: 'Autres', color: '#dff0ff', metalness: 0, roughness: 0.02, clearcoat: 1, opacity: 0.25, transmission: 1, ior: 1.5, attenuation: 3 },
   { id: 'frosted', label: 'Verre dépoli', group: 'Autres', color: '#eef4f8', metalness: 0, roughness: 0.3, opacity: 0.45, transmission: 1, ior: 1.5, attenuation: 3 },
   { id: 'emissive', label: 'Matière lumineuse (LED, néon)', group: 'Autres', metalness: 0, roughness: 0.5, emissive: 4 },

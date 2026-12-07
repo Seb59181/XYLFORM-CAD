@@ -4,7 +4,7 @@
  * préférences de l'application.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { AppHost } from '../app/AppHost';
+import { DEFAULT_APPEARANCE, type AppHost } from '../app/AppHost';
 import { Icon } from './icons';
 import { ribbonCommands } from './Ribbon';
 import { BUILTIN, comboOf, comboProblem } from './shortcuts';
@@ -106,20 +106,25 @@ function Shortcuts({ app }: { app: AppHost }) {
   );
 }
 
-function CustomTab({ app }: { app: AppHost }) {
-  const tab = app.settings.customTab;
+function CustomTab({ app, which = 'customTab' }: { app: AppHost; which?: 'customTab' | 'customMenu' }) {
+  const tab = app.settings[which];
+  const menu = which === 'customMenu';
   const cat = ribbonCommands();
   const [pick, setPick] = useState('');
   const [other, setOther] = useState('');
-  const set = (items: string[], label = tab.label) => app.set('customTab', { label, items });
+  const set = (items: string[], label = tab.label) => app.set(which, { label, items });
   const add = (c: string) => c && !tab.items.includes(c) && set([...tab.items, c]);
   const labelOf = (c: string) => cat.find((x) => x.cmd === c)?.label ?? c;
   const tabs = [...new Set(cat.map((c) => c.tab))];
   return (
     <div className="cz-sec">
-      <p className="pp-hint">L’onglet apparaît à droite des autres dès qu’il contient une commande. Astuce : clic droit sur n’importe quel bouton du ruban → « Ajouter à {tab.label} ».</p>
+      <p className="pp-hint">
+        {menu
+          ? 'Le menu apparaît dans la barre de menus, avant « Aide », dès qu’il contient une commande. Une commande peut être suivie de ses réponses (ex. « CERCLE 2P », « VUE Dessus »).'
+          : `L’onglet apparaît à droite des autres dès qu’il contient une commande. Astuce : clic droit sur n’importe quel bouton du ruban → « Ajouter à ${tab.label} ».`}
+      </p>
       <div className="cz-add">
-        <span className="cz-lbl">Nom de l’onglet</span>
+        <span className="cz-lbl">{menu ? 'Nom du menu' : 'Nom de l’onglet'}</span>
         <input className="pp-input" value={tab.label} onChange={(e) => set(tab.items, e.target.value)} />
       </div>
       <div className="cz-add">
@@ -149,7 +154,7 @@ function CustomTab({ app }: { app: AppHost }) {
         </button>
       </div>
       <div className="cz-add">
-        <CommandInput app={app} id="cz-cmds2" value={other} onChange={setOther} />
+        <CommandInput app={app} id={menu ? 'cz-cmds3' : 'cz-cmds2'} value={other} onChange={setOther} />
         <button
           disabled={!commandOk(app, other)}
           onClick={() => {
@@ -179,15 +184,88 @@ function CustomTab({ app }: { app: AppHost }) {
             </div>
           ))
         ) : (
-          <p className="pp-hint">Onglet vide (masqué).</p>
+          <p className="pp-hint">{menu ? 'Menu vide (masqué).' : 'Onglet vide (masqué).'}</p>
         )}
       </div>
     </div>
   );
 }
 
+const BG_PRESETS: { label: string; value: string }[] = [
+  { label: 'Anthracite (par défaut)', value: '' },
+  { label: 'Noir', value: '#000000' },
+  { label: 'Bleu nuit', value: '#0f1a2b' },
+  { label: 'Gris foncé', value: '#33383f' },
+  { label: 'Gris moyen', value: '#6b7178' },
+  { label: 'Gris clair', value: '#d9dde2' },
+  { label: 'Blanc', value: '#ffffff' },
+];
+
+/** Couleur : liste de teintes proposées + nuancier libre ; vide = automatique. */
+function ColorField({ label, value, onChange, presets, auto = 'Automatique' }: { label: string; value: string; onChange: (v: string) => void; presets?: { label: string; value: string }[]; auto?: string }) {
+  const list = presets ?? [{ label: auto, value: '' }];
+  const known = list.some((p) => p.value === value);
+  return (
+    <div className="cz-add">
+      <span className="cz-lbl">{label}</span>
+      <select className="pp-input" value={known ? value : 'custom'} onChange={(e) => e.target.value !== 'custom' && onChange(e.target.value)}>
+        {list.map((p) => (
+          <option key={p.label} value={p.value}>
+            {p.label}
+          </option>
+        ))}
+        <option value="custom">{known ? 'Autre couleur…' : `Personnalisée (${value})`}</option>
+      </select>
+      <input type="color" value={value || '#212830'} title="Choisir une couleur" onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function AppearancePage({ app }: { app: AppHost }) {
+  const a = app.settings.appearance;
+  const set = (p: Partial<typeof a>) => app.set('appearance', { ...a, ...p });
+  return (
+    <div className="cz-sec">
+      <p className="pp-hint">Couleurs de la zone de dessin et de l’interface. « Automatique » choisit une teinte lisible sur le fond.</p>
+      <ColorField label="Fond en 2D" value={a.bg2d} presets={BG_PRESETS} onChange={(v) => set({ bg2d: v })} />
+      <ColorField label="Fond en 3D" value={a.bg3d} presets={BG_PRESETS} onChange={(v) => set({ bg3d: v })} />
+      <ColorField label="Lignes de la grille" value={a.gridColor} onChange={(v) => set({ gridColor: v })} />
+      <div className="cz-add">
+        <span className="cz-lbl">Intensité de la grille</span>
+        <input type="range" min={20} max={300} step={10} value={a.gridIntensity} onChange={(e) => set({ gridIntensity: Number(e.target.value) })} />
+        <span>{a.gridIntensity} %</span>
+      </div>
+      <ColorField label="Réticule (curseur)" value={a.crosshairColor} onChange={(v) => set({ crosshairColor: v })} />
+      <div className="cz-add">
+        <span className="cz-lbl">Taille du réticule</span>
+        <input type="range" min={2} max={100} step={1} value={a.crosshairSize} onChange={(e) => set({ crosshairSize: Number(e.target.value) })} />
+        <span>{a.crosshairSize >= 100 ? 'toute la vue' : `${a.crosshairSize} %`}</span>
+      </div>
+      <div className="cz-add">
+        <span className="cz-lbl">Cible de sélection</span>
+        <input type="range" min={2} max={15} step={1} value={a.pickbox} onChange={(e) => set({ pickbox: Number(e.target.value) })} />
+        <span>{a.pickbox * 2 + 1} px</span>
+      </div>
+      <ColorField label="Objets sélectionnés" value={a.selectColor} auto="Bleu (par défaut)" onChange={(v) => set({ selectColor: v })} />
+      <ColorField label="Couleur d’accent" value={a.accent} auto="Bleu (par défaut)" onChange={(v) => set({ accent: v })} />
+      <div className="cz-add">
+        <span className="cz-lbl">Barres</span>
+        <label className="check">
+          <input type="checkbox" checked={app.settings.menuBar} onChange={(e) => app.set('menuBar', e.target.checked)} /> Barre de menus
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={app.settings.fileTabs} onChange={(e) => app.set('fileTabs', e.target.checked)} /> Onglets des dessins
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={app.settings.uiTheme === 'light'} onChange={(e) => app.set('uiTheme', e.target.checked ? 'light' : 'dark')} /> Thème clair
+        </label>
+      </div>
+    </div>
+  );
+}
+
 export function CustomizeDialog({ app, onClose }: { app: AppHost; onClose: () => void }) {
-  const [page, setPage] = useState<'keys' | 'tab'>('keys');
+  const [page, setPage] = useState<'keys' | 'tab' | 'menu' | 'look'>('keys');
   const [, force] = useState(0);
   // les réglages changent : on redessine (useHost n'est pas branché sur la boîte de dialogue)
   useEffect(() => app.on('settings', () => force((n) => n + 1)), [app]);
@@ -212,16 +290,24 @@ export function CustomizeDialog({ app, onClose }: { app: AppHost; onClose: () =>
         <button className={page === 'tab' ? 'on' : ''} onClick={() => setPage('tab')}>
           Onglet du ruban
         </button>
+        <button className={page === 'menu' ? 'on' : ''} onClick={() => setPage('menu')}>
+          Menu
+        </button>
+        <button className={page === 'look' ? 'on' : ''} onClick={() => setPage('look')}>
+          Apparence
+        </button>
       </div>
-      <div className="modal-body">{page === 'keys' ? <Shortcuts app={app} /> : <CustomTab app={app} />}</div>
+      <div className="modal-body">{page === 'keys' ? <Shortcuts app={app} /> : page === 'tab' ? <CustomTab app={app} /> : page === 'menu' ? <CustomTab app={app} which="customMenu" /> : <AppearancePage app={app} />}</div>
       <div className="modal-foot">
         <button
           onClick={() => {
             if (page === 'keys') app.set('shortcuts', {});
-            else app.set('customTab', { label: 'Mon onglet', items: [] });
+            else if (page === 'tab') app.set('customTab', { label: 'Mon onglet', items: [] });
+            else if (page === 'menu') app.set('customMenu', { label: 'Mon menu', items: [] });
+            else app.set('appearance', DEFAULT_APPEARANCE);
           }}
         >
-          Tout effacer
+          {page === 'look' ? 'Rétablir les couleurs' : 'Tout effacer'}
         </button>
         <button className="primary" onClick={onClose}>
           Fermer

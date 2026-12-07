@@ -389,10 +389,42 @@ export class CadViewport {
     this.technical = on;
     if (on) this.scene.background = new THREE.Color(TECH_BACKGROUND);
     else this.applyEnvironment();
-    const u = this.grid.material.uniforms;
-    u.uMinorColor!.value.set(on ? 0xdfe2e6 : 0x3a4350);
-    u.uMajorColor!.value.set(on ? 0xbfc4ca : 0x56616f);
+    this.applyGridColors();
     this.requestRender();
+  }
+
+  private look = { background: 0x212830 as THREE.ColorRepresentation, grid: '', intensity: 100 };
+
+  /**
+   * Apparence choisie (PERSONNALISER › Apparence) : couleur de fond (vide = anthracite), couleur
+   * et intensité de la grille (vide = teinte adaptée au fond). Le style Technique garde son fond blanc.
+   */
+  setAppearance(background: string, grid: string, intensity: number): void {
+    const bg = background || 0x212830;
+    this.look = { background: bg, grid, intensity };
+    this.background = bg;
+    if (!this.technical) this.applyEnvironment();
+    this.applyGridColors();
+    this.requestRender();
+  }
+
+  private applyGridColors(): void {
+    const bg = new THREE.Color(this.technical ? TECH_BACKGROUND : this.look.background);
+    const light = bg.getHSL({ h: 0, s: 0, l: 0 }).l > 0.55;
+    let minor: THREE.Color, major: THREE.Color;
+    if (this.look.grid && !this.technical) {
+      major = new THREE.Color(this.look.grid);
+      minor = major.clone().lerp(bg, 0.35);
+    } else if (light) {
+      minor = new THREE.Color(0xd3d7dc);
+      major = new THREE.Color(0xa9b0b8);
+    } else {
+      // fond sombre (noir compris) : lignes assez claires pour rester visibles
+      const l = bg.getHSL({ h: 0, s: 0, l: 0 }).l;
+      minor = new THREE.Color(0x3a4350).offsetHSL(0, 0, l < 0.08 ? 0.04 : 0);
+      major = new THREE.Color(0x56616f).offsetHSL(0, 0, l < 0.08 ? 0.06 : 0);
+    }
+    this.grid.setAppearance(minor, major, this.look.intensity / 100);
   }
 
   private technical = false;

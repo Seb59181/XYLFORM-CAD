@@ -2793,6 +2793,8 @@ code {
 .cz-add .cz-key { flex: 0 0 150px; text-align: center; font-family: ui-monospace, Consolas, monospace; cursor: pointer; }
 .cz-add .cz-key:focus { outline: 2px solid #4ea1ff; }
 .cz-lbl { flex: 0 0 auto; color: var(--text-dim); }
+.cz-sec .cz-add > .cz-lbl:first-child { flex: 0 0 170px; }
+.cz-add input[type="color"] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
 .cz-warn { color: #f0b54a; font-size: 12px; margin: 0; }
 .cz-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .cz-table td { padding: 4px 6px; border-bottom: 1px solid var(--line-soft); }

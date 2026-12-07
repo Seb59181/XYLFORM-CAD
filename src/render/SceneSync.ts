@@ -188,6 +188,7 @@ export class SceneSync {
   hotGrip = -1;
   private gripSquare: THREE.Texture;
   private readonly disposers: (() => void)[] = [];
+  private selectColorSeen = '';
 
   constructor(
     private readonly app: AppHost,
@@ -211,6 +212,8 @@ export class SceneSync {
       app.on('settings', () => {
         this.updateConstraints();
         this.syncRenderSetup();
+        const sc = app.settings.appearance?.selectColor ?? '';
+        if (sc !== this.selectColorSeen) (this.selectColorSeen = sc), this.updateHighlights();
       }),
     );
     vp.setTechnical(app.settings.visualStyle === 'technical');
@@ -296,7 +299,7 @@ export class SceneSync {
         metalness: lib.metalness,
         roughness: lib.roughness,
         clearcoat: lib.clearcoat ?? 0,
-        clearcoatRoughness: 0.15,
+        clearcoatRoughness: lib.clearcoatRoughness ?? 0.15,
         transparent: lib.opacity !== undefined,
         opacity: lib.opacity ?? 1,
         depthWrite: lib.opacity === undefined,
@@ -1302,7 +1305,7 @@ export class SceneSync {
 
   updateHighlights(): void {
     this.clearGroup(this.selectionGroup);
-    this.highlight(this.selectionGroup, this.app.selection.list(), SELECT_COLOR, 2.5, 0.9);
+    this.highlight(this.selectionGroup, this.app.selection.list(), this.app.settings.appearance?.selectColor || SELECT_COLOR, 2.5, 0.9);
     this.updateSub();
     this.updateGrips();
     this.updateHover();

@@ -95,6 +95,19 @@ function TitleBar() {
   useEffect(() => {
     document.documentElement.dataset.theme = app.settings.uiTheme;
   }, [app.settings.uiTheme]);
+  // couleur d'accent personnalisée (PERSONNALISER › Apparence)
+  const accent = app.settings.appearance?.accent ?? '';
+  useEffect(() => {
+    const st = document.documentElement.style;
+    if (!accent) {
+      st.removeProperty('--accent');
+      st.removeProperty('--accent-soft');
+      return;
+    }
+    st.setProperty('--accent', accent);
+    const n = parseInt(accent.slice(1), 16);
+    st.setProperty('--accent-soft', `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, 0.22)`);
+  }, [accent]);
   useEffect(() => {
     document.title = `${title} — Xylform CAD`;
   }, [title]);
