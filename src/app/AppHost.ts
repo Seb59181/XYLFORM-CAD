@@ -1431,7 +1431,11 @@ export class AppHost {
     }
   }
 
+  /** Dernière modification du dessin actif (mise à jour partielle de la scène). */
+  docChange: { doc: DrawingDocument; version: number; change: DocumentChange } | null = null;
+
   private onDocChange(change: DocumentChange): void {
+    this.docChange = { doc: this.doc, version: this.doc.version, change };
     this.emit('doc');
     if (this.doc.paramsVersion !== this.histParamsVersion) {
       this.histParamsVersion = this.doc.paramsVersion;

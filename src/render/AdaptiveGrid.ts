@@ -9,14 +9,17 @@
 import * as THREE from 'three';
 
 const vertexShader = /* glsl */ `
-  uniform mat4 uLocal;        // transformation propre de la grille (sans le SCU parent)
-  varying vec3 vWorld;
-  varying vec2 vPlane;        // coordonnées dans le plan XY du SCU
+  uniform vec3 uLocal;        // échelle (z) et décalage (xy) du plan par rapport à l'origine locale
+  uniform float uShift;       // vue parallèle : recul de la caméra virtuelle (fondu)
+  varying vec3 vView;
+  varying vec2 vPlane;        // coordonnées dans le plan XY du SCU, relatives à uOrigin
   void main() {
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vWorld = world.xyz;
-    vPlane = (uLocal * vec4(position, 1.0)).xy;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    // modelViewMatrix est calculée en double précision côté CPU : exacte loin de l'origine
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vView = mv.xyz + vec3(0.0, 0.0, uShift);
+    // calcul relatif : reste exact loin de l'origine (plans géoréférencés en millimètres)
+    vPlane = position.xy * uLocal.z + uLocal.xy;
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
@@ -27,9 +30,10 @@ const fragmentShader = /* glsl */ `
   uniform vec3  uMajorColor;
   uniform vec3  uAxisX;
   uniform vec3  uAxisY;
-  uniform vec3  uCameraPos;
   uniform float uFadeDistance;
-  varying vec3 vWorld;
+  uniform vec2  uOrigin;      // origine locale (multiple du pas majeur), axes en -uOrigin
+  uniform float uOpacity;     // intensité réglable (Options › Grille)
+  varying vec3 vView;
   varying vec2 vPlane;
 
   float gridLine(vec2 p, float step, float widthPx) {
@@ -46,19 +50,19 @@ const fragmentShader = /* glsl */ `
     float major = gridLine(p, uStep * 100.0, 1.5) * uBlend;
 
     vec3 color = uMinorColor;
-    float alpha = max(minor * 0.35, mid * 0.55);
+    float alpha = max(minor * 0.45, mid * 0.7) * uOpacity;
     if (major > 0.0 || mid > 0.0) color = mix(uMinorColor, uMajorColor, max(mid, major));
-    alpha = max(alpha, major * 0.8);
+    alpha = min(1.0, max(alpha, major * 0.85 * uOpacity));
 
     // axes
     vec2 dp = fwidth(p);
-    float ax = 1.0 - min(abs(p.y) / (dp.y * 1.5), 1.0);
-    float ay = 1.0 - min(abs(p.x) / (dp.x * 1.5), 1.0);
+    float ax = 1.0 - min(abs(p.y + uOrigin.y) / (dp.y * 1.5), 1.0);
+    float ay = 1.0 - min(abs(p.x + uOrigin.x) / (dp.x * 1.5), 1.0);
     if (ax > 0.0) { color = mix(color, uAxisX, ax); alpha = max(alpha, ax); }
     if (ay > 0.0) { color = mix(color, uAxisY, ay); alpha = max(alpha, ay); }
 
     // fondu en distance (évite le moiré à l'horizon)
-    float dist = length(vWorld - uCameraPos);
+    float dist = length(vView);
     alpha *= 1.0 - smoothstep(uFadeDistance * 0.5, uFadeDistance, dist);
     if (alpha < 0.01) discard;
     gl_FragColor = vec4(color, alpha);
@@ -85,9 +89,11 @@ export class AdaptiveGrid extends THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMa
           uMajorColor: { value: new THREE.Color(0x56616f) },
           uAxisX: { value: new THREE.Color(0xd9534f) },
           uAxisY: { value: new THREE.Color(0x5cb85c) },
-          uCameraPos: { value: new THREE.Vector3() },
+          uShift: { value: 0 },
           uFadeDistance: { value: 1000 },
-          uLocal: { value: new THREE.Matrix4() },
+          uLocal: { value: new THREE.Vector3(1, 0, 0) },
+          uOrigin: { value: new THREE.Vector2() },
+          uOpacity: { value: 1 },
         },
       }),
     );
@@ -111,15 +117,27 @@ export class AdaptiveGrid extends THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMa
     u.uStep!.value = this.baseStep * Math.pow(10, Math.floor(level));
     u.uBlend!.value = level - Math.floor(level);
     // en parallèle, la distance réelle de la caméra est arbitraire : on la ramène à l'échelle de la vue
-    if (camera instanceof THREE.OrthographicCamera) u.uCameraPos!.value.subVectors(camera.position, target).setLength(distance).add(target);
-    else u.uCameraPos!.value.copy(camera.position);
+    u.uShift!.value = camera instanceof THREE.OrthographicCamera ? camera.position.distanceTo(target) - distance : 0;
     u.uFadeDistance!.value = distance * 8;
     const size = distance * 20;
     const local = this.parent ? this.parent.worldToLocal(target.clone()) : target;
     this.scale.set(size, size, 1);
     this.position.set(local.x, local.y, 0);
     this.updateMatrix();
-    u.uLocal!.value.copy(this.matrix);
+    // Origine locale arrondie à un multiple de 1000 pas : les coordonnées passées au GPU restent
+    // petites même pour un plan situé à des milliards d'unités de l'origine (précision float32).
+    const big = (u.uStep!.value as number) * 1000;
+    const ox = Math.round(local.x / big) * big, oy = Math.round(local.y / big) * big;
+    u.uOrigin!.value.set(ox, oy);
+    u.uLocal!.value.set(local.x - ox, local.y - oy, size);
+  }
+
+  /** Couleurs des lignes (mineures, majeures) et intensité (0,2 à 3). */
+  setAppearance(minor: THREE.ColorRepresentation, major: THREE.ColorRepresentation, opacity = 1): void {
+    const u = this.material.uniforms;
+    u.uMinorColor!.value.set(minor);
+    u.uMajorColor!.value.set(major);
+    u.uOpacity!.value = Math.max(0.2, Math.min(3, opacity));
   }
 
   /** Pas courant, utilisé par l'accrochage à la grille (SNAP adaptatif). */
