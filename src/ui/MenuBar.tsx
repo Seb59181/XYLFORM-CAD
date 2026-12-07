@@ -28,7 +28,8 @@ export interface MenuEntry {
   children?: MenuEntry[];
 }
 
-export type MenuDef = { label: string; items: (MenuEntry | '-')[] };
+/** `module` : menu d'un module optionnel, affiché seulement quand il est activé (OPTIONS). */
+export type MenuDef = { label: string; items: (MenuEntry | '-')[]; module?: 'metier' };
 
 const view = (v: StandardView) => (app: AppHost) => app.viewport?.setView(v);
 const style = (s: AppHost['settings']['visualStyle'], label: string): MenuEntry => ({ label, action: (app) => app.set('visualStyle', s), checked: (app) => app.settings.visualStyle === s, only3d: true });
@@ -527,6 +528,50 @@ export const MENUS: MenuDef[] = [
     ],
   },
   {
+    label: 'Métier',
+    module: 'metier',
+    items: [
+      { label: 'Mur', cmd: 'MUR', icon: 'mep-wall' },
+      { label: 'Porte', cmd: 'PORTE', icon: 'mep-door' },
+      { label: 'Fenêtre', cmd: 'FENETRE', icon: 'mep-window' },
+      { label: 'Porte-fenêtre', cmd: 'PORTEFENETRE', icon: 'mep-frenchwindow' },
+      { label: 'Compositions des parois…', cmd: 'PAROI', icon: 'mep-paroi' },
+      { label: 'Pièce', cmd: 'LOCAL', icon: 'mep-room' },
+      '-',
+      { label: 'Climat du projet…', cmd: 'CLIMAT', icon: 'mep-climate' },
+      { label: 'Déperditions (NF EN 12831)', cmd: 'DEPERDITIONS', icon: 'mep-heatloss' },
+      '-',
+      { label: 'Tuyau', cmd: 'TUYAU', icon: 'mep-pipe' },
+      { label: 'Pente d’un tuyau', cmd: 'PENTE', icon: 'mep-slope' },
+      { label: 'Raccords', cmd: 'RACCORDS', icon: 'mep-fittings' },
+      '-',
+      {
+        label: 'Appareil électrique',
+        icon: 'mep-socket',
+        children: [
+          { label: 'Prise de courant 16 A', cmd: ['APPAREIL', 'P'] },
+          { label: 'Prise spécialisée 20 A', cmd: ['APPAREIL', 'S'] },
+          { label: 'Sortie cuisson 32 A', cmd: ['APPAREIL', 'C'] },
+          { label: 'Point lumineux', cmd: ['APPAREIL', 'L'] },
+          { label: 'Interrupteur', cmd: ['APPAREIL', 'I'] },
+          { label: 'Va-et-vient', cmd: ['APPAREIL', 'V'] },
+          { label: 'Tableau', cmd: ['APPAREIL', 'T'] },
+          { label: 'Radiateur électrique', cmd: ['APPAREIL', 'R'] },
+          { label: 'Chauffe-eau', cmd: ['APPAREIL', 'E'] },
+          { label: 'Autre…', cmd: 'APPAREIL' },
+        ],
+      },
+      { label: 'Chemin de câbles', cmd: 'CHEMINCABLE', icon: 'mep-tray' },
+      { label: 'Affecter un circuit', cmd: 'CIRCUIT', icon: 'mep-circuit' },
+      { label: 'Circuits et contrôle NF C 15-100', cmd: 'CIRCUITS', icon: 'mep-check' },
+      { label: 'Schéma unifilaire', cmd: 'UNIFILAIRE', icon: 'mep-singleline' },
+      '-',
+      { label: 'Maquette 3D', cmd: 'MAQUETTE3D', icon: 'mep-model3d' },
+      { label: 'Métré', cmd: 'METRES', icon: 'mep-takeoff' },
+      { label: 'Propriétés métier…', cmd: 'PROPMETIER', icon: 'mep-props' },
+    ],
+  },
+  {
     label: 'Aide',
     items: [
       { label: 'Aide et liste des commandes', action: (app) => app.ui.showHelp(), shortcut: 'F1', icon: 'help' },
@@ -579,9 +624,10 @@ function windowItems(app: AppHost, base: MenuItem[]): MenuItem[] {
 }
 
 /** Menus affichés : ceux du logiciel et, avant « Aide », le menu sur mesure (PERSONNALISER › Menu). */
-function shownMenus(app: AppHost): MenuDef[] {
+export function shownMenus(app: AppHost): MenuDef[] {
   const cm = app.settings.customMenu;
-  if (!cm?.items.length) return MENUS;
+  const base = MENUS.filter((m) => !m.module || !!app.settings.metier);
+  if (!cm?.items.length) return base;
   const custom: MenuDef = {
     label: cm.label || 'Mon menu',
     items: cm.items.map((c) => {
@@ -590,7 +636,7 @@ function shownMenus(app: AppHost): MenuDef[] {
       return { label: def && words.length === 1 ? `${c} — ${def.description}` : c, cmd: words.length > 1 ? words : c };
     }),
   };
-  return [...MENUS.slice(0, -1), custom, MENUS[MENUS.length - 1]!];
+  return [...base.slice(0, -1), custom, base[base.length - 1]!];
 }
 
 export function MenuBar() {

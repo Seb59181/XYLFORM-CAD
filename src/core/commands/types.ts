@@ -124,6 +124,12 @@ export interface CommandDefinition {
   description?: string;
   /** Commande transparente (utilisable en cours d'une autre avec `'`), ex. 'ZOOM. */
   transparent?: boolean;
+  /**
+   * Module optionnel de la commande (ex. « metier ») : tant que le module est désactivé, la
+   * commande est introuvable (ni saisie, ni autocomplétion, ni listes) ; activé, ses noms
+   * l'emportent sur ceux d'une commande ordinaire identique (MUR).
+   */
+  module?: string;
   run(ctx: CommandContext): Promise<void>;
 }
 

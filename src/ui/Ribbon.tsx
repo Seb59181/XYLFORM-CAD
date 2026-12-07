@@ -42,6 +42,8 @@ interface Tab {
   panels: Panel[];
   /** Onglets 3D masqués dans l'espace 2D (ruban plus léger). */
   only?: Workspace;
+  /** Onglet d'un module optionnel : affiché seulement quand le module est activé (OPTIONS). */
+  module?: 'metier';
 }
 
 const ws = (w: Workspace) => ({ action: (app: AppHost) => app.set('workspace', w), active: (app: AppHost) => app.settings.workspace === w });
@@ -811,6 +813,75 @@ const TABS: Tab[] = [
       },
     ],
   },
+  {
+    id: 'metier',
+    label: 'Métier',
+    module: 'metier',
+    panels: [
+      {
+        title: 'Bâtiment',
+        large: [
+          { label: 'Mur', icon: 'mep-wall', cmd: 'MUR', tip: 'Murs par leur axe : épaisseur, hauteur, extérieur / intérieur / sur local non chauffé, composition et coefficient U (MUR)' },
+          { label: 'Pièce', icon: 'mep-room', cmd: 'LOCAL', tip: 'Clic dans une pièce fermée par des murs : nom, usage, consigne, hauteur, plancher et plafond ; étiquette avec l’aire (LOCAL)' },
+        ],
+        small: [
+          { label: 'Porte', icon: 'mep-door', cmd: 'PORTE', tip: 'Porte dans un mur : largeur, hauteur, sens d’ouverture, U' },
+          { label: 'Fenêtre', icon: 'mep-window', cmd: 'FENETRE', tip: 'Fenêtre dans un mur : largeur, hauteur, allège, U' },
+          { label: 'Porte-fenêtre', icon: 'mep-frenchwindow', cmd: 'PORTEFENETRE', tip: 'Porte-fenêtre dans un mur' },
+          { label: 'Parois', icon: 'mep-paroi', cmd: 'PAROI', tip: 'Compositions des parois (couches et isolants) → coefficient U, appliqué aux murs choisis' },
+        ],
+      },
+      {
+        title: 'Thermique',
+        large: [{ label: 'Déperditions', icon: 'mep-heatloss', cmd: 'DEPERDITIONS', tip: 'Déperditions de base pièce par pièce (NF EN 12831) : transmission, renouvellement d’air, relance ; tableau et détail (DEPERDITIONS)' }],
+        small: [{ label: 'Climat', icon: 'mep-climate', cmd: 'CLIMAT', tip: 'Département et altitude → température extérieure de base ; ponts thermiques, relance, ventilation double flux' }],
+      },
+      {
+        title: 'Plomberie, chauffage',
+        large: [{ label: 'Tuyau', icon: 'mep-pipe', cmd: 'TUYAU', tip: 'Tuyauterie 3D par réseau (EF, ECS, chauffage, EU, EV, EP, gaz) : matériau, diamètre, hauteur ; pente automatique des évacuations (TUYAU)' }],
+        small: [
+          { label: 'Pente', icon: 'mep-slope', cmd: 'PENTE', tip: 'Change la pente d’un tuyau d’évacuation (altitudes recalculées depuis son début)' },
+          { label: 'Raccords', icon: 'mep-fittings', cmd: 'RACCORDS', tip: 'Coudes, tés, réductions, manchons et croix trouvés automatiquement aux angles et aux jonctions' },
+        ],
+      },
+      {
+        title: 'Électricité',
+        large: [
+          {
+            label: 'Appareil',
+            icon: 'mep-socket',
+            cmd: 'APPAREIL',
+            tip: 'Prises, points lumineux, interrupteurs, tableau, chauffe-eau, radiateurs… avec circuit et puissance (APPAREIL)',
+            menu: [
+              { label: 'Prise de courant 16 A', icon: 'mep-socket', cmd: ['APPAREIL', 'P'] },
+              { label: 'Prise spécialisée 20 A', icon: 'mep-socket', cmd: ['APPAREIL', 'S'] },
+              { label: 'Sortie cuisson 32 A', icon: 'mep-socket', cmd: ['APPAREIL', 'C'] },
+              { label: 'Point lumineux', icon: 'mep-light', cmd: ['APPAREIL', 'L'] },
+              { label: 'Interrupteur', icon: 'mep-switch', cmd: ['APPAREIL', 'I'] },
+              { label: 'Va-et-vient', icon: 'mep-switch', cmd: ['APPAREIL', 'V'] },
+              { label: 'Tableau', icon: 'mep-panel', cmd: ['APPAREIL', 'T'] },
+              { label: 'Radiateur électrique', icon: 'mep-heatloss', cmd: ['APPAREIL', 'R'] },
+              { label: 'Chauffe-eau', icon: 'mep-climate', cmd: ['APPAREIL', 'E'] },
+            ],
+          },
+          { label: 'Circuits', icon: 'mep-check', cmd: 'CIRCUITS', tip: 'Circuits du tableau selon la NF C 15-100 : sections, calibres, nombre de points, différentiels, chutes de tension, équipement des pièces (CIRCUITS)' },
+        ],
+        small: [
+          { label: 'Affecter un circuit', icon: 'mep-circuit', cmd: 'CIRCUIT', tip: 'Range les appareils choisis sur un circuit (C1, C2…) ou automatiquement (option Auto)' },
+          { label: 'Chemin de câbles', icon: 'mep-tray', cmd: 'CHEMINCABLE', tip: 'Chemin de câbles par son axe : largeur, hauteur de pose' },
+          { label: 'Unifilaire', icon: 'mep-singleline', cmd: 'UNIFILAIRE', tip: 'Schéma unifilaire du tableau dessiné à partir des circuits' },
+        ],
+      },
+      {
+        title: 'Maquette et métrés',
+        large: [
+          { label: 'Maquette 3D', icon: 'mep-model3d', cmd: 'MAQUETTE3D', tip: 'Volumes 3D des murs (avec leurs ouvertures), des tuyaux et des chemins de câbles, régénérés à la demande (MAQUETTE3D)' },
+          { label: 'Métré', icon: 'mep-takeoff', cmd: 'METRES', tip: 'Quantitatif : murs, surfaces des pièces, longueurs de tuyaux par réseau et diamètre, raccords, appareils ; tableau ou CSV' },
+        ],
+        small: [{ label: 'Propriétés métier', icon: 'mep-props', cmd: 'PROPMETIER', tip: 'Modifie les données métier de l’objet choisi (épaisseur, U, consigne, diamètre, circuit…)' }],
+      },
+    ],
+  },
 ];
 
 function runBtn(app: AppHost, b: { cmd?: string | string[]; action?: (app: AppHost) => void }): void {
@@ -1111,7 +1182,7 @@ export function Ribbon() {
   const customTab: Tab | null = custom.items.length
     ? { id: 'custom', label: custom.label || 'Mon onglet', panels: [{ title: custom.label || 'Mon onglet', large: custom.items.map((c) => customBtn(app, c)) }] }
     : null;
-  const tabs = [...TABS, ...(customTab ? [customTab] : [])].filter((t) => !t.only || t.only === workspace);
+  const tabs = [...TABS, ...(customTab ? [customTab] : [])].filter((t) => (!t.only || t.only === workspace) && (!t.module || !!app.settings.metier));
   const [tab, setTab] = useState(() => {
     try {
       return localStorage.getItem('sebcad.tab') ?? 'home';

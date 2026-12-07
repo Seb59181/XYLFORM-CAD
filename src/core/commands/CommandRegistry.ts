@@ -24,16 +24,40 @@ export class CommandRegistry {
   private readonly byKey = new Map<string, CommandDefinition>();
   private readonly defs: CommandDefinition[] = [];
   private readonly usage = new Map<string, number>();
+  /** Noms des commandes des modules optionnels (prioritaires quand le module est actif). */
+  private readonly moduleKeys = new Map<string, CommandDefinition>();
+  private readonly enabledModules = new Set<string>();
 
   register(def: CommandDefinition): this {
     this.defs.push(def);
+    const map = def.module ? this.moduleKeys : this.byKey;
     for (const key of [def.name, def.localName, ...(def.aliases ?? [])]) {
       const k = fold(key);
-      const existing = this.byKey.get(k);
+      const existing = map.get(k);
       if (existing && existing !== def) throw new Error(`Nom de commande en double : ${key}`);
-      this.byKey.set(k, def);
+      map.set(k, def);
     }
     return this;
+  }
+
+  /** Active ou désactive un module optionnel (ses commandes apparaissent ou disparaissent). */
+  setModule(name: string, on: boolean): void {
+    if (on) this.enabledModules.add(name);
+    else this.enabledModules.delete(name);
+  }
+
+  moduleEnabled(name: string): boolean {
+    return this.enabledModules.has(name);
+  }
+
+  private available(def: CommandDefinition): boolean {
+    return !def.module || this.enabledModules.has(def.module);
+  }
+
+  private lookup(k: string): CommandDefinition | undefined {
+    const m = this.moduleKeys.get(k);
+    if (m && this.available(m)) return m;
+    return this.byKey.get(k);
   }
 
   /**
@@ -47,7 +71,7 @@ export class CommandRegistry {
     if (s.startsWith('_')) s = s.slice(1);
     const dashed = s.startsWith('-');
     if (dashed) s = s.slice(1);
-    const def = this.byKey.get(fold(s));
+    const def = this.lookup(fold(s));
     if (!def) return null;
     if (transparent && !def.transparent) return null;
     return { def, transparent, dashed };
@@ -66,8 +90,10 @@ export class CommandRegistry {
     if (!q) return [];
     const out: Suggestion[] = [];
     for (const def of this.defs) {
+      if (!this.available(def) || this.lookup(fold(def.name)) !== def) continue;
       const name = fold(def.localName);
-      const aliases = (def.aliases ?? []).map(fold);
+      // alias repris par une commande de module active : plus proposé pour celle-ci
+      const aliases = (def.aliases ?? []).map(fold).filter((a) => this.lookup(a) === def);
       let score = 0;
       let matchedAlias: string | undefined;
       if (aliases.includes(q)) {
@@ -84,8 +110,9 @@ export class CommandRegistry {
     return out.sort((a, b) => b.score - a.score || a.insert.localeCompare(b.insert)).slice(0, limit);
   }
 
+  /** Commandes disponibles (celles des modules désactivés sont écartées). */
   all(): readonly CommandDefinition[] {
-    return this.defs;
+    return this.defs.filter((d) => this.available(d));
   }
 }
 

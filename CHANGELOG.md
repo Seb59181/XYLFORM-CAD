@@ -5,6 +5,43 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.11.0 — 7 décembre 2026
+
+Xylform CAD 1.11.0 : module métier optionnel pour le génie climatique, la plomberie et l'électricité du bâtiment. Il s'active dans les Options ; désactivé, rien n'en est visible.
+
+### Interrupteur du module
+- **Options › Module métier** (case à cocher, désactivée par défaut) : cochée, l'onglet **Métier** du ruban, le menu **Métier**, ses commandes et la section **Métier** de la palette Propriétés apparaissent ; décochée, tout disparaît (ruban, menus, ligne de commande, autocomplétion, aide, liste des commandes pour l'IA). Les objets déjà dessinés restent dans le plan.
+- Quand le module est actif, `MUR` dessine un mur métier ; la multiligne reste accessible par `MULTILIGNE`.
+
+### Bâtiment
+- **Murs (`MUR`)** : tracés par leur axe, épaisseur, hauteur, paroi extérieure / intérieure / sur local non chauffé, composition et coefficient U ; angles coupés en onglet automatiquement, contour fermé ; option Clore et annUler. Un mur déplacé, tourné ou copié reste juste (axe et épaisseur relus sur son contour).
+- **Portes, fenêtres, portes-fenêtres (`PORTE`, `FENETRE`, `PORTEFENETRE`)** : clic sur le mur, symbole en plan dans l'épaisseur (vantail et débattement du côté cliqué pour une porte) ; largeur, hauteur, allège, Uw.
+- **Compositions de parois (`PAROI`)** : couches de matériaux usuels (λ) et épaisseurs → R et U (résistances superficielles selon le sens du flux) ; compositions enregistrées et appliquées aux murs choisis.
+- **Pièces (`LOCAL`, bouton Pièce)** : clic à l'intérieur d'un espace fermé par des murs ; nom, numéro, usage (séjour, chambre, cuisine, salle de bains…), consigne, hauteur, zone, plancher bas et plafond (type et U), renouvellement d'air ou débit ; étiquette avec l'aire et la consigne. Un clic dans une pièce existante la modifie.
+
+### Thermique
+- **Climat du projet (`CLIMAT`)** : département et altitude → température extérieure de base (valeurs usuelles par département et correction d'altitude par zone, à vérifier sur la carte officielle), ou température imposée ; ponts thermiques ΔU, relance, récupération de chaleur double flux.
+- **Déperditions (`DEPERDITIONS`, NF EN 12831)** pièce par pièce : transmission par les murs, baies, planchers et plafonds (facteurs b vers les locaux non chauffés, flux vers les pièces voisines à une autre consigne), renouvellement d'air, relance ; total et W/m², étiquettes des pièces complétées, tableau dans le dessin, détail paroi par paroi, CSV.
+
+### Plomberie et chauffage
+- **Tuyaux (`TUYAU`)** en 3D par réseau (eau froide, ECS, bouclage, chauffage aller et retour, eaux usées, eaux vannes, eaux pluviales, gaz), avec calque et couleur par réseau ; séries de diamètres cuivre, PER, multicouche, PVC, acier ; hauteur d'axe, montées et descentes verticales ; **pente automatique** des évacuations (1 % par défaut) ; partir d'un tuyau existant reprend son réseau, son diamètre et son altitude.
+- **Pente (`PENTE`)** : altitudes recalculées depuis le début du tuyau, option Inverser.
+- **Raccords (`RACCORDS`)** trouvés automatiquement : coudes (angle normalisé), tés et tés réduits, réductions, manchons, croix ; liste et repérage sur le plan.
+
+### Électricité
+- **Appareils (`APPAREIL`)** : prise 16 A, prise spécialisée 20 A, sortie cuisson 32 A, point lumineux, interrupteur, va-et-vient, tableau, radiateur, chauffe-eau, VMC, RJ45, TV ; symbole en plan, circuit, puissance, usage, rotation ; étiquette du circuit.
+- **Circuits (`CIRCUIT`)** : affectation des appareils choisis, ou répartition automatique (spécialisés seuls, éclairage par 8 points, prises par 12, cuisine à part, chauffage par 3 500 W).
+- **Contrôle NF C 15-100 (`CIRCUITS`)** : section et calibre par type de circuit, nombre de points, mélange interdit, différentiels 30 mA type A (nombre selon la surface, 8 circuits au plus), longueur estimée et chute de tension, équipement minimal des pièces ; tableau ou CSV.
+- **Schéma unifilaire (`UNIFILAIRE`)** dessiné d'après les circuits.
+- **Chemins de câbles (`CHEMINCABLE`)** par leur axe : largeur, hauteur d'aile, hauteur de pose.
+
+### Maquette et métrés
+- **Maquette 3D (`MAQUETTE3D`)** : murs extrudés avec leurs ouvertures soustraites (classe IFC Mur), tuyaux en tubes de la couleur du réseau, chemins de câbles en U, sur le calque Métier-3D ; relancer la commande les régénère.
+- **Métré (`METRES`)** : murs (longueurs, surfaces nettes), menuiseries, surfaces des pièces, longueurs de tuyaux par réseau et diamètre, raccords, chemins de câbles, appareils ; tableau ou CSV.
+- **Propriétés métier** : section Métier de la palette Propriétés et commande `PROPMETIER` (épaisseur et U d'un mur, consigne d'une pièce, diamètre et pente d'un tuyau, circuit d'un appareil…), géométrie redessinée au besoin.
+
+---
+
 ## 1.10.0 — 7 décembre 2026
 
 Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides, styles de tracé, outils 2D (polylignes, longueurs, murs, contours, nuages), groupes nommés et cycle de sélection, tableaux, tolérances géométriques, échelles d’annotation, coupure et espacement des cotes, contraintes d’assemblage, polyligne 3D, maillages de subdivision, surfaces de raccord et réparation, caméras et animation sur chemin, import IGES et OBJ, export OBJ et glTF, paquet de transmission et comparaison de dessins.

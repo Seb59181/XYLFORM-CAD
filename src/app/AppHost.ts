@@ -22,6 +22,7 @@ import type { KernelRequest, SolidResult } from '../kernel/protocol';
 import type { StandardView, Workspace } from '../render/CadViewport';
 import type { SaveHandle } from '../io/fileAccess';
 import type { Autosaver } from '../io/autosave';
+import { MEP_MODULE } from '../core/mep/types';
 
 export type VisualStyle = 'realistic' | 'render' | 'photo' | 'shaded' | 'wireframe' | 'xray' | 'technical';
 export type HostEvent = 'log' | 'prompt' | 'input' | 'settings' | 'selection' | 'kernel' | 'command' | 'cursor' | 'doc' | 'constraints' | 'tabs' | 'hover' | 'task';
@@ -100,6 +101,11 @@ export interface Settings {
   rightClickDelay: number;
   /** Espace de travail : dessin 2D (léger) ou modélisation 3D. */
   workspace: Workspace;
+  /**
+   * Module métier (génie climatique, plomberie, électricité) : désactivé, ses commandes, son
+   * onglet de ruban, son menu et ses propriétés sont masqués (OPTIONS).
+   */
+  metier?: boolean;
   /** Raccourcis clavier personnalisés : « Ctrl+Maj+B » → commande (PERSONNALISER). */
   shortcuts: Record<string, string>;
   /** Onglet du ruban sur mesure : nom et commandes (vide = onglet masqué). */
@@ -649,6 +655,7 @@ export class AppHost {
     this.on('doc', () => this.syncSection());
     this.on('tabs', () => this.syncSection());
     register(this.registry);
+    this.registry.setModule(MEP_MODULE, !!this.settings.metier);
     this.processor = new CommandProcessor(this.registry, this, {
       prompt: (spec, text) => {
         this.activeSpec = spec;
@@ -917,6 +924,7 @@ export class AppHost {
     // Propriétés détachées : les ouvrir affiche leur fenêtre libre (la palette latérale ne change pas)
     if (key === 'panel' && value === 'properties' && this.settings.propsFloating) return this.set('propsWindow', true);
     this.settings = { ...this.settings, [key]: value };
+    if (key === 'metier') this.registry.setModule(MEP_MODULE, !!value);
     // ORTHO et POLAIRE s'excluent mutuellement
     if (key === 'ortho' && value) this.settings.polar = false;
     if (key === 'polar' && value) this.settings.ortho = false;

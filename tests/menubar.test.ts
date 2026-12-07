@@ -16,12 +16,14 @@ describe('barre de menus', () => {
   const app = new AppHost(registerAll);
 
   it('menus dans l’ordre habituel', () => {
-    expect(MENUS.map((m) => m.label)).toEqual(['Fichier', 'Édition', 'Vue', 'Insertion', 'Format', 'Outils', 'Dessin', 'Cotation', 'Modifier', 'Fenêtre', 'Aide']);
+    expect(MENUS.filter((m) => !m.module).map((m) => m.label)).toEqual(['Fichier', 'Édition', 'Vue', 'Insertion', 'Format', 'Outils', 'Dessin', 'Cotation', 'Modifier', 'Fenêtre', 'Aide']);
+    expect(MENUS.filter((m) => m.module).map((m) => m.label)).toEqual(['Métier']);
   });
 
   it('chaque commande des menus existe', () => {
     const missing: string[] = [];
     let n = 0;
+    app.registry.setModule('metier', true);
     for (const m of MENUS)
       for (const e of walk(m.items)) {
         if (!e.cmd) continue;

@@ -1894,6 +1894,159 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M11 11v10M15 8v6M15 18v6M19 11v10M23 8v6M23 18v6M7 8v6M7 18v6" stroke="#20262e" strokeWidth={1.6} />
     </>
   ),
+  // --- module métier ---
+  'mep-wall': (
+    <>
+      <path d="M3 9h26v6H3zM20 15h6v14h-6z" fill={F2} />
+      <path d="M3 12h17v0" stroke={A} strokeDasharray="2 2" />
+    </>
+  ),
+  'mep-door': (
+    <>
+      <path d="M2 24h6v4H2zM24 24h6v4h-6z" fill={F2} />
+      <path d="M8 24V6" stroke={A} strokeWidth={2} />
+      <path d="M8 6a18 18 0 0 1 16 18" strokeDasharray="2 2" />
+    </>
+  ),
+  'mep-window': (
+    <>
+      <path d="M2 12h6v8H2zM24 12h6v8h-6z" fill={F2} />
+      <path d="M8 12h16v8H8z" />
+      <path d="M8 16h16" stroke={A} strokeWidth={2} />
+    </>
+  ),
+  'mep-frenchwindow': (
+    <>
+      <path d="M2 12h5v8H2zM25 12h5v8h-5z" fill={F2} />
+      <path d="M7 12h18v8H7z" />
+      <path d="M7 16h18M7 18.5h18" stroke={A} />
+    </>
+  ),
+  'mep-paroi': (
+    <>
+      <path d="M5 4h5v24H5z" fill="#9aa4b1" />
+      <path d="M10 4h8v24h-8z" fill="#f2c94c" stroke="none" />
+      <path d="M18 4h9v24h-9z" fill={F2} />
+      {label('U', 14, 19, 9, '#20262e')}
+    </>
+  ),
+  'mep-room': (
+    <>
+      <path d="M4 5h24v22H4z" fill={F3} />
+      <path d="M4 5h24v22H4z" stroke={F1} strokeWidth={3} />
+      {label('m²', 16, 20, 9, '#fff')}
+    </>
+  ),
+  'mep-climate': (
+    <>
+      <path d="M13 4a3 3 0 0 1 6 0v14a6 6 0 1 1-6 0z" />
+      <circle cx={16} cy={23} r={3.2} fill={A} stroke="none" />
+      <path d="M16 12v10" stroke={A} strokeWidth={2} />
+      <path d="M22 7h5M22 11h4M22 15h5" />
+    </>
+  ),
+  'mep-heatloss': (
+    <>
+      <path d="M4 15l9-9 9 9v13H4z" fill={F3} />
+      <path d="M23 12c2 2 2 4 0 6M26 10c3 3 3 7 0 10" stroke={R} strokeWidth={1.8} />
+      {label('W', 13, 25, 9, '#fff')}
+    </>
+  ),
+  'mep-pipe': (
+    <>
+      <path d="M3 9h16a5 5 0 0 1 5 5v15" stroke="#2f80ed" strokeWidth={5} strokeLinecap="butt" />
+      <path d="M3 9h16a5 5 0 0 1 5 5v15" stroke="#9cc3ff" strokeWidth={1.2} />
+    </>
+  ),
+  'mep-slope': (
+    <>
+      <path d="M3 10l26 8" stroke="#a1887f" strokeWidth={5} strokeLinecap="butt" />
+      <path d="M6 26h20M6 26l3-2M6 26l3 2" stroke={A} />
+      {label('1%', 22, 9, 8)}
+    </>
+  ),
+  'mep-fittings': (
+    <>
+      <path d="M3 13h26M16 13v16" stroke="#56ccf2" strokeWidth={5} strokeLinecap="butt" />
+      <rect x={12} y={9} width={8} height={8} rx={1.5} fill={Y} stroke="none" />
+    </>
+  ),
+  'mep-socket': (
+    <>
+      <path d="M8 18a8 8 0 0 1 16 0z" fill={F2} />
+      <path d="M16 18v10M5 18h22" stroke={A} strokeWidth={2} />
+    </>
+  ),
+  'mep-light': (
+    <>
+      <circle cx={16} cy={16} r={10} />
+      <path d="M9 9l14 14M23 9L9 23" stroke={Y} strokeWidth={2} />
+    </>
+  ),
+  'mep-switch': (
+    <>
+      <circle cx={11} cy={21} r={4} fill={F2} />
+      <path d="M14 18l10-10M24 8l3 3" stroke={A} strokeWidth={2} />
+    </>
+  ),
+  'mep-panel': (
+    <>
+      <rect x={4} y={6} width={24} height={20} rx={1.5} fill={F3} />
+      <path d="M8 11h3v5H8zM13 11h3v5h-3zM18 11h3v5h-3zM23 11h1v5" stroke={Y} />
+      <path d="M7 21h18" stroke={A} />
+    </>
+  ),
+  'mep-tray': (
+    <>
+      <path d="M3 10l6 4v12l-6-4z" fill={F3} />
+      <path d="M9 14h20v12H9z" fill={F2} />
+      <path d="M3 10h20l6 4" />
+      <path d="M12 20h14" stroke={Y} strokeWidth={2} />
+    </>
+  ),
+  'mep-circuit': (
+    <>
+      <path d="M4 26h6M10 26l4-6M14 20h14" stroke={A} strokeWidth={2} />
+      <circle cx={8} cy={8} r={3} fill={Y} stroke="none" />
+      <circle cx={24} cy={8} r={3} fill={Y} stroke="none" />
+      <path d="M8 11v15M24 11v9" />
+    </>
+  ),
+  'mep-check': (
+    <>
+      <path d="M6 4h16l4 4v20H6z" fill="#2b323c" />
+      <path d="M10 17l4 4 8-9" stroke={G} strokeWidth={2.5} />
+      {label('NF', 16, 12, 7)}
+    </>
+  ),
+  'mep-singleline': (
+    <>
+      <path d="M4 6h24M8 6v6M16 6v6M24 6v6" stroke={A} strokeWidth={1.8} />
+      <path d="M6 12h4v6H6zM14 12h4v6h-4zM22 12h4v6h-4z" fill={F2} />
+      <path d="M8 18v10M16 18v10M24 18v10" />
+    </>
+  ),
+  'mep-model3d': (
+    <>
+      <path d="M4 12l12-6 12 6v12l-12 6-12-6z" fill={F3} />
+      <path d="M4 12l12 6 12-6M16 18v12" />
+      <path d="M8 22h16" stroke="#eb5757" strokeWidth={2.5} />
+    </>
+  ),
+  'mep-takeoff': (
+    <>
+      <path d="M6 4h20v24H6z" fill="#2b323c" />
+      <path d="M9 9h6M9 14h6M9 19h6M9 24h6" />
+      <path d="M18 9h5M18 14h5M18 19h5M18 24h5" stroke={A} />
+    </>
+  ),
+  'mep-props': (
+    <>
+      <path d="M5 5h22v22H5z" fill={F3} />
+      <path d="M9 11h6M9 16h6M9 21h6" />
+      <path d="M18 11h5M18 16h5M18 21h5" stroke={Y} />
+    </>
+  ),
 };
 ICONS.sphere = ICONS['vs-realistic']!;
 
