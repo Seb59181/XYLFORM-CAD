@@ -11,6 +11,7 @@ import type { Vec3 } from '../core/commands/types';
 import type { Entity, LayerDef, NewEntity, UnderlayDef } from '../core/document/Document';
 import { dimensionGeometry, dimensionLabel, measureScaleOf, splineBezier, splineFit, textLayout } from '../core/entities/geometry';
 import { aciToHex, hexToAci } from './aci';
+import { attrValue, underlayEntities } from '../core/entities/underlay';
 
 type AnyEntity = Entity | NewEntity;
 type Dim = Extract<Entity, { type: 'DIMENSION' }>;
@@ -444,8 +445,30 @@ function polyline3d(c: Ctx, e: { layer?: string; color?: string; hidden?: boolea
   head(c, 'SEQEND', e, owner, '');
 }
 
+/** Attribut (ATTDEF dans un bloc, ATTRIB d'une insertion) : texte sur une ligne avec étiquette. */
+function writeAttr(c: Ctx, kind: 'ATTDEF' | 'ATTRIB', e: Extract<AnyEntity, { type: 'TEXT' }>, owner: string, value: string): void {
+  const w = c.w, a = e.attr!;
+  head(c, kind, e, owner, 'AcDbText');
+  const hj = e.align === 'center' ? 1 : e.align === 'right' ? 2 : 0;
+  const vj = e.valign === 'bottom' ? 1 : e.valign === 'middle' ? 2 : e.valign === 'top' ? 3 : 0;
+  w.xyz(10, e.position), w.p(40, e.height), w.p(1, dxfString(symbols(value)));
+  if (e.rotation) w.p(50, e.rotation * DEG);
+  if (e.widthFactor && e.widthFactor !== 1) w.p(41, e.widthFactor);
+  w.p(7, 'Standard');
+  if (hj || vj) w.i(72, hj), w.xyz(11, e.position);
+  const flags = (a.invisible ? 1 : 0) | (a.constant ? 2 : 0);
+  if (kind === 'ATTDEF') {
+    w.p(100, 'AcDbAttributeDefinition'), w.p(3, dxfString(a.prompt ?? a.tag)), w.p(2, dxfString(a.tag)), w.i(70, flags);
+    if (vj) w.i(74, vj);
+  } else {
+    w.p(100, 'AcDbAttribute'), w.p(2, dxfString(a.tag)), w.i(70, flags);
+    if (vj) w.i(74, vj);
+  }
+}
+
 function writeText(c: Ctx, e: Extract<AnyEntity, { type: 'TEXT' }>, owner: string): void {
   const w = c.w;
+  if (e.attr) return writeAttr(c, 'ATTDEF', e, owner, e.attr.value ?? '');
   const rich = !!(e.boxWidth || e.bold || e.italic || e.underline);
   if (!e.text.includes('\n') && !rich) {
     head(c, 'TEXT', e, owner, 'AcDbText');
@@ -726,10 +749,18 @@ function writeEntity(c: Ctx, e: AnyEntity, owner: string, userBr: Map<string, st
     case 'UNDERLAY': {
       const name = c.blockNames.get(e.ref);
       if (!name || !userBr.has(e.ref)) return;
+      const def = c.input.blocks?.find((b) => b.id === e.ref);
+      // attributs de la copie, placés comme dans le bloc (valeurs propres à la copie)
+      const atts = def ? underlayEntities(e as Extract<Entity, { type: 'UNDERLAY' }>, def, { keepDefs: true }).filter((x): x is Extract<Entity, { type: 'TEXT' }> => x.type === 'TEXT' && !!x.attr && !x.attr.constant) : [];
       head(c, 'INSERT', e, owner, 'AcDbBlockReference');
+      if (atts.length) w.i(66, 1);
       w.p(2, dxfString(name)), w.xyz(10, e.position);
       w.p(41, e.mirrored ? -e.scale : e.scale), w.p(42, e.scale), w.p(43, e.scale);
       if (e.rotation) w.p(50, e.rotation * DEG);
+      if (atts.length) {
+        for (const a of atts) writeAttr(c, 'ATTRIB', { ...a, layer: e.layer, color: undefined }, owner, attrValue(a.attr!, e.attrs));
+        head(c, 'SEQEND', e, owner, '');
+      }
       return;
     }
   }

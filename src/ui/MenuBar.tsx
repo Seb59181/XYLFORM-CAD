@@ -164,6 +164,9 @@ export const MENUS: MenuDef[] = [
     items: [
       { label: 'Bloc…', cmd: 'INSERER' },
       { label: 'Symboles (palette)', cmd: 'SYMBOLES' },
+      { label: 'Définir un attribut…', cmd: 'DEFATT' },
+      { label: 'Modifier les attributs…', cmd: 'MODIFATT' },
+      { label: 'Extraire les attributs (CSV)…', cmd: 'EXTRATTRIB' },
       { label: 'Ajouter à la palette Symboles…', cmd: 'AJOUTSYMBOLE' },
       { label: 'Pièce de la bibliothèque…', cmd: 'INSERERPIECE', only3d: true },
       { label: 'Mes composants…', cmd: 'MESCOMPOSANTS', only3d: true },

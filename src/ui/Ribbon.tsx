@@ -218,6 +218,14 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Attributs',
+        small: [
+          { label: 'Définir un attribut', icon: 'text', cmd: 'DEFATT', tip: 'Texte variable d’un bloc (référence, puissance, pièce…) demandé à chaque insertion' },
+          { label: 'Modifier les attributs', icon: 'list', cmd: 'MODIFATT', tip: 'Valeurs des attributs d’une copie (double-clic sur la copie aussi)' },
+          { label: 'Extraire (CSV)', icon: 'bom', cmd: 'EXTRATTRIB', tip: 'Comptage des blocs et tableau de leurs attributs pour un tableur' },
+        ],
+      },
+      {
         title: 'Fonds de plan',
         large: [
           { label: 'Attacher', icon: 'xref-attach', cmd: 'ATTACHER', tip: 'Attache un plan DWG/DXF, un PDF ou une image comme fond de plan estompé, non modifiable et accrochable (ATTACHER)' },

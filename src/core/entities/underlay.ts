@@ -2,7 +2,7 @@
  * Fonds de plan (références externes) : contenu d'une définition ramené dans le repère du
  * dessin, unités, emprise et couleurs estompées.
  */
-import type { Bounds, Entity, NewEntity, UnderlayDef } from '../document/Document';
+import type { AttrDef, Bounds, Entity, NewEntity, UnderlayDef } from '../document/Document';
 import { curvePoints, entityBBox, transformEntity, underlayMatrix } from './geometry';
 
 type UnderlayEntity = Extract<Entity, { type: 'UNDERLAY' }>;
@@ -47,12 +47,24 @@ export function boundsOf(entities: NewEntity[]): Bounds {
  * Objets du fond placés dans le dessin, avec leur couleur effective (propre ou du calque du fond).
  * Les calques masqués dans la définition sont omis.
  */
-export function underlayEntities(e: UnderlayEntity, def: UnderlayDef): Entity[] {
+/**
+ * Objets d'une copie de bloc ou d'un fond, dans le repère du dessin. Les définitions d'attributs
+ * prennent la valeur de la copie (invisibles et vides omis), sauf avec `keepDefs` (MODIFBLOC).
+ */
+export function underlayEntities(e: UnderlayEntity, def: UnderlayDef, opts: { keepDefs?: boolean } = {}): Entity[] {
   if (!def.entities) return [];
   const layers = new Map((def.layers ?? []).map((l) => [l.name, l]));
   const m = underlayMatrix(e);
   const out: Entity[] = [];
-  def.entities.forEach((ne, i) => {
+  def.entities.forEach((ne0, i) => {
+    let ne = ne0;
+    if (ne.type === 'TEXT' && ne.attr && !opts.keepDefs) {
+      if (ne.attr.invisible) return;
+      const text = attrValue(ne.attr, e.attrs);
+      if (!text) return;
+      const { attr: _a, ...rest } = ne;
+      ne = { ...rest, text };
+    }
     const layerName = ne.layer ?? '0';
     const l = layers.get(layerName);
     if (l && !l.visible) return;
@@ -60,6 +72,17 @@ export function underlayEntities(e: UnderlayEntity, def: UnderlayDef): Entity[] 
     out.push({ ...local, ...transformEntity(local, m) } as Entity);
   });
   return out;
+}
+
+/** Valeur d'un attribut pour une copie : fixe, sinon celle de la copie, sinon la valeur par défaut. */
+export function attrValue(a: AttrDef, attrs?: Record<string, string>): string {
+  if (a.constant) return a.value ?? '';
+  return attrs?.[a.tag] ?? a.value ?? '';
+}
+
+/** Définitions d'attributs d'un bloc, dans l'ordre. */
+export function attrDefs(def: UnderlayDef | undefined): AttrDef[] {
+  return (def?.entities ?? []).flatMap((x) => (x.type === 'TEXT' && x.attr ? [x.attr] : []));
 }
 
 /** Polylignes et emprises des objets d'un fond (désignation, accrochage). */

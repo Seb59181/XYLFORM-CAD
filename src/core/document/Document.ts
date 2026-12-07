@@ -96,6 +96,11 @@ export type Entity =
       underline?: boolean;
       /** Masque d'arrière-plan : le texte cache ce qui est derrière lui (couleur du fond). */
       mask?: boolean;
+      /**
+       * Définition d'attribut (dans un bloc) : le texte affiché est l'étiquette ; chaque copie du
+       * bloc montre à sa place sa propre valeur (`attrs` de l'insertion).
+       */
+      attr?: AttrDef;
     })
   /**
    * Cote : alignée (p1–p2), linéaire (projection sur la direction `rotation`), rayon ou diamètre
@@ -148,10 +153,25 @@ export type Entity =
   | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo })
   /**
    * Fond de plan (référence externe) : instance d'une définition `UnderlayDef` du document,
-   * placée par point d'insertion, échelle, rotation (radians) et symétrie éventuelle.
+   * placée par point d'insertion, échelle, rotation (radians) et symétrie éventuelle ; `attrs` :
+   * valeurs des attributs de cette copie (par étiquette).
    * `bounds` recopie l'emprise locale de la définition (cadre, désignation, zoom).
    */
-  | (EntityBase & { type: 'UNDERLAY'; ref: string; position: Vec3; scale: number; rotation: number; mirrored?: boolean; bounds: Bounds });
+  | (EntityBase & { type: 'UNDERLAY'; ref: string; position: Vec3; scale: number; rotation: number; mirrored?: boolean; bounds: Bounds; attrs?: Record<string, string> });
+
+/** Définition d'attribut de bloc (ATTDEF). */
+export interface AttrDef {
+  /** Étiquette (nom de la colonne à l'extraction), en majuscules sans espace. */
+  tag: string;
+  /** Question posée à l'insertion. */
+  prompt?: string;
+  /** Valeur par défaut (ou valeur fixe si `constant`). */
+  value?: string;
+  /** Non affiché sur le dessin (reste extrait). */
+  invisible?: boolean;
+  /** Valeur fixe, la même pour toutes les copies (pas demandée à l'insertion). */
+  constant?: boolean;
+}
 
 /** Opérations du noyau qui créent une primitive 3D paramétrique. */
 export type PrimitiveOp = Extract<KernelOp, { op: 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'pyramid' }>;

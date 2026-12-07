@@ -5,12 +5,14 @@
  * d'un dessin à l'autre. DECOMPOS rend une copie indépendante.
  */
 import type { CommandContext, Vec3 } from '../../core/commands';
-import type { Entity, NewEntity, UnderlayDef } from '../../core/document/Document';
+import type { AttrDef, Entity, NewEntity, UnderlayDef } from '../../core/document/Document';
 import { curvePoints, transformEntity, underlayMatrix } from '../../core/entities/geometry';
-import { boundsOf, underlayEntities } from '../../core/entities/underlay';
+import { attrDefs, attrValue, boundsOf, underlayEntities } from '../../core/entities/underlay';
+import { baseName, saveFile } from '../../io/fileAccess';
+import { extractAttributes, tableCsv } from '../attributes';
 import { translation } from '../../core/math/affine';
 import type { AppHost } from '../AppHost';
-import { cmd, DEG, getAngle, getNumber, getPoint, getPointOrKeyword, getString, kw as kwOpt, selectObjects } from './helpers';
+import { cmd, DEG, getAngle, getKeyword, getNumber, getPoint, getPointOrKeyword, getString, kw as kwOpt, selectObjects } from './helpers';
 
 type Insert = Extract<Entity, { type: 'UNDERLAY' }>;
 
@@ -58,8 +60,35 @@ const localOf = (app: AppHost, hs: string[], base: Vec3): NewEntity[] =>
     return { ...rest, ...transformEntity(e, translation({ x: -base.x, y: -base.y, z: -base.z })) } as NewEntity;
   });
 
-function insertBlock(app: AppHost, def: UnderlayDef, position: Vec3, scale = 1, rotation = 0, layer?: string): string {
-  return app.addEntity({ type: 'UNDERLAY', ref: def.id, position, scale, rotation, bounds: def.bounds, ...(layer ? { layer } : {}) } as NewEntity);
+function insertBlock(app: AppHost, def: UnderlayDef, position: Vec3, scale = 1, rotation = 0, layer?: string, attrs?: Record<string, string>): string {
+  return app.addEntity({ type: 'UNDERLAY', ref: def.id, position, scale, rotation, bounds: def.bounds, ...(layer ? { layer } : {}), ...(attrs && Object.keys(attrs).length ? { attrs } : {}) } as NewEntity);
+}
+
+/** Valeurs des attributs demandées à la ligne de commande (Entrée garde la valeur proposée). */
+async function askAttrs(ctx: CommandContext, def: UnderlayDef): Promise<Record<string, string> | undefined> {
+  const ads = attrDefs(def).filter((a) => !a.constant);
+  if (!ads.length) return undefined;
+  const out: Record<string, string> = {};
+  for (const a of ads) {
+    const v = await getString(ctx, `${a.prompt || a.tag}`, a.value ?? '');
+    out[a.tag] = v ?? a.value ?? '';
+  }
+  return out;
+}
+
+/** Modifie les valeurs des attributs d'une copie (fenêtre) ; vrai si modifié. */
+export async function editAttributes(app: AppHost, inst: Insert): Promise<boolean> {
+  const def = app.doc.underlays[inst.ref];
+  const ads = attrDefs(def).filter((a) => !a.constant);
+  if (!def || !ads.length) return false;
+  const v = await app.ui.form({
+    title: `Attributs de « ${def.name} »`,
+    fields: ads.map((a) => ({ key: a.tag, label: a.prompt || a.tag, type: 'text' as const, value: attrValue(a, inst.attrs), hint: a.invisible ? 'invisible sur le dessin' : undefined })),
+    ok: 'Enregistrer',
+  });
+  if (!v) return false;
+  app.doc.replaceEntity(inst.handle, { attrs: Object.fromEntries(ads.map((a) => [a.tag, String(v[a.tag] ?? '')])) });
+  return true;
 }
 
 const preview = (def: UnderlayDef, scale = 1, rotation = 0) => (p: Vec3) =>
@@ -111,7 +140,7 @@ const insert = cmd('INSERT', 'INSERER', ['I', 'INSERERBLOC'], 'Pose une copie li
     const s = await getNumber(ctx, 'Échelle', { defaultValue: 1, allowZero: false });
     const scale = typeof s === 'number' && s > 0 ? s : 1;
     const a = await getAngle(ctx, 'Rotation (°)', { basePoint: r, defaultValue: 0 });
-    insertBlock(app, def, r, scale, typeof a === 'number' ? a : 0);
+    insertBlock(app, def, r, scale, typeof a === 'number' ? a : 0, undefined, await askAttrs(ctx, def));
     ctx.print(`Copie de « ${def.name} » posée (échelle ${scale}${typeof a === 'number' && a ? `, ${+(a / DEG).toFixed(2)}°` : ''}). Échap pour terminer.`);
   }
 });
@@ -127,7 +156,7 @@ const editBlock = cmd('BEDIT', 'MODIFBLOC', ['BE', 'EDITERBLOC'], 'Modifie un bl
   if (!inst || !def) return;
   let handles: string[] = [];
   app.doc.transaction('Modifier le bloc', () => {
-    handles = underlayEntities(inst, def).map((e) => {
+    handles = underlayEntities(inst, def, { keepDefs: true }).map((e) => {
       const { handle: _h, ...rest } = e;
       return app.doc.addEntity(rest as NewEntity);
     });
@@ -286,10 +315,61 @@ const insertSymbol = cmd('INSERTSYMBOL', 'INSERERSYMBOLE', ['POSERSYMBOLE'], 'Po
       continue;
     }
     if (!r.point) break;
-    insertBlock(app, def, r.point, scale, rotation);
+    insertBlock(app, def, r.point, scale, rotation, undefined, await askAttrs(ctx, def));
     count++;
   }
   ctx.print(count ? `${count} « ${c.name} » posé(s).` : 'Aucun symbole posé.');
 });
 
-export const blockCommands = [block, insert, editBlock, closeBlock, library, symbols, addSymbol, insertSymbol];
+const TAG_OK = /^[A-Z0-9_\-]+$/;
+
+const attDef = cmd('ATTDEF', 'DEFATT', ['ATT', 'ATTRIBUT', 'DEFATTRIBUT'], 'Définition d’attribut : texte variable d’un bloc (n° de pièce, puissance, référence…), demandé à chaque insertion et extrait par EXTRATTRIB', async (ctx, app) => {
+  const v = await app.ui.form({
+    title: 'Définition d’attribut',
+    intro: 'Placez l’attribut, puis incluez-le dans le bloc avec BLOC (ou MODIFBLOC). Chaque copie du bloc aura sa propre valeur.',
+    fields: [
+      { key: 'tag', label: 'Étiquette (sans espace)', type: 'text', value: 'REFERENCE' },
+      { key: 'prompt', label: 'Question à l’insertion', type: 'text', value: 'Référence' },
+      { key: 'value', label: 'Valeur par défaut', type: 'text', value: '' },
+      { key: 'height', label: 'Hauteur du texte', type: 'number', value: app.sysvars.TEXTSIZE, min: 0.01 },
+      { key: 'invisible', label: 'Invisible (extrait seulement)', type: 'checkbox', value: false },
+      { key: 'constant', label: 'Valeur fixe (identique pour toutes les copies)', type: 'checkbox', value: false },
+    ],
+    ok: 'Placer',
+  });
+  if (!v) return;
+  const tag = String(v.tag ?? '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (!tag || !TAG_OK.test(tag)) return ctx.print('Étiquette invalide : lettres, chiffres, « _ » ou « - », sans espace.');
+  const height = Number(v.height) > 0 ? Number(v.height) : app.sysvars.TEXTSIZE;
+  const attr: AttrDef = { tag, ...(String(v.prompt ?? '').trim() && { prompt: String(v.prompt).trim() }), ...(String(v.value ?? '') && { value: String(v.value) }), ...(v.invisible === true && { invisible: true }), ...(v.constant === true && { constant: true }) };
+  const p = await getPoint(ctx, `Point de départ de l’attribut ${tag}`);
+  app.addEntity({ type: 'TEXT', position: p, height, text: tag, rotation: 0, attr });
+  ctx.print(`Attribut ${tag} placé. BLOC pour l’inclure dans un bloc avec ses objets.`);
+});
+
+const attEdit = cmd('ATTEDIT', 'MODIFATT', ['ATE', 'EATTEDIT', 'MODIFATTRIBUTS'], 'Modifie les valeurs des attributs d’une copie de bloc (double-clic aussi)', async (ctx, app) => {
+  const hs = await selectObjects(ctx, 'Choisissez une copie de bloc', (e) => e.type === 'UNDERLAY' && attrDefs(app.doc.underlays[e.ref]).length > 0);
+  const inst = hs.map((h) => app.doc.get(h)).find((e): e is Insert => e?.type === 'UNDERLAY');
+  if (!inst) return ctx.print('Aucune copie de bloc à attributs choisie.');
+  if (await editAttributes(app, inst)) ctx.print('Attributs modifiés.');
+});
+
+const attExtract = cmd('ATTEXT', 'EXTRATTRIB', ['EATTEXT', 'EXTRACTION', 'DATAEXTRACTION', 'NOMENCLATUREBLOCS'], 'Extraction des attributs et comptage des blocs : tableau CSV (tableur), une ligne par copie ou par valeurs identiques', async (ctx, app) => {
+  const isIns = (e: Entity) => e.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block';
+  const pre = app.takePreselection().map((h) => app.doc.get(h)).filter((e): e is Insert => !!e && isIns(e));
+  const inserts = pre.length ? pre : (app.doc.all().filter(isIns) as Insert[]);
+  if (!inserts.length) return ctx.print('Aucune copie de bloc dans le dessin.');
+  const mode = (await getKeyword(ctx, 'Tableau', [kwOpt('Count', 'Comptage', 'C', 'Nombre de copies par valeurs identiques'), kwOpt('Copies', 'Copies', 'O', 'Une ligne par copie avec position')], 'Count')) === 'Copies' ? 'copies' : 'comptage';
+  const t = extractAttributes(inserts, app.doc.underlays, mode);
+  // résumé : nombre de copies par bloc
+  const per = new Map<string, number>();
+  for (const i of inserts) {
+    const n = app.doc.underlays[i.ref]?.name ?? i.ref;
+    per.set(n, (per.get(n) ?? 0) + 1);
+  }
+  for (const [n, c] of [...per].sort((a, b) => a[0].localeCompare(b[0], 'fr'))) ctx.print(`  ${n} : ${c}`);
+  const f = await saveFile(tableCsv(t), { name: `${baseName(app.doc.fileName)}-attributs.csv`, mime: 'text/csv', description: 'Tableau CSV', extensions: ['.csv'] });
+  ctx.print(f ? `${t.rows.length} ligne(s) et ${t.columns.length} colonne(s) enregistrées dans ${f.name}.` : 'Extraction non enregistrée.');
+});
+
+export const blockCommands = [block, insert, editBlock, closeBlock, library, symbols, addSymbol, insertSymbol, attDef, attEdit, attExtract];

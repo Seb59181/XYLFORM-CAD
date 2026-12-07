@@ -24,6 +24,8 @@ import { cmd, outlines } from './commands/helpers';
 import type { AppHost, MenuItem } from './AppHost';
 import { editConstraintExpression } from './commands/constraints';
 import { editTextEntity } from './commands/draw';
+import { editAttributes } from './commands/blocks';
+import { attrDefs } from '../core/entities/underlay';
 import { editDimensionProps } from './commands/dimensions';
 import { reorderSelection } from './commands/select';
 
@@ -1245,6 +1247,8 @@ export class Interaction {
     this.app.selection.set([hit.handle]);
     if (ent.type === 'TEXT') {
       void editTextEntity(this.app, ent);
+    } else if (ent.type === 'UNDERLAY' && attrDefs(this.app.doc.underlays[ent.ref]).some((a) => !a.constant)) {
+      void editAttributes(this.app, ent);
     } else if (ent.type === 'DIMENSION') {
       void this.app.ui.prompt('Texte de la cote', ent.textOverride ?? '<>', '<> = valeur mesurée').then((t) => t !== null && this.app.doc.replaceEntity(ent.handle, { textOverride: t === '<>' || t === '' ? undefined : t }));
     } else this.app.set('panel', 'properties');

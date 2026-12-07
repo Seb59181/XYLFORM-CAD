@@ -7,7 +7,7 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.10.0 — 7 décembre 2026
 
-Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne.
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs.
 
 ### Plans 2D plus légers et plus rapides
 - **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
@@ -51,6 +51,13 @@ Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rend
 - **`TEXTEM`** (alias `MT`, onglet Début › Annotation, onglet Annoter, menu Dessin) : on trace le cadre, puis un **éditeur** s'ouvre : plusieurs paragraphes, **retour à la ligne automatique** à la largeur du cadre, **gras**, *italique*, souligné, point d'accroche (9 positions), hauteur, interligne, largeur des caractères, rotation, symboles (Ø, °, ±, ², ³…) et **masque de fond** (le texte cache les traits derrière lui). Ctrl+Entrée valide.
 - **Double-clic sur un texte** (ou `MODIFTEXTE`, `ED`) : le même éditeur pour le modifier. La palette Propriétés règle aussi la largeur du cadre, l'interligne, le gras, l'italique, le souligné et le masque.
 - Les MTEXT des DWG/DXF gardent leur cadre (le texte se recoupe si on change sa largeur) ainsi que le gras, l'italique et le souligné ; à l'enregistrement DWG/DXF, ils redeviennent des MTEXT.
+
+### Attributs de blocs et extraction
+- **`DEFATT`** (onglet Insertion › Attributs, menu Insertion) : un texte variable dans un bloc (référence, puissance, pièce, fabricant…) avec sa question, sa valeur par défaut, invisible ou à valeur fixe. Il entre dans le bloc avec `BLOC` ou `MODIFBLOC`.
+- À chaque **insertion** (`INSERER`, palette Symboles), les valeurs sont demandées à la ligne de commande (Entrée garde la valeur proposée) ; chaque copie affiche les siennes.
+- **Modifier les valeurs** : double-clic sur la copie, `MODIFATT`, ou directement dans la palette Propriétés.
+- **`EXTRATTRIB`** : comptage des blocs (résumé à la ligne de commande) et **tableau CSV** pour le tableur, soit une ligne par jeu de valeurs identiques avec le nombre de copies, soit une ligne par copie avec sa position ; sur la sélection ou tout le dessin.
+- Enregistrement DWG/DXF : vrais attributs (ATTDEF dans le bloc, ATTRIB sur chaque copie).
 
 ## 1.9.1 — 30 novembre 2026
 
