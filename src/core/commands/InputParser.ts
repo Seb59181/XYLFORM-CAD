@@ -17,6 +17,7 @@
  * suffixes `d` (degrés), `r` (radians), `g` (grades).
  * Options : raccourci (majuscules du nom local), nom complet, préfixe unique, ou `_Global`.
  */
+import { dirToWorld, isWorld, toWorld, type UcsFrame } from '../ucs';
 import type { Keyword, ParseError, PromptResult, PromptSpec, Vec3 } from './types';
 
 export interface ParseEnv {
@@ -29,6 +30,8 @@ export interface ParseEnv {
   dynamicRelative?: boolean;
   /** Point de référence des saisies dynamiques relatives (défaut : dernier point). */
   dynamicBase?: Vec3;
+  /** SCU courant : les coordonnées tapées y sont exprimées (préfixe « * » = repère du dessin). */
+  ucs?: UcsFrame | null;
 }
 
 const DEG = Math.PI / 180;
@@ -178,7 +181,13 @@ export function parsePoint(text: string, env: ParseEnv): Vec3 | null {
     relative = false;
     s = s.slice(1);
   }
-  const elevation = relative ? 0 : (env.elevation ?? 0);
+  // « * » : coordonnées du dessin (SCU général), même si un SCU est actif
+  let ucs = env.ucs && !isWorld(env.ucs) ? env.ucs : null;
+  if (s.startsWith('*')) {
+    ucs = null;
+    s = s.slice(1);
+  }
+  const elevation = relative || ucs ? 0 : (env.elevation ?? 0);
   let p: Vec3 | null = null;
 
   if (s.includes('<')) {
@@ -205,6 +214,7 @@ export function parsePoint(text: string, env: ParseEnv): Vec3 | null {
   } else {
     return null;
   }
+  if (ucs) return relative ? add(origin, dirToWorld(ucs, p)) : toWorld(ucs, p);
   return relative ? add(origin, p) : p;
 }
 

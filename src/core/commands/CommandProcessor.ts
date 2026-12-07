@@ -10,6 +10,7 @@
  * commandes transparentes (`'ZOOM`) au milieu d'un prompt, préfixe `_` pour les
  * noms globaux, messages d'erreur sans quitter le prompt, variable LASTPOINT.
  */
+import type { UcsFrame } from '../ucs';
 import { CommandHistory, CommandRegistry } from './CommandRegistry';
 import { formatPrompt, parseInput, type ParseEnv } from './InputParser';
 import {
@@ -61,6 +62,8 @@ export class CommandProcessor {
   /** Direction base→curseur fournie par le viewport à chaque mouvement de souris. */
   cursorDirection: Vec3 | undefined;
   elevation = 0;
+  /** SCU courant (null = SCU général) : saisies de coordonnées exprimées dans ce repère. */
+  ucs: UcsFrame | null = null;
   dynamicRelative = false;
   /** Jeu de sélection courant, livré quand l'utilisateur valide un prompt `selection`. */
   selectionSource: () => string[] = () => [];
@@ -157,6 +160,7 @@ export class CommandProcessor {
     const env: ParseEnv = {
       lastPoint: this._lastPoint,
       elevation: this.elevation,
+      ucs: this.ucs,
       cursorDirection: this.cursorDirection,
       dynamicRelative: this.dynamicRelative && !!dynBase,
       dynamicBase: this.dynamicRelative ? dynBase : undefined,

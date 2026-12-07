@@ -10,6 +10,7 @@ import { evaluateNumber } from '../../core/commands/InputParser';
 import type { Vec3 } from '../../core/commands/types';
 import type { Entity, HatchPattern, NewEntity, PrimitiveOp, TextAlign, TextVAlign } from '../../core/document/Document';
 import { arcSweep, dimensionGeometry, entityArea, entityLabel, entityLength, normAngle } from '../../core/entities/geometry';
+import { attrDefs, attrValue } from '../../core/entities/underlay';
 import { useHost } from '../context';
 import { HistoryRows } from './History';
 import { IFC_CLASSES, type IfcClass } from '../../core/bim';
@@ -267,6 +268,20 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
           <Row label="Facteur de largeur">
             <NumInput value={e.widthFactor ?? 1} onCommit={(w) => w > 0 && set({ widthFactor: w === 1 ? undefined : w })} />
           </Row>
+          <Row label="Largeur du cadre (0 = sans)">
+            <NumInput value={e.boxWidth ?? 0} onCommit={(w) => w >= 0 && set({ boxWidth: w > 0 ? w : undefined })} />
+          </Row>
+          <Row label="Interligne">
+            <NumInput value={e.lineSpacing ?? 1} onCommit={(v) => v > 0 && set({ lineSpacing: v === 1 ? undefined : v })} />
+          </Row>
+          <Row label="Style">
+            <span className="pp-checks">
+              <label><input type="checkbox" checked={!!e.bold} onChange={(ev) => set({ bold: ev.target.checked || undefined })} /> Gras</label>
+              <label><input type="checkbox" checked={!!e.italic} onChange={(ev) => set({ italic: ev.target.checked || undefined })} /> Italique</label>
+              <label><input type="checkbox" checked={!!e.underline} onChange={(ev) => set({ underline: ev.target.checked || undefined })} /> Souligné</label>
+              <label><input type="checkbox" checked={!!e.mask} onChange={(ev) => set({ mask: ev.target.checked || undefined })} /> Masque</label>
+            </span>
+          </Row>
           <Row label="Hauteur">
             <NumInput value={e.height} onCommit={(height) => height > 0 && set({ height })} />
           </Row>
@@ -371,11 +386,20 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
               {f4((e.bounds.max.x - e.bounds.min.x) * e.scale)} × {f4((e.bounds.max.y - e.bounds.min.y) * e.scale)}
             </span>
           </Row>
-          {def && (
+          {def && def.kind !== 'block' && (
             <Row label="Estompage (%)">
               <NumInput value={def.fade} onCommit={(v) => app.doc.updateUnderlayDef(def.id, { fade: Math.max(0, Math.min(90, Math.round(v))) })} />
             </Row>
           )}
+          {attrDefs(def).map((a) => (
+            <Row key={a.tag} label={`${a.prompt || a.tag}${a.invisible ? ' (invisible)' : ''}`}>
+              {a.constant ? (
+                <span className="pp-ro">{a.value ?? ''}</span>
+              ) : (
+                <TextInput value={attrValue(a, e.attrs)} onCommit={(v) => set({ attrs: { ...(e.attrs ?? {}), [a.tag]: v } })} />
+              )}
+            </Row>
+          ))}
         </>
       );
     }

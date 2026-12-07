@@ -8,7 +8,7 @@
 import { LINETYPE_IDS, LINETYPES, linetypeFromDxf } from '../core/linetypes';
 import type { Vec3 } from '../core/commands/types';
 import type { Entity, HatchPattern, LayerDef, NewEntity, TextAlign, TextVAlign } from '../core/document/Document';
-import { curvePoints, dimensionGeometry, dimensionLabel, ellipsePoints, hatchSegments, splineFit, splinePoints, textLayout, textWidth, transformEntity } from '../core/entities/geometry';
+import { curvePoints, dimensionGeometry, dimensionLabel, ellipsePoints, hatchSegments, splineBezier, splineFit, splinePoints, textLayout, textWidth, transformEntity } from '../core/entities/geometry';
 import { polylineSamples } from '../core/entities/bulge';
 import { apply, determinant, multiply, rotationZ, scaling, translation, type Affine } from '../core/math/affine';
 import type { SabMesh } from './dwg3d/sab';
@@ -39,9 +39,28 @@ function pairsOf(text: string): Pair[] {
       i -= 1; // ligne parasite : on se resynchronise
       continue;
     }
-    out.push({ code, value: lines[i + 1]!.trim() });
+    const v = lines[i + 1]!.trim();
+    // caractères hors ASCII des DXF 2000 (\U+XXXX), aussi dans les noms de calques et de blocs
+    out.push({ code, value: v.includes('\\U+') ? v.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))) : v });
   }
   return out;
+}
+
+/**
+ * Spline écrite par Xylform CAD (courbes de Bézier cubiques raccordées, voir `splineBezier`) :
+ * ses points de lissage sont les jonctions des courbes ; null si la spline vient d'ailleurs.
+ */
+function ownSpline(ctrl: Vec3[], knots: number[], degree: number, closed: boolean): Vec3[] | null {
+  if (degree !== 3 || ctrl.length < 4 || (ctrl.length - 1) % 3) return null;
+  const n = (ctrl.length - 1) / 3;
+  if (knots.length !== ctrl.length + 4) return null;
+  for (let i = 0; i < knots.length; i++) if (Math.abs(knots[i]! - Math.min(n, Math.max(0, Math.floor((i - 1) / 3)))) > 1e-9) return null;
+  const fit = ctrl.filter((_, i) => i % 3 === 0);
+  if (closed) fit.pop();
+  const again = splineBezier(fit, closed);
+  if (again.length !== ctrl.length) return null;
+  const size = Math.max(1e-9, ...ctrl.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))));
+  return again.every((p, i) => Math.hypot(p.x - ctrl[i]!.x, p.y - ctrl[i]!.y, p.z - ctrl[i]!.z) <= size * 1e-6) ? fit : null;
 }
 
 /** Groupe d'une entité : paires jusqu'au prochain code 0. */
@@ -350,6 +369,8 @@ function convertOcs(r: Raw, blocks: Map<string, { base: Vec3; raws: Raw[] }>, de
       }
       if (fit.length >= 2) return [{ ...base, type: 'SPLINE', fitPoints: fit, closed }];
       const knots = all(r, 40);
+      const own = ownSpline(ctrl, knots, f(r, 71, 3), closed);
+      if (own) return [{ ...base, type: 'SPLINE', fitPoints: own, closed }];
       const w = all(r, 41);
       const pts = bspline(ctrl, knots, f(r, 71, 3), w.length === ctrl.length ? w : null, Math.max(32, ctrl.length * 10));
       return pts.length >= 2 ? [{ ...base, type: 'POLYLINE', points: closed ? pts.slice(0, -1) : pts, closed }] : [];
@@ -617,9 +638,10 @@ function mtextFromRaw(r: Raw, z: number) {
   const align = H_ALIGN[(attach - 1) % 3]!;
   const valign = (['top', 'middle', 'bottom'] as const)[Math.floor((attach - 1) / 3)]!;
   const box = f(own, 41);
-  let lines = decodeMText(raw).split('\n');
-  if (box > 0) lines = lines.flatMap((l) => wrapLine(l, box, height, widthFactor));
+  const lines = decodeMText(raw).split('\n');
   const lineSpacing = f(own, 44, 1) || 1;
+  // gras, italique, souligné appliqués au texte (codes \fPolice|b1|i1; et \L)
+  const bold = /\\f[^;|]*\|b1/i.test(raw), italic = /\\f[^;|]*\|[^;]*i1/i.test(raw), underline = /\\L/.test(raw);
   return {
     type: 'TEXT' as const,
     position: P(f(own, 10), f(own, 20), z),
@@ -630,6 +652,10 @@ function mtextFromRaw(r: Raw, z: number) {
     valign,
     ...(Math.abs(widthFactor - 1) > 1e-6 && { widthFactor }),
     ...(Math.abs(lineSpacing - 1) > 1e-6 && { lineSpacing }),
+    ...(box > 0 && lines.some((l) => textWidth(l, height, widthFactor) > box * 1.02) && { boxWidth: box }),
+    ...(bold && { bold }),
+    ...(italic && { italic }),
+    ...(underline && { underline }),
   };
 }
 
@@ -698,35 +724,24 @@ function multileader(r: Raw, base: { layer: string; color?: string }): NewEntity
   return out;
 }
 
-/** Coupe une ligne aux espaces pour tenir dans `width` (mots trop longs laissés entiers). */
-function wrapLine(line: string, width: number, height: number, wf: number): string[] {
-  if (textWidth(line, height, wf) <= width * 1.02) return [line];
-  const out: string[] = [];
-  let cur = '';
-  for (const word of line.split(' ')) {
-    const next = cur ? `${cur} ${word}` : word;
-    if (cur && textWidth(next, height, wf) > width * 1.02) {
-      out.push(cur);
-      cur = word;
-    } else cur = next;
-  }
-  if (cur) out.push(cur);
-  return out;
-}
-
 function decodeText(t: string): string {
   return t.replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
 function decodeMText(t: string): string {
   return decodeText(t)
+    .replace(/\\\\/g, '\u0001')
+    .replace(/\\\{/g, '\u0002')
+    .replace(/\\\}/g, '\u0003')
     .replace(/\\[PNX]/g, '\n')
     .replace(/\\[ACcFfHhQTWp][^;]*;/g, '')
     .replace(/\\[LlOoKk]/g, '')
     .replace(/\\S([^;^#/]*)[\^#/]([^;]*);/g, (_, a: string, b: string) => (a.trim() && b.trim() ? `${a.trim()}/${b.trim()}` : a.trim() || b.trim()))
     .replace(/[{}]/g, '')
     .replace(/\\~/g, ' ')
-    .replace(/\\\\/g, '\\');
+    .replace(/\u0001/g, '\\')
+    .replace(/\u0002/g, '{')
+    .replace(/\u0003/g, '}');
 }
 
 /** Regroupe POLYLINE/VERTEX/SEQEND puis convertit. */

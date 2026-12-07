@@ -3,6 +3,7 @@
  * d'accrochage, transformations, décalage, profils pour le noyau, mesures.
  * Tout est analytique ; la discrétisation ne sert qu'à l'écran.
  */
+import { expandFields } from '../fields';
 import type { Vec3 } from '../commands/types';
 import type { Entity, NewEntity } from '../document/Document';
 import type { ProfileDef } from '../../kernel/protocol';
@@ -77,6 +78,39 @@ export function splinePoints(fit: Vec3[], closed: boolean, perSpan = 16): Vec3[]
     }
   }
   out.push(closed ? fit[0]! : fit[fit.length - 1]!);
+  return out;
+}
+
+/**
+ * Spline exacte en courbes de Bézier cubiques (une par intervalle) : points de contrôle
+ * P0, c1, c2, P1, c1, c2, P2… (3n + 1 points). Sert à l'écriture DXF/DWG d'une SPLINE par ses pôles.
+ */
+export function splineBezier(fit: Vec3[], closed: boolean): Vec3[] {
+  if (fit.length < 2 || (fit.length === 2 && !closed)) {
+    const a = fit[0] ?? { x: 0, y: 0, z: 0 }, b = fit[1] ?? a;
+    return [a, add(scale(a, 2 / 3), scale(b, 1 / 3)), add(scale(a, 1 / 3), scale(b, 2 / 3)), b];
+  }
+  const pts = closed ? [fit[fit.length - 1]!, ...fit, fit[0]!, fit[1]!] : [mirrorPt(fit[1]!, fit[0]!), ...fit, mirrorPt(fit[fit.length - 2]!, fit[fit.length - 1]!)];
+  const spans = closed ? fit.length : fit.length - 1;
+  const out: Vec3[] = [];
+  for (let i = 0; i < spans; i++) {
+    const p0 = pts[i]!, p1 = pts[i + 1]!, p2 = pts[i + 2]!, p3 = pts[i + 3]!;
+    const t0 = 0;
+    const t1 = t0 + Math.sqrt(dist(p0, p1)) || t0 + 1e-6;
+    const t2 = t1 + Math.sqrt(dist(p1, p2)) || t1 + 1e-6;
+    const t3 = t2 + Math.sqrt(dist(p2, p3)) || t2 + 1e-6;
+    const at = (u: number) => {
+      const t = t1 + (t2 - t1) * u;
+      const a1 = lerp2(p0, p1, t0, t1, t), a2 = lerp2(p1, p2, t1, t2, t), a3 = lerp2(p2, p3, t2, t3, t);
+      const b1 = lerp2(a1, a2, t0, t2, t), b2 = lerp2(a2, a3, t1, t3, t);
+      return lerp2(b1, b2, t1, t2, t);
+    };
+    const b0 = p1, b3 = p2;
+    const A = sub(sub(scale(at(1 / 3), 27), scale(b0, 8)), b3);
+    const B = sub(sub(scale(at(2 / 3), 27), b0), scale(b3, 8));
+    if (!i) out.push(b0);
+    out.push(scale(sub(scale(A, 2), B), 1 / 18), scale(sub(scale(B, 2), A), 1 / 18), b3);
+  }
   return out;
 }
 
@@ -187,8 +221,46 @@ export const textPitch = (height: number, lineSpacing = 1) => height * (5 / 3) *
  * Mise en page d'un texte dans son repère local (x le long du texte, y vers le haut, origine au
  * point d'accroche) : ordonnée de la première ligne de base et largeur de chaque ligne.
  */
-export function textLayout(e: { text: string; height: number; align?: string; valign?: string; widthFactor?: number; lineSpacing?: number }) {
-  const lines = e.text.split('\n');
+/** Champs de mise en page d'un texte (TEXT simple ou multiligne). */
+export interface TextLike {
+  text: string;
+  height: number;
+  align?: string;
+  valign?: string;
+  widthFactor?: number;
+  lineSpacing?: number;
+  /** Largeur du paragraphe : retour à la ligne automatique aux espaces (texte multiligne). */
+  boxWidth?: number;
+  bold?: boolean;
+}
+
+/** Coupe une ligne aux espaces pour tenir dans `width` (mots trop longs laissés entiers). */
+export function wrapTextLine(line: string, width: number, height: number, wf = 1): string[] {
+  if (!(width > 0) || textWidth(line, height, wf) <= width * 1.02) return [line];
+  const out: string[] = [];
+  let cur = '';
+  for (const word of line.split(' ')) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (cur && textWidth(next, height, wf) > width * 1.02) {
+      out.push(cur);
+      cur = word;
+    } else cur = next;
+  }
+  if (cur || !out.length) out.push(cur);
+  return out;
+}
+
+/** Facteur de largeur effectif (le gras élargit les caractères d'environ 7 %). */
+export const textWf = (e: { widthFactor?: number; bold?: boolean }) => (e.widthFactor ?? 1) * (e.bold ? 1.07 : 1);
+
+/** Lignes affichées d'un texte : paragraphes coupés à la largeur `boxWidth` s'il y en a une. */
+export function textLines(e: TextLike): string[] {
+  const paras = expandFields(e.text).split('\n');
+  return e.boxWidth && e.boxWidth > 0 ? paras.flatMap((l) => wrapTextLine(l, e.boxWidth!, e.height, textWf(e))) : paras;
+}
+
+export function textLayout(e: TextLike) {
+  const lines = textLines(e);
   const h = e.height, pitch = textPitch(h, e.lineSpacing);
   const n = lines.length;
   let base0: number;
@@ -205,7 +277,7 @@ export function textLayout(e: { text: string; height: number; align?: string; va
     default:
       base0 = 0;
   }
-  const widths = lines.map((l) => textWidth(l, h, e.widthFactor ?? 1));
+  const widths = lines.map((l) => textWidth(l, h, textWf(e)));
   const W = Math.max(...widths);
   const x0 = e.align === 'center' ? -W / 2 : e.align === 'right' ? -W : 0;
   return { lines, widths, pitch, base0, W, x0, top: base0 + h, bottom: base0 - (n - 1) * pitch };

@@ -138,7 +138,10 @@ const TABS: Tab[] = [
       },
       {
         title: 'Annotation',
-        large: [{ label: 'Texte', icon: 'text', cmd: 'TEXTE' }],
+        large: [
+          { label: 'Texte', icon: 'text', cmd: 'TEXTE' },
+          { label: 'Texte multiligne', icon: 'mtext', cmd: 'TEXTEM', tip: 'Texte dans un cadre : retour à la ligne automatique, gras, italique, souligné, masque de fond (double-clic sur un texte pour le modifier)' },
+        ],
         small: [
           { label: 'Alignée', icon: 'dimaligned', cmd: 'COTALI' },
           { label: 'Linéaire', icon: 'dimlinear', cmd: 'COTLIN' },
@@ -215,6 +218,15 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Attributs',
+        small: [
+          { label: 'Définir un attribut', icon: 'text', cmd: 'DEFATT', tip: 'Texte variable d’un bloc (référence, puissance, pièce…) demandé à chaque insertion' },
+          { label: 'Modifier les attributs', icon: 'list', cmd: 'MODIFATT', tip: 'Valeurs des attributs d’une copie (double-clic sur la copie aussi)' },
+          { label: 'Extraire (CSV)', icon: 'bom', cmd: 'EXTRATTRIB', tip: 'Comptage des blocs et tableau de leurs attributs pour un tableur' },
+          { label: 'Champ', icon: 'field', cmd: 'CHAMP', tip: 'Texte qui affiche une propriété du dessin (titre, indice, auteur…), le nom du fichier ou la date, mis à jour tout seul' },
+        ],
+      },
+      {
         title: 'Fonds de plan',
         large: [
           { label: 'Attacher', icon: 'xref-attach', cmd: 'ATTACHER', tip: 'Attache un plan DWG/DXF, un PDF ou une image comme fond de plan estompé, non modifiable et accrochable (ATTACHER)' },
@@ -254,7 +266,7 @@ const TABS: Tab[] = [
     id: 'annotate',
     label: 'Annoter',
     panels: [
-      { title: 'Texte', large: [{ label: 'Texte', icon: 'text', cmd: 'TEXTE' }] },
+      { title: 'Texte', large: [{ label: 'Texte', icon: 'text', cmd: 'TEXTE' }, { label: 'Multiligne', icon: 'mtext', cmd: 'TEXTEM' }], small: [{ label: 'Modifier le texte', icon: 'text', cmd: 'MODIFTEXTE' }] },
       {
         title: 'Cotes',
         large: [
@@ -425,6 +437,15 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Coordonnées',
+        small: [
+          { label: 'SCU', icon: 'ucs', cmd: 'SCU', tip: 'Système de coordonnées utilisateur : origine, 3 points, face, objet, rotation… Saisies, grille, ortho et polaire suivent le SCU' },
+          { label: 'SCU général', icon: 'ucs-world', action: (app) => app.setUcs(null), active: (app) => !app.doc.ucs },
+          { label: 'SCU nommés', icon: 'list', cmd: 'GESTSCU', tip: 'Restaurer, enregistrer, renommer ou supprimer des SCU nommés' },
+          { label: 'Face au SCU', icon: 'view-top', cmd: 'PLAN', tip: 'Regarde le plan XY du SCU courant de face (PLAN)' },
+        ],
+      },
+      {
         title: 'Projection',
         only: '3d',
         small: [
@@ -536,6 +557,17 @@ const TABS: Tab[] = [
           { label: 'Coupe', icon: 'slice', cmd: 'COUPE' },
           { label: 'Épaissir', icon: 'thicken', cmd: 'EPAISSIR' },
           { label: 'Convertir en solide', icon: 'convsolid', cmd: 'CONVSOLIDE', tip: 'Corps maillé importé (STL/3MF) → vrai solide : raccords, coque, appuyer/tirer deviennent possibles' },
+        ],
+      },
+      {
+        title: 'Faces',
+        small: [
+          { label: 'Supprimer', icon: 'face-delete', cmd: 'SUPPRFACE', tip: 'Supprime un congé, un chanfrein, un trou ou un bossage : les faces voisines se referment' },
+          { label: 'Déplacer', icon: 'face-move', cmd: 'DEPLACERFACE', tip: 'Déplace un trou, une poche, un bossage, ou fait avancer une face plane' },
+          { label: 'Tourner', icon: 'rotate3d', cmd: 'ROTATIONFACE', tip: 'Tourne un trou, une poche ou un bossage autour d’un axe' },
+          { label: 'Décaler', icon: 'face-offset', cmd: 'DECALERFACE', tip: 'Décale des faces planes le long de leur normale' },
+          { label: 'Dépouille', icon: 'face-taper', cmd: 'DEPOUILLE', tip: 'Incline des faces d’un angle par rapport à la direction de démoulage' },
+          { label: 'Copier', icon: 'copy', cmd: 'COPIERFACE', tip: 'Copie des faces en surface' },
         ],
       },
     ],
@@ -650,6 +682,11 @@ const TABS: Tab[] = [
           { label: 'Présentation', icon: 'layout-page', cmd: 'MISEENPAGE', tip: 'Mise en page d’impression : feuille A4 à A0, cadre et cartouche, plusieurs vues du dessin chacune à son échelle (MISEENPAGE)' },
           { label: 'Imprimer', icon: 'printer', cmd: 'IMPRIMERPRES', tip: 'Imprime ou exporte en PDF une présentation ou toutes (IMPRIMERPRES)' },
         ],
+        small: [
+          { label: 'Cartouche', icon: 'titleblock', cmd: 'CARTOUCHE', tip: 'Cartouche à champs (bloc modifiable) pour les présentations, valeurs par feuille' },
+          { label: 'Propriétés', icon: 'list', cmd: 'PROPSDESSIN', tip: 'Titre, projet, client, auteur, indice… qui remplissent le cartouche et les champs' },
+          { label: 'Gabarits', icon: 'template', cmd: 'GABARITS', tip: 'Nouveau dessin à partir d’un gabarit ; ENREGGABARIT enregistre le dessin comme gabarit' },
+        ],
       },
       {
         title: 'Vues et nomenclature',
@@ -686,6 +723,7 @@ const TABS: Tab[] = [
         title: 'Exporter',
         large: [
           { label: 'STEP', icon: 'step', cmd: 'EXPORTSTEP' },
+          { label: 'DWG', icon: 'dwg', cmd: 'ENREGDWG', tip: 'Enregistre une copie du dessin au format DWG 2000, lisible par les logiciels de CAO courants' },
           { label: 'DXF', icon: 'dxf', cmd: 'EXPORTDXF' },
         ],
         small: [

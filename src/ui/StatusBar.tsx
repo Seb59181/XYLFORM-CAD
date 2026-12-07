@@ -2,6 +2,8 @@
  * Barre d'état : coordonnées, aides au dessin (GRILLE, RESOL, ORTHO, POLAIRE, ACCROBJ, DYN, EP),
  * contraintes, état du noyau 3D et style visuel.
  */
+import { describeUcs } from '../app/commands/ucs';
+import { toLocal } from '../core/ucs';
 import { useEffect, useRef, useState } from 'react';
 import type { AppHost, ViewportLayout, ViewState } from '../app/AppHost';
 import { curvePoints, SNAP_LABEL, type SnapKind } from '../core/entities/geometry';
@@ -152,6 +154,7 @@ export function StatusBar() {
   const s = app.settings;
   const shown = (id: string) => !s.statusHidden.includes(id);
   const w = app.cursor.world;
+  const lw = w && app.doc.ucs ? toLocal(app.doc.ucs, w) : w;
   const k = app.kernel;
   const toggle = (key: Parameters<typeof app.toggle>[0], label: string, title: string, menu?: 'osnap' | 'polar' | 'grid' | 'dyn') =>
     shown(key) && (
@@ -171,7 +174,16 @@ export function StatusBar() {
     <div className="statusbar">
       <div className="sb-left">
         {shown('layouts') && <LayoutTabs />}
-        {shown('coords') && <span className="sb-coords">{w ? `${w.x.toFixed(4)}, ${w.y.toFixed(4)}, ${w.z.toFixed(4)}` : '—'}</span>}
+        {shown('coords') && (
+          <span className="sb-coords" title={app.doc.ucs ? 'Coordonnées dans le SCU courant' : undefined}>
+            {lw ? `${lw.x.toFixed(4)}, ${lw.y.toFixed(4)}, ${lw.z.toFixed(4)}` : '—'}
+          </span>
+        )}
+        {app.doc.ucs && (
+          <span className="sb-elev" title={`SCU courant : ${describeUcs(app.doc.ucs)} (clic : SCU général)`} onClick={() => app.setUcs(null)}>
+            SCU
+          </span>
+        )}
         {app.processor.elevation !== 0 && (
           <span className="sb-elev" title="Plan de travail surélevé (ELEV, ESQUISSE > Sol pour revenir à 0)" onClick={() => app.run('ELEV')}>
             Plan Z = {Number(app.processor.elevation.toFixed(4))}

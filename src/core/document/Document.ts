@@ -6,6 +6,7 @@
  * du journal ne copie donc que des références (les maillages et les formes B-rep, conservées
  * dans le worker du noyau, ne sont jamais dupliqués).
  */
+import { sanitizeFrame, type NamedUcs, type UcsFrame } from '../ucs';
 import { planDrawOrder, type DrawOrderMove } from '../drawOrder';
 import type { Vec3 } from '../commands/types';
 import type { Affine, DisplayMesh, KernelOp } from '../../kernel/protocol';
@@ -89,6 +90,18 @@ export type Entity =
       widthFactor?: number;
       /** Facteur d'interligne (1 = 5/3 de la hauteur). */
       lineSpacing?: number;
+      /** Texte multiligne : largeur du paragraphe, retour à la ligne automatique aux espaces. */
+      boxWidth?: number;
+      bold?: boolean;
+      italic?: boolean;
+      underline?: boolean;
+      /** Masque d'arrière-plan : le texte cache ce qui est derrière lui (couleur du fond). */
+      mask?: boolean;
+      /**
+       * Définition d'attribut (dans un bloc) : le texte affiché est l'étiquette ; chaque copie du
+       * bloc montre à sa place sa propre valeur (`attrs` de l'insertion).
+       */
+      attr?: AttrDef;
     })
   /**
    * Cote : alignée (p1–p2), linéaire (projection sur la direction `rotation`), rayon ou diamètre
@@ -141,10 +154,25 @@ export type Entity =
   | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo })
   /**
    * Fond de plan (référence externe) : instance d'une définition `UnderlayDef` du document,
-   * placée par point d'insertion, échelle, rotation (radians) et symétrie éventuelle.
+   * placée par point d'insertion, échelle, rotation (radians) et symétrie éventuelle ; `attrs` :
+   * valeurs des attributs de cette copie (par étiquette).
    * `bounds` recopie l'emprise locale de la définition (cadre, désignation, zoom).
    */
-  | (EntityBase & { type: 'UNDERLAY'; ref: string; position: Vec3; scale: number; rotation: number; mirrored?: boolean; bounds: Bounds });
+  | (EntityBase & { type: 'UNDERLAY'; ref: string; position: Vec3; scale: number; rotation: number; mirrored?: boolean; bounds: Bounds; attrs?: Record<string, string> });
+
+/** Définition d'attribut de bloc (ATTDEF). */
+export interface AttrDef {
+  /** Étiquette (nom de la colonne à l'extraction), en majuscules sans espace. */
+  tag: string;
+  /** Question posée à l'insertion. */
+  prompt?: string;
+  /** Valeur par défaut (ou valeur fixe si `constant`). */
+  value?: string;
+  /** Non affiché sur le dessin (reste extrait). */
+  invisible?: boolean;
+  /** Valeur fixe, la même pour toutes les copies (pas demandée à l'insertion). */
+  constant?: boolean;
+}
 
 /** Opérations du noyau qui créent une primitive 3D paramétrique. */
 export type PrimitiveOp = Extract<KernelOp, { op: 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'pyramid' }>;
@@ -167,7 +195,7 @@ export function placePrimitive(p: PrimitiveDef | undefined, m: Affine): Primitiv
 /** Opérations du noyau qui créent un corps à partir de rien (premier élément d'un historique). */
 export type CreateOp = Extract<KernelOp, { op: 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'pyramid' | 'extrude' | 'revolve' | 'sweep' | 'loft' | 'extrudeRegions' | 'sheetMetal' }>;
 /** Opérations qui modifient la forme courante (`shapeId` remplacé à la reconstruction). */
-export type ModifyOp = Extract<KernelOp, { op: 'fillet' | 'chamfer' | 'shell' | 'pressPull' | 'thicken' }>;
+export type ModifyOp = Extract<KernelOp, { op: 'fillet' | 'chamfer' | 'shell' | 'pressPull' | 'thicken' | 'faceEdit' }>;
 
 /**
  * Étape de l'historique paramétrique d'un corps (une chronologie des opérations) : rejouer les
@@ -311,6 +339,10 @@ export interface PrintLayout {
   author?: string;
   date?: string;
   sheetNo?: string;
+  /** Cartouche : bloc du dessin (id) placé par son point de base au coin bas droit du cadre ; absent = cartouche standard. */
+  titleBlock?: string;
+  /** Valeurs propres à cette feuille des attributs du cartouche (par étiquette). */
+  fields?: Record<string, string>;
   /** Noir et blanc (sinon couleurs des calques). */
   mono: boolean;
   viewports: LayoutViewport[];
@@ -431,6 +463,7 @@ interface Snapshot {
   layouts: PrintLayout[];
   underlays: Record<string, UnderlayDef>;
   parameters: Record<string, string>;
+  props: Record<string, string>;
   lights: LightDef[];
   textures: Record<string, TextureDef>;
   renderEnv: RenderEnvironment;
@@ -477,8 +510,13 @@ export class DrawingDocument {
   sheets: DrawingSheet[] = [];
   /** Présentations (mises en page d'impression). */
   layouts: PrintLayout[] = [];
+  /** Propriétés du dessin (PROPSDESSIN) : valeurs des champs %<TITRE>%, %<AUTEUR>%… */
+  props: Record<string, string> = {};
   /** Vues nommées (VUESNOMMEES) : cadrage, projection et style visuel (scènes). */
   namedViews: NamedView[] = [];
+  /** SCU nommés (SCU › Enregistrer) et SCU courant (null = SCU général), enregistrés avec le dessin. */
+  namedUcs: NamedUcs[] = [];
+  ucs: UcsFrame | null = null;
   /** Plans de coupe enregistrés et plan actif (affiché dans la vue). */
   sectionPlanes: SectionPlaneDef[] = [];
   activeSection: string | null = null;
@@ -550,7 +588,7 @@ export class DrawingDocument {
   }
 
   private snapshot(label: string): Snapshot {
-    return { entities: [...this.entities.values()], constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
+    return { entities: [...this.entities.values()], constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, props: this.props, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
   }
 
   private pushUndo(label: string): void {
@@ -591,6 +629,7 @@ export class DrawingDocument {
     this.renderEnv = s.renderEnv;
     if (s.parameters !== this.parameters) this.paramsVersion++;
     this.parameters = s.parameters;
+    this.props = s.props;
     for (const h of before) if (!this.entities.has(h)) this.pendingChange.removed.add(h);
     for (const h of this.entities.keys()) this.pendingChange.touched.add(h);
   }
@@ -899,6 +938,19 @@ export class DrawingDocument {
     if (!this.openTx) this.emit();
   }
 
+  /** Remplace les propriétés du dessin (annulable) : les textes à champs sont redessinés. */
+  setProps(props: Record<string, string>, label = 'Propriétés du dessin'): void {
+    this.touch(label);
+    this.props = { ...props };
+    this.touchFieldTexts();
+    if (!this.openTx) this.emit();
+  }
+
+  /** Textes et copies de blocs à redessiner quand la valeur d'un champ change. */
+  touchFieldTexts(): void {
+    for (const e of this.entities.values()) if ((e.type === 'TEXT' && e.text.includes('%<')) || (e.type === 'UNDERLAY' && this.underlays[e.ref]?.kind === 'block')) this.pendingChange.touched.add(e.handle);
+  }
+
   /** Identifiant libre de présentation (P1, P2…). */
   nextLayoutId(): string {
     let i = 1;
@@ -1135,11 +1187,14 @@ export class DrawingDocument {
     fileName: string;
     layerStates?: Record<string, LayerDef[]>;
     parameters?: Record<string, string>;
+    props?: Record<string, string>;
     underlays?: Record<string, UnderlayDef>;
     joints?: Joint[];
     sheets?: DrawingSheet[];
     layouts?: PrintLayout[];
     namedViews?: NamedView[];
+    namedUcs?: NamedUcs[];
+    ucs?: UcsFrame | null;
     sectionPlanes?: SectionPlaneDef[];
     activeSection?: string | null;
     dimStyles?: Record<string, DimStyleDef>;
@@ -1156,6 +1211,7 @@ export class DrawingDocument {
     this.constraints = data.constraints;
     this.layerStates = data.layerStates ?? {};
     this.parameters = data.parameters ?? {};
+    this.props = data.props ?? {};
     this.underlays = data.underlays ?? {};
     this.lights = data.lights ?? [];
     this.textures = data.textures ?? {};
@@ -1166,6 +1222,11 @@ export class DrawingDocument {
     this.sheets = data.sheets ?? [];
     this.layouts = data.layouts ?? [];
     this.namedViews = data.namedViews ?? [];
+    this.namedUcs = (data.namedUcs ?? []).flatMap((u) => {
+      const f = sanitizeFrame(u);
+      return f && u.name ? [{ name: String(u.name), ...f }] : [];
+    });
+    this.ucs = sanitizeFrame(data.ucs);
     this.sectionPlanes = data.sectionPlanes ?? [];
     this.activeSection = data.activeSection && this.sectionPlanes.some((p) => p.id === data.activeSection) ? data.activeSection : null;
     this.dimStyles = { Standard: { name: 'Standard' }, ...(data.dimStyles ?? {}) };

@@ -20,7 +20,7 @@ import { solidEdges } from './solidEdges';
 import { inkOnWhite, outlineMaterial, TECH_HIDDEN, TECH_INK, techFaceMaterial } from './technical';
 import { CONSTRAINT_GLYPH, isDimensional } from '../core/constraints/types';
 import { gripsOf, partPosition, partSegment } from '../core/entities/edit';
-import { curvePoints, dimensionGeometry, dimensionLabel, dimensionText, entityBBox, hatchSegments, textLayout, underlayMatrix } from '../core/entities/geometry';
+import { curvePoints, dimensionGeometry, dimensionLabel, dimensionText, entityBBox, hatchSegments, textLayout, textLines, underlayMatrix } from '../core/entities/geometry';
 import { fadeColor, underlayEntities, underlayPickData } from '../core/entities/underlay';
 import type { AppHost } from '../app/AppHost';
 import { constraintDisplay } from '../app/commands/constraints';
@@ -29,7 +29,7 @@ import { boxUVs, reliefPercent, type LightDef, type TextureDef, type TextureMapp
 import { heightFromPhoto, libraryTexture, libraryUrl, normalsFromHeight } from '../core/textureLibrary';
 import { dashPolys, patternOf } from '../core/linetypes';
 import { CadViewport } from './CadViewport';
-import { GlyphAtlas, glyphGeometry, glyphQuads } from './GlyphAtlas';
+import { GlyphAtlas, glyphGeometry, glyphQuads, type GlyphStyle } from './GlyphAtlas';
 import { SpatialIndex } from '../core/spatialIndex';
 import type { DocumentChange } from '../core/document/Document';
 
@@ -518,6 +518,7 @@ export class SceneSync {
   sync(): void {
     const doc = this.app.doc;
     this.syncRenderSetup();
+    this.maskMat.color.copy(this.vp.backgroundColor());
     const dc = this.app.docChange;
     const incremental = this.syncedDoc === doc && dc !== null && dc.doc === doc && dc.version === doc.version && this.syncedVersion === doc.version - 1 && dc.change.touched.size + dc.change.removed.size < 20000;
     if (this.syncedDoc !== doc || this.recs.size === 0) this.chooseOrigin();
@@ -675,8 +676,42 @@ export class SceneSync {
         // texte à plat : caractères de l'atlas, dessinés par lots
         const out: number[] = [];
         const L = textLayout(e);
-        glyphQuads(this.atlas, e.text, { at: e.position, origin: this.origin, height: e.height, rotation: e.rotation, align: e.align ?? 'left', base0: L.base0, pitch: (5 / 3) * (e.lineSpacing ?? 1) * CAP, widthFactor: e.widthFactor ?? 1, color: new THREE.Color(color) }, out);
+        const spans: { x: number; w: number; base: number }[] = [];
+        const style = `${e.bold ? 'b' : ''}${e.italic ? 'i' : ''}` as GlyphStyle;
+        glyphQuads(this.atlas, L.lines.join('\n'), { at: e.position, origin: this.origin, height: e.height, rotation: e.rotation, align: e.align ?? 'left', base0: L.base0, pitch: (5 / 3) * (e.lineSpacing ?? 1) * CAP, widthFactor: e.widthFactor ?? 1, color: new THREE.Color(color), style }, out, spans);
         if (out.length) rec.glyphs = new Float32Array(out);
+        const c = Math.cos(e.rotation), sn = Math.sin(e.rotation), h = e.height;
+        const at = (x: number, y: number) => ({ x: e.position.x + x * c - y * sn, y: e.position.y + x * sn + y * c, z: e.position.z });
+        if (e.underline) {
+          // soulignement : bandes pleines (devant le masque, avec les caractères)
+          const tri: number[] = [];
+          for (const sp of spans) {
+            if (sp.w <= 0) continue;
+            const y0 = sp.base - 0.24 * h, y1 = y0 + 0.08 * h;
+            const q = [at(sp.x, y0), at(sp.x + sp.w, y0), at(sp.x + sp.w, y1), at(sp.x, y1)];
+            for (const k of [0, 1, 2, 0, 2, 3]) tri.push(q[k]!.x, q[k]!.y, q[k]!.z);
+          }
+          if (tri.length) rec.fills = this.relative(tri);
+        }
+        if (e.mask && spans.length) {
+          // masque : rectangle de la couleur du fond derrière le texte (marge d'un quart de hauteur)
+          let x0 = Math.min(...spans.map((q) => q.x)), x1 = Math.max(...spans.map((q) => q.x + q.w));
+          if (e.boxWidth) {
+            const bx = e.align === 'center' ? -e.boxWidth / 2 : e.align === 'right' ? -e.boxWidth : 0;
+            x0 = Math.min(x0, bx), x1 = Math.max(x1, bx + e.boxWidth);
+          }
+          const m = h * 0.3;
+          const y1 = L.top + m, y0 = spans[spans.length - 1]!.base - h * 0.3 - m;
+          const pts = [at(x0 - m, y0), at(x1 + m, y0), at(x1 + m, y1), at(x0 - m, y1)];
+          const g = new THREE.BufferGeometry();
+          const o = this.origin;
+          g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flatMap((q) => [q.x - o.x, q.y - o.y, q.z - o.z])), 3));
+          g.setIndex([0, 1, 2, 0, 2, 3]);
+          const mesh = new THREE.Mesh(g, this.maskMat);
+          mesh.position.copy(o);
+          mesh.userData.ownMaterial = false;
+          rec.obj = mesh;
+        }
         break;
       }
       case 'DIMENSION': {
@@ -827,6 +862,8 @@ export class SceneSync {
   }
 
   private readonly fillMats = new Map<string, THREE.MeshBasicMaterial>();
+  /** Masques d'arrière-plan des textes : couleur du fond de la vue (mise à jour à chaque synchronisation). */
+  private readonly maskMat = Object.assign(new THREE.MeshBasicMaterial({ color: 0x212830, side: THREE.DoubleSide }), { toneMapped: false });
 
   private fillMat(color: string): THREE.MeshBasicMaterial {
     let m = this.fillMats.get(color);
@@ -1130,7 +1167,7 @@ export class SceneSync {
         case 'UNDERLAY':
           return;
         case 'TEXT': {
-          const t = this.textMesh(x.text, color, x.position, x.height, x.rotation, x);
+          const t = this.textMesh(textLines(x).join('\n'), color, x.position, x.height, x.rotation, x);
           t.renderOrder = -0.9;
           g.add(t);
           return;

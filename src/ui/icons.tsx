@@ -163,7 +163,82 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M23 8v16M20 8h6M20 24h6" stroke={A} />
     </>
   ),
+  mtext: (
+    <>
+      <rect x={5} y={6} width={22} height={20} rx={1.5} stroke="#8a96a6" strokeDasharray="2 2" />
+      <path d="M9 11h14M9 16h14M9 21h9" stroke={A} />
+    </>
+  ),
   helix: <path d="M9 27c14 0 14-4 0-4s14-4 0-4 14-4 0-4 14-4 0-4 14-4 0-4" stroke={A} />,
+  ucs: (
+    <>
+      <path d="M8 25V9M8 25h16" stroke={A} />
+      <path d="M8 9l-2.5 4h5zM24 25l-4-2.5v5z" fill={A} stroke="none" />
+      <path d="M8 25l9-7" stroke="#8a96a6" />
+      <text x={20} y={14} fontSize={8} fill="currentColor" stroke="none">
+        Y
+      </text>
+    </>
+  ),
+  'ucs-world': (
+    <>
+      <path d="M8 25V9M8 25h16" />
+      <path d="M8 9l-2.5 4h5zM24 25l-4-2.5v5z" fill="currentColor" stroke="none" />
+      <circle cx={19} cy={13} r={5} stroke={A} />
+      <path d="M14 13h10M19 8c-2 3-2 7 0 10M19 8c2 3 2 7 0 10" stroke={A} strokeWidth={0.8} />
+    </>
+  ),
+  'face-delete': (
+    <>
+      <path d="M5 12l9-5 13 5-9 5z" fill="#e8f0fb" stroke="#8a96a6" />
+      <path d="M5 12v10l13 5V17M18 27l9-5V12" stroke="#8a96a6" />
+      <path d="M12 9.5l9 5.5M21 9.5l-9 5.5" stroke="#e5484d" strokeWidth={1.6} />
+    </>
+  ),
+  'face-move': (
+    <>
+      <path d="M5 14v10l12 4V18zM17 18l10-4v10l-10 4" stroke="#8a96a6" />
+      <path d="M5 14l10-4 12 4-10 4z" fill="#dce9f7" stroke={A} />
+      <path d="M16 9V3M13.5 5.5L16 3l2.5 2.5" stroke={A} />
+    </>
+  ),
+  'face-offset': (
+    <>
+      <path d="M5 16v8l12 4V20zM17 20l10-4v8l-10 4" stroke="#8a96a6" />
+      <path d="M5 16l10-4 12 4-10 4z" stroke="#8a96a6" />
+      <path d="M5 9l10-4 12 4-10 4z" fill="#dce9f7" stroke={A} strokeDasharray="2 1.5" />
+    </>
+  ),
+  'face-taper': (
+    <>
+      <path d="M6 27h20L22 6H10z" fill="#e8f0fb" stroke="#8a96a6" />
+      <path d="M10 6L6 27" stroke={A} strokeWidth={1.6} />
+      <path d="M10 6v21" stroke="#8a96a6" strokeDasharray="2 2" />
+    </>
+  ),
+  field: (
+    <>
+      <rect x={4} y={9} width={24} height={14} rx={2} fill="#e8f0fb" stroke="#8a96a6" />
+      <path d="M9 16h14" stroke={A} strokeDasharray="3 2" />
+      <path d="M7 12l-2 4 2 4M25 12l2 4-2 4" stroke={A} />
+    </>
+  ),
+  titleblock: (
+    <>
+      <rect x={3} y={5} width={26} height={22} rx={1} fill="#f3f5f8" stroke="#9aa6b5" />
+      <rect x={10} y={17} width={17} height={8} fill="#fff" stroke="#20262e" strokeWidth={1.1} />
+      <path d="M10 21h17M20 17v8" stroke="#20262e" strokeWidth={0.8} />
+      <path d="M12 19h6M12 23h5M22 19h3" stroke={A} strokeWidth={1.2} />
+    </>
+  ),
+  template: (
+    <>
+      <path d="M8 4h11l6 6v18H8z" fill="#f3f5f8" stroke="#9aa6b5" />
+      <path d="M19 4v6h6" stroke="#9aa6b5" />
+      <path d="M11 14h11M11 18h11" stroke={A} />
+      <rect x={14} y={21} width={9} height={4} fill="none" stroke="#20262e" strokeWidth={1} />
+    </>
+  ),
   // --- Cotes ---------------------------------------------------------------------
   dimaligned: (
     <>

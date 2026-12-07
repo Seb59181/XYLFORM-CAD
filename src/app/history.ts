@@ -91,6 +91,8 @@ export function featureTitle(f: Feature): string {
           return `${f.name} ${o.distance > 0 ? '+' : ''}${f2(o.distance)}`;
         case 'thicken':
           return `${f.name} ${f2(o.thickness)}`;
+        case 'faceEdit':
+          return o.mode === 'offset' ? `${f.name} ${f2(o.distance ?? 0)}` : o.mode === 'rotate' || o.mode === 'taper' ? `${f.name} ${f2(o.angleDeg ?? 0)}°` : f.name;
       }
       return f.name;
     }
@@ -187,6 +189,10 @@ export function featureParams(f: Feature): FeatureParam[] {
         return [num('D', 'Distance (± tirer/pousser)', o.distance, { min: -1e9 })];
       case 'thicken':
         return [num('T', 'Épaisseur', o.thickness, { min: -1e9 })];
+      case 'faceEdit':
+        if (o.mode === 'offset') return [num('D', 'Distance', o.distance ?? 0, { min: -1e9 })];
+        if (o.mode === 'rotate' || o.mode === 'taper') return [num('A', 'Angle (°)', o.angleDeg ?? 0, { min: -1e9 })];
+        return [];
     }
   }
   if (f.kind === 'hole') {
@@ -279,6 +285,9 @@ export function setFeatureParam(f: Feature, key: string, v: number | string | bo
         break;
       case 'thicken':
         op = { ...o, thickness: n };
+        break;
+      case 'faceEdit':
+        op = key === 'A' ? { ...o, angleDeg: n } : { ...o, distance: n };
         break;
     }
     return { ...f, op };

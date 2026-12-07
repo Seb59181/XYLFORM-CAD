@@ -315,7 +315,7 @@ async function sketchOnTiltedFace(ctx: CommandContext, app: AppHost, s: Solid3D,
       ctx.print(`${d > 0 ? 'Bossage' : 'Poche'} de ${fmt(Math.abs(d))} sur la face — volume ${fmt(merged.display.volume, 3)}.`);
     }
   } finally {
-    app.viewport?.setWorkFrame?.(null);
+    app.applyUcs();
   }
 }
 

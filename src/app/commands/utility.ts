@@ -2,6 +2,7 @@
  * Vues et navigation (ZOOM, VUE, STYLEVISUEL…), requêtes (DIST, AIRE, ID, LISTE, PROPMASSE),
  * presse-papiers, réglages de dessin (ACCROBJ, GRILLE, ORTHO…), calques et utilitaires.
  */
+import { toLocal } from '../../core/ucs';
 import { ask, type CommandContext, type CommandDefinition, type Vec3 } from '../../core/commands';
 import { placeHistory, placePrimitive, type Entity, type LayerDef, type NamedView, type NewEntity } from '../../core/document/Document';
 import { arcSweep, curvePoints, entityArea, entityBBox, entityLabel, entityLength, polygonArea, polylineLength, SNAP_LABEL, transformEntity, type SnapKind } from '../../core/entities/geometry';
@@ -420,9 +421,14 @@ const area = cmd('AREA', 'AIRE', ['AA'], 'Calcule l’aire et le périmètre', a
   ctx.print(`Aire = ${fmt(Math.abs(polygonArea(pts)), 4)},  Périmètre = ${fmt(polylineLength([...pts, pts[0]!]), 4)}`);
 });
 
-const idPoint = cmd('ID', 'ID', ['IDPOINT'], 'Affiche les coordonnées d’un point', async (ctx) => {
+const idPoint = cmd('ID', 'ID', ['IDPOINT'], 'Affiche les coordonnées d’un point (dans le SCU courant et dans le repère du dessin)', async (ctx, app) => {
   const p = await getPoint(ctx, 'Spécifiez le point');
-  ctx.print(`X = ${fmt(p.x)}   Y = ${fmt(p.y)}   Z = ${fmt(p.z)}`);
+  const f = app.doc.ucs;
+  if (f) {
+    const l = toLocal(f, p);
+    ctx.print(`SCU : X = ${fmt(l.x)}   Y = ${fmt(l.y)}   Z = ${fmt(l.z)}`);
+    ctx.print(`Dessin : X = ${fmt(p.x)}   Y = ${fmt(p.y)}   Z = ${fmt(p.z)}`);
+  } else ctx.print(`X = ${fmt(p.x)}   Y = ${fmt(p.y)}   Z = ${fmt(p.z)}`);
 }, { transparent: true });
 
 function describe(e: Entity): string[] {

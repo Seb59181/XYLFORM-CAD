@@ -2,6 +2,7 @@
  * Onglet Début › Dessiner, et onglet Annoter : lignes, polylignes, cercles, arcs, rectangles,
  * polygones, ellipses, splines, points, hachures, textes et cotes.
  */
+import { activeUcs, toLocal, toWorld } from '../../core/ucs';
 import type { CommandDefinition, Vec3 } from '../../core/commands';
 import type { Entity, HatchPattern, NewEntity } from '../../core/document/Document';
 import { bulgeFromSweep, segmentPoints } from '../../core/entities/bulge';
@@ -21,6 +22,7 @@ import {
   splinePoints,
 } from '../../core/entities/geometry';
 import { add, angleXY, dist, lerp, norm, polar, scale, sub } from '../../core/math/affine';
+import type { AppHost, TextEditState } from '../AppHost';
 import { cmd, DEG, getAngle, getDistance, getKeyword, getNumber, getPoint, getPointOrKeyword, getString, is, kw, pickRequired, selectObjects } from './helpers';
 
 const TAU = Math.PI * 2;
@@ -249,6 +251,16 @@ const arcCmd = cmd('ARC', 'ARC', ['A'], 'Crée un arc (3 points, ou centre/dépa
 // ---------------------------------------------------------------------------
 
 function rectPoints(a: Vec3, b: Vec3): Vec3[] {
+  // SCU : côtés parallèles à ses axes, dans son plan
+  const f = activeUcs();
+  if (f) {
+    const la = toLocal(f, a), lb = toLocal(f, b);
+    return rectPointsXY(la, { ...lb, z: la.z }).map((p) => toWorld(f, p));
+  }
+  return rectPointsXY(a, b);
+}
+
+function rectPointsXY(a: Vec3, b: Vec3): Vec3[] {
   const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
   return [
     { x: x0, y: y0, z: a.z },
@@ -287,13 +299,20 @@ const rectangle = cmd('RECTANG', 'RECTANGLE', ['REC', 'RECTANG'], 'Crée un rect
   if (r.keyword === 'Dimensions') {
     const L = (await getDistance(ctx, 'Spécifiez la longueur des rectangles', { allowZero: false })) as number;
     const W = (await getDistance(ctx, 'Spécifiez la largeur des rectangles', { allowZero: false })) as number;
-    const q = await getPoint(ctx, 'Spécifiez l’autre coin (quadrant)', {
-      noRubberBand: true,
-      preview: (p) => preview({ x: first.x + Math.sign(p.x - first.x || 1) * L, y: first.y + Math.sign(p.y - first.y || 1) * W, z: first.z }),
-    });
-    other = { x: first.x + Math.sign(q.x - first.x || 1) * L, y: first.y + Math.sign(q.y - first.y || 1) * W, z: first.z };
+    const f = activeUcs();
+    const lf = f ? toLocal(f, first) : first;
+    const corner = (p: Vec3) => {
+      const lp = f ? toLocal(f, p) : p;
+      const c = { x: lf.x + Math.sign(lp.x - lf.x || 1) * L, y: lf.y + Math.sign(lp.y - lf.y || 1) * W, z: lf.z };
+      return f ? toWorld(f, c) : c;
+    };
+    const q = await getPoint(ctx, 'Spécifiez l’autre coin (quadrant)', { noRubberBand: true, preview: (p) => preview(corner(p)) });
+    other = corner(q);
   } else other = r.point!;
-  if (Math.abs(other.x - first.x) < 1e-9 || Math.abs(other.y - first.y) < 1e-9) throw new Error('Rectangle de surface nulle.');
+  {
+    const f = activeUcs(), a = f ? toLocal(f, first) : first, b = f ? toLocal(f, other) : other;
+    if (Math.abs(b.x - a.x) < 1e-9 || Math.abs(b.y - a.y) < 1e-9) throw new Error('Rectangle de surface nulle.');
+  }
   app.addEntity({ type: 'POLYLINE', closed: true, ...build(other) });
 });
 
@@ -491,6 +510,80 @@ const text = cmd('TEXT', 'TEXTE', ['TX', 'DT', 'DTEXT'], 'Crée du texte sur une
   }
 });
 
+type TextEnt = Extract<Entity, { type: 'TEXT' }>;
+
+/** État de l'éditeur pour un texte existant (ou des réglages par défaut). */
+export function textEditState(e: Partial<TextEnt> & { height: number }): TextEditState {
+  return {
+    text: e.text ?? '',
+    height: e.height,
+    boxWidth: e.boxWidth ?? 0,
+    bold: !!e.bold,
+    italic: !!e.italic,
+    underline: !!e.underline,
+    mask: !!e.mask,
+    align: e.align ?? 'left',
+    valign: e.valign ?? 'baseline',
+    lineSpacing: e.lineSpacing ?? 1,
+    widthFactor: e.widthFactor ?? 1,
+    rotation: Math.round(((e.rotation ?? 0) / DEG) * 1e6) / 1e6,
+  };
+}
+
+/** Champs d'un texte issus de l'éditeur (les valeurs par défaut ne sont pas stockées). */
+export function textFields(st: TextEditState): Partial<TextEnt> {
+  return {
+    text: st.text.replace(/\r\n?/g, '\n'),
+    height: st.height,
+    rotation: st.rotation * DEG,
+    align: st.align === 'left' ? undefined : st.align,
+    valign: st.valign === 'baseline' ? undefined : st.valign,
+    boxWidth: st.boxWidth > 0 ? st.boxWidth : undefined,
+    bold: st.bold || undefined,
+    italic: st.italic || undefined,
+    underline: st.underline || undefined,
+    mask: st.mask || undefined,
+    lineSpacing: Math.abs(st.lineSpacing - 1) > 1e-9 ? st.lineSpacing : undefined,
+    widthFactor: Math.abs(st.widthFactor - 1) > 1e-9 ? st.widthFactor : undefined,
+  };
+}
+
+/** Point d'accroche d'un cadre (coins opposés a, b) selon la justification. */
+function boxAnchor(a: Vec3, b: Vec3, align: TextEditState['align'], valign: TextEditState['valign']): Vec3 {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
+  const x = align === 'center' ? (x0 + x1) / 2 : align === 'right' ? x1 : x0;
+  const y = valign === 'middle' ? (y0 + y1) / 2 : valign === 'bottom' || valign === 'baseline' ? y0 : y1;
+  return { x, y, z: a.z };
+}
+
+const mtext = cmd('MTEXT', 'TEXTEM', ['MT', 'T', 'TEXTEMULTI', 'TEXTEMULTILIGNE'], 'Crée un texte multiligne dans un cadre (retour à la ligne, gras, italique, souligné, masque)', async (ctx, app) => {
+  const sv = app.sysvars;
+  const a = await getPoint(ctx, 'Spécifiez le premier coin du cadre de texte');
+  const preview = (p: Vec3) => [[a, { x: p.x, y: a.y, z: a.z }, { x: p.x, y: p.y, z: a.z }, { x: a.x, y: p.y, z: a.z }, a]];
+  const b = await getPoint(ctx, 'Spécifiez le coin opposé (la largeur du cadre fixe le retour à la ligne)', { preview, noRubberBand: true });
+  const width = Math.abs(b.x - a.x);
+  const init = textEditState({ height: sv.TEXTSIZE, valign: 'top', boxWidth: width > 1e-9 ? width : undefined });
+  const st = await app.ui.textEditor('Texte multiligne', init);
+  if (!st || !st.text.trim()) return ctx.print('Texte annulé.');
+  sv.TEXTSIZE = st.height;
+  const f = textFields(st);
+  app.addEntity({ type: 'TEXT', position: boxAnchor(a, b, st.align, st.valign), ...f, text: f.text!, height: f.height!, rotation: f.rotation ?? 0 });
+});
+
+/** Ouvre l'éditeur sur un texte existant ; vrai si modifié. */
+export async function editTextEntity(app: AppHost, e: TextEnt): Promise<boolean> {
+  const st = await app.ui.textEditor('Modifier le texte', textEditState(e));
+  if (!st || !st.text.trim()) return false;
+  const f = textFields(st);
+  app.doc.replaceEntity(e.handle, f as Partial<Entity>);
+  return true;
+}
+
+const textEdit = cmd('TEXTEDIT', 'MODIFTEXTE', ['DDEDIT', 'ED', 'MODIFTEXT', 'EDITTEXTE'], 'Modifie le contenu et la mise en forme d’un texte', async (ctx, app) => {
+  const { e } = await pickRequired(ctx, 'Choisissez le texte à modifier', is('TEXT'));
+  if (await editTextEntity(app, e as TextEnt)) ctx.print('Texte modifié.');
+});
+
 // ---------------------------------------------------------------------------
 
 type Dim = Extract<Entity, { type: 'DIMENSION' }>;
@@ -556,6 +649,6 @@ const radial = (diameter: boolean): CommandDefinition =>
     app.addEntity({ ...make(loc), textHeight: app.sysvars.DIMTXT });
   });
 
-export const drawCommands: CommandDefinition[] = [line, pline, circleCmd, arcCmd, rectangle, polygon, ellipse, spline, point, hatch, text, dimAligned, dimLinear, radial(false), radial(true)];
+export const drawCommands: CommandDefinition[] = [line, pline, circleCmd, arcCmd, rectangle, polygon, ellipse, spline, point, hatch, text, mtext, textEdit, dimAligned, dimLinear, radial(false), radial(true)];
 
 export { rectPoints, bulgeFromSweep };

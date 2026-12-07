@@ -7,7 +7,7 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.10.0 — 7 décembre 2026
 
-Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip ».
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides.
 
 ### Plans 2D plus légers et plus rapides
 - **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
@@ -41,6 +41,44 @@ Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rend
 
 ### Texte 3D « flip »
 - **`TEXTEFLIP`** (onglet Solides, menu Dessin) : un seul volume qui lit un mot **vu de face** et un autre mot **vu de côté**, à 90°, sur un socle, prêt à imprimer. Police au choix : polices intégrées, **n'importe quelle police installée sur l'ordinateur** (version bureau) ou un fichier `.ttf` / `.otf`. Hauteur des lettres, écart et épaisseur du socle réglables.
+
+### Enregistrement DWG et DXF 2000
+- **Enregistrer une copie au format DWG** (`ENREGDWG`, menu Fichier, onglet Sortie › Exporter › DWG) : DWG 2000, ouvert par les logiciels de CAO courants. Calques (couleur, type et épaisseur de ligne, gelé, verrouillé, éteint), blocs et leurs insertions, polylignes à arcs, textes sur une ou plusieurs lignes, ellipses, splines exactes, hachures (motifs et pleines), **vraies cotes** (alignées, linéaires, rayon, diamètre, angulaires, ordonnées), solides en maillages. Le dessin reste enregistré en `.xcad` ; seule la sélection est écrite si des objets sont sélectionnés.
+- **Export DXF 2000** (`EXPORTDXF`) avec le même contenu (l'ancien DXF R12 reste disponible : `EXPORTDXFR12`).
+- À l'ouverture d'un DXF ou DWG, les **accents** des noms de calques et de blocs sont lus correctement, et les splines enregistrées par Xylform CAD redeviennent des splines modifiables.
+
+### Texte multiligne
+- **`TEXTEM`** (alias `MT`, onglet Début › Annotation, onglet Annoter, menu Dessin) : on trace le cadre, puis un **éditeur** s'ouvre : plusieurs paragraphes, **retour à la ligne automatique** à la largeur du cadre, **gras**, *italique*, souligné, point d'accroche (9 positions), hauteur, interligne, largeur des caractères, rotation, symboles (Ø, °, ±, ², ³…) et **masque de fond** (le texte cache les traits derrière lui). Ctrl+Entrée valide.
+- **Double-clic sur un texte** (ou `MODIFTEXTE`, `ED`) : le même éditeur pour le modifier. La palette Propriétés règle aussi la largeur du cadre, l'interligne, le gras, l'italique, le souligné et le masque.
+- Les MTEXT des DWG/DXF gardent leur cadre (le texte se recoupe si on change sa largeur) ainsi que le gras, l'italique et le souligné ; à l'enregistrement DWG/DXF, ils redeviennent des MTEXT.
+
+### Attributs de blocs et extraction
+- **`DEFATT`** (onglet Insertion › Attributs, menu Insertion) : un texte variable dans un bloc (référence, puissance, pièce, fabricant…) avec sa question, sa valeur par défaut, invisible ou à valeur fixe. Il entre dans le bloc avec `BLOC` ou `MODIFBLOC`.
+- À chaque **insertion** (`INSERER`, palette Symboles), les valeurs sont demandées à la ligne de commande (Entrée garde la valeur proposée) ; chaque copie affiche les siennes.
+- **Modifier les valeurs** : double-clic sur la copie, `MODIFATT`, ou directement dans la palette Propriétés.
+- **`EXTRATTRIB`** : comptage des blocs (résumé à la ligne de commande) et **tableau CSV** pour le tableur, soit une ligne par jeu de valeurs identiques avec le nombre de copies, soit une ligne par copie avec sa position ; sur la sélection ou tout le dessin.
+- Enregistrement DWG/DXF : vrais attributs (ATTDEF dans le bloc, ATTRIB sur chaque copie).
+
+### Gabarits, cartouche à champs et propriétés du dessin
+- **`PROPSDESSIN`** (menu Fichier, onglet Sortie › Présentations) : titre, sous-titre, projet, client, adresse, société, dessiné par, vérifié par, n° de plan, indice, phase, commentaires, et vos propres champs. Enregistrées avec le dessin.
+- **Champs** : `%<TITRE>%`, `%<INDICE>%`, `%<FICHIER>%`, `%<DATE>%`… dans n’importe quel texte ou valeur d’attribut, remplacés à l’affichage, à l’impression et à l’export DWG/DXF. Commande **`CHAMP`** et liste « Champ… » dans l’éditeur de texte.
+- **`CARTOUCHE`** : cartouche à champs prêt à l’emploi pour les présentations (standard 180 × 40 mm ou réduit 120 × 25 mm), qui se remplit seul avec les propriétés du dessin, l’échelle, le format et le n° de feuille. C’est un bloc du dessin : `MODIFBLOC` pour ajouter un logo ou changer les cases. N’importe quel bloc peut servir de cartouche (point de base = coin bas droit du cadre). Chaque feuille peut avoir ses propres valeurs (« Valeurs du cartouche… » dans l’éditeur de présentation). Les vues sont remontées pour ne pas chevaucher le cartouche.
+- **Gabarits** : `ENREGGABARIT` enregistre le dessin actif comme gabarit (calques, styles de cote, variables, blocs, cartouche, présentations, propriétés ; les objets en option). `GABARITS` : nouveau dessin depuis un gabarit, gabarit par défaut de `NOUVEAU`, import et export en fichier `.xtpl`. Deux gabarits fournis : « Plan de bâtiment A3 » et « Dessin de pièce A4 ».
+
+### SCU : systèmes de coordonnées utilisateur
+- **`SCU`** (onglet Vue › Coordonnées, menu Outils › SCU) : nouveau repère par origine, 3 points, face plane d’un solide, objet (ligne, polyligne, cercle, arc, texte, bloc), vue, rotation autour de X, Y ou Z, axe Z ; Précédent ; Général.
+- Dans un SCU, les **coordonnées tapées** (`10,20`, `@30<45`) y sont exprimées ; `*` devant revient au repère du dessin. La **grille**, le curseur, l’**ortho**, le **polaire**, le rectangle et les polylignes suivent le plan du SCU : dessiner sur une façade ou un toit devient direct.
+- **SCU nommés** : `SCU › Nommé` ou **`GESTSCU`** (enregistrer, rendre courant, renommer, supprimer), gardés dans le dessin avec le SCU courant.
+- **`PLAN`** : vue de face du plan XY du SCU. Barre d’état : coordonnées dans le SCU et témoin « SCU » (clic : SCU général). `ID` donne les deux jeux de coordonnées.
+- Cercles, arcs et textes restent pour l’instant parallèles au sol : dans un SCU incliné, utilisez les polylignes.
+
+### Édition des faces de solides
+- **`SUPPRFACE`** : supprime un congé, un chanfrein, un trou, une poche ou un bossage ; les faces voisines se prolongent et referment le solide.
+- **`DEPLACERFACE`** : un trou, une poche ou un bossage change de place ; une face plane (côté d’une boîte, dessus d’un bossage) avance le long de sa normale. **`ROTATIONFACE`** : les tourne autour d’un axe.
+- **`DECALERFACE`** : décale des faces planes (plusieurs à la fois, les coins se remplissent).
+- **`DEPOUILLE`** : incline des faces d’un angle par rapport à la direction de démoulage, autour d’un plan neutre.
+- **`COPIERFACE`** : copie des faces en surface. **`EDITSOLIDE`** regroupe ces commandes ; onglet Solides › Faces, menu Modifier › Faces de solides.
+- Clic sur les faces d’un même solide (re-clic pour retirer), Entrée pour valider. Chaque édition entre dans l’historique du corps (distance et angles modifiables dans le Navigateur).
 
 ## 1.9.1 — 30 novembre 2026
 

@@ -2,12 +2,16 @@
  * Menu Application et onglets Insertion / Sortie : nouveau, ouvrir, enregistrer (.xcad),
  * importer (DXF, DWG, STEP), exporter (DXF, STEP, STL, 3MF, SVG) et capture PNG.
  */
+import { BLANK, defaultTemplate } from '../templates';
+import { newFromTemplate } from './templates';
 import type { CommandContext, CommandDefinition, Vec3 } from '../../core/commands';
 import type { Entity, LayerDef, NewEntity } from '../../core/document/Document';
 import { mergeMeshes, type IndexedMesh } from '../../core/mesh/IndexedMesh';
 import { NonManifoldError } from '../../core/mesh/ManifoldCheck';
 import { curvePoints, dimensionGeometry, dimensionLabel, hatchSegments, TEXT_CAP, textBox, textLayout } from '../../core/entities/geometry';
 import { isPendingSolid, readDxf, writeDxf } from '../../io/dxf';
+import { writeDxf2000, type Dxf2000Input } from '../../io/dxf2000';
+import { dxfToDwg } from '../../io/dwgWrite';
 import type { SabMesh } from '../../io/dwg3d/sab';
 import { exportStlBinary } from '../../io/exporters/StlExporter';
 import { exportThreeMf } from '../../io/exporters/ThreeMfExporter';
@@ -361,7 +365,9 @@ async function importFile(ctx: CommandContext, app: AppHost, file: File): Promis
 
 // ---------------------------------------------------------------------------
 
-const newDoc = cmd('NEW', 'NOUVEAU', ['NV', 'QNEW'], 'Nouveau dessin dans un nouvel onglet (Ctrl+N)', async (ctx, app) => {
+const newDoc = cmd('NEW', 'NOUVEAU', ['NV', 'QNEW'], 'Nouveau dessin dans un nouvel onglet, à partir du gabarit par défaut (Ctrl+N ; GABARITS pour en choisir un autre)', async (ctx, app) => {
+  const t = defaultTemplate();
+  if (t !== BLANK) return newFromTemplate(ctx, app, t);
   app.newTab();
   ctx.print(`Nouveau dessin : ${app.doc.fileName}`);
 });
@@ -440,12 +446,55 @@ const importCmd = cmd('IMPORT', 'IMPORTER', ['IMP'], 'Insère un fichier DXF, DW
 // Exports
 // ---------------------------------------------------------------------------
 
-const exportDxf = cmd('EXPORTDXF', 'EXPORTDXF', ['DXFOUT', 'EDXF'], 'Exporte le dessin en DXF (R12)', async (ctx, app) => {
+/** Objets à écrire en DXF 2000 / DWG : sélection courante sinon tout le visible, blocs compris. */
+function cadExport(app: AppHost): Dxf2000Input | null {
+  const ok = (e: Entity) => !(e.type === 'LINE' && e.guide) && (e.type !== 'UNDERLAY' || !!app.doc.underlays[e.ref]?.entities?.length);
+  const pre = app.takePreselection().map((h) => app.doc.get(h)).filter((e): e is Entity => !!e && ok(e));
+  const entities = pre.length ? pre : app.visible().filter(ok);
+  if (!entities.length) return null;
+  return {
+    entities,
+    layers: app.doc.layers,
+    blocks: Object.values(app.doc.underlays),
+    insunits: app.sysvars.INSUNITS,
+    ltscale: app.sysvars.LTSCALE,
+    dimText: app.sysvars.DIMTXT,
+    dimArrow: app.sysvars.DIMASZ,
+    dimDec: app.sysvars.DIMDEC,
+  };
+}
+
+const exportDxf = cmd('EXPORTDXF', 'EXPORTDXF', ['DXFOUT', 'EDXF'], 'Exporte le dessin en DXF 2000 (blocs, textes multilignes, cotes, hachures)', async (ctx, app) => {
+  const input = cadExport(app);
+  if (!input) return ctx.print('Rien à exporter.');
+  const text = writeDxf2000(input);
+  const t = await saveFile(text, { name: `${baseName(app.doc.fileName)}.dxf`, mime: 'application/dxf', description: 'Dessin DXF', extensions: ['.dxf'] });
+  if (t) ctx.print(`${input.entities.length} objet(s) exporté(s) dans ${t.name} (DXF 2000).`);
+});
+
+const exportDxfR12 = cmd('EXPORTDXFR12', 'EXPORTDXFR12', ['DXFR12'], 'Exporte le dessin en DXF R12 (ancien format, objets simples)', async (ctx, app) => {
   const es = exportSet(app, () => true);
   if (!es.length) return ctx.print('Rien à exporter.');
   const text = writeDxf(es, app.doc.layers, app.sysvars.INSUNITS, app.sysvars.LTSCALE);
-  const t = await saveFile(text, { name: `${baseName(app.doc.fileName)}.dxf`, mime: 'application/dxf', description: 'Dessin DXF', extensions: ['.dxf'] });
-  if (t) ctx.print(`${es.length} objet(s) exporté(s) dans ${t.name}.`);
+  const t = await saveFile(text, { name: `${baseName(app.doc.fileName)}.dxf`, mime: 'application/dxf', description: 'Dessin DXF R12', extensions: ['.dxf'] });
+  if (t) ctx.print(`${es.length} objet(s) exporté(s) dans ${t.name} (DXF R12).`);
+});
+
+const exportDwg = cmd('EXPORTDWG', 'ENREGDWG', ['DWGOUT', 'EXPORTDWG', 'EDWG'], 'Enregistre une copie du dessin au format DWG 2000', async (ctx, app) => {
+  const input = cadExport(app);
+  if (!input) return ctx.print('Rien à enregistrer.');
+  const end = app.ui.busy('Écriture du DWG…');
+  let data: Uint8Array;
+  try {
+    data = await dxfToDwg(writeDxf2000(input));
+  } catch (e) {
+    end('error');
+    throw e;
+  }
+  end('ok');
+  const t = await saveFile(data, { name: `${baseName(app.doc.fileName)}.dwg`, mime: 'application/acad', description: 'Dessin DWG', extensions: ['.dwg'] });
+  if (t) ctx.print(`${input.entities.length} objet(s) enregistré(s) dans ${t.name} (DWG 2000, ${fmt(data.length / 1024, 1)} Ko). Le dessin courant reste au format .xcad.`);
+  else ctx.print('Enregistrement DWG annulé.');
 });
 
 const exportStep = cmd('EXPORTSTEP', 'EXPORTSTEP', ['STEPOUT', 'ESTEP'], 'Exporte les solides en STEP (B-rep exact)', async (ctx, app) => {
@@ -729,4 +778,4 @@ export async function recoverRecord(app: AppHost, r: AutosaveRecord & { key: str
   print(`Dessin « ${r.name} » récupéré (copie du ${new Date(r.time).toLocaleString('fr-FR')}) : enregistrez-le.`);
 }
 
-export const fileCommands: CommandDefinition[] = [saveTime, recover, newDoc, open, closeCmd, closeAll, saveAll, saveCmd, saveAs, importCmd, exportDxf, exportStep, exportStl, export3mf, printability, exportSvg, pngOut];
+export const fileCommands: CommandDefinition[] = [saveTime, recover, newDoc, open, closeCmd, closeAll, saveAll, saveCmd, saveAs, importCmd, exportDxf, exportDxfR12, exportDwg, exportStep, exportStl, export3mf, printability, exportSvg, pngOut];

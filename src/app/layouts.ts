@@ -8,7 +8,9 @@
  * l'aperçu (SVG), à l'impression et à l'export PDF, en respectant l'ordre de tracé.
  */
 import type { Vec3 } from '../core/commands/types';
-import type { DrawingDocument, Entity, LayoutViewport, PaperFormat, PrintLayout } from '../core/document/Document';
+import type { DrawingDocument, Entity, LayoutViewport, PaperFormat, PrintLayout, UnderlayDef } from '../core/document/Document';
+import { chainResolvers, expandFields, fieldKey, fieldResolver, hasFields, type FieldResolver } from '../core/fields';
+import { attrDefs, underlayEntities } from '../core/entities/underlay';
 import { entityBBox } from '../core/entities/geometry';
 import type { HlrCurve } from '../kernel/protocol';
 import { MM_PER_UNIT } from '../io/exporters/PrintPreparation';
@@ -273,6 +275,84 @@ export function viewportItems(app: AppHost, layout: PrintLayout, vp: LayoutViewp
   return out;
 }
 
+/** Champs d'une feuille : ceux de la présentation, puis les propriétés du dessin. */
+export function layoutResolver(app: AppHost, l: PrintLayout, pageNo = '1/1'): FieldResolver {
+  const doc = fieldResolver(app.doc.props, app.doc.fileName);
+  const own: FieldResolver = (key) => {
+    const k = fieldKey(key);
+    const custom = Object.entries(l.fields ?? {}).find(([t]) => fieldKey(t) === k);
+    if (custom && custom[1] !== '') return custom[1];
+    switch (k) {
+      case 'TITRE':
+        return l.title || undefined;
+      case 'PROJET':
+        return l.project || undefined;
+      case 'AUTEUR':
+        return l.author || undefined;
+      case 'DATE':
+        return l.date || undefined;
+      case 'FEUILLE':
+        return l.sheetNo || pageNo.split('/')[0];
+      case 'NBFEUILLES':
+        return pageNo.split('/')[1] ?? String(app.doc.layouts.length || 1);
+      case 'ECHELLE': {
+        const scales = [...new Set(l.viewports.map((v) => layoutScaleLabel(app, v.k)))];
+        return scales.length ? scales.join(', ') : '—';
+      }
+      case 'FORMAT':
+        return paperShort(l.format);
+      case 'PRESENTATION':
+        return l.name;
+    }
+    return undefined;
+  };
+  return chainResolvers(own, doc);
+}
+
+/** Cartouche choisi (bloc du dessin) s'il existe encore. */
+export function titleBlockDef(app: AppHost, l: PrintLayout): UnderlayDef | undefined {
+  const def = l.titleBlock ? app.doc.underlays[l.titleBlock] : undefined;
+  return def && def.kind === 'block' && def.entities ? def : undefined;
+}
+
+/** Objets du cartouche-bloc d'une feuille, en mm papier, attributs et champs remplis. */
+export function titleBlockEntities(app: AppHost, l: PrintLayout, def: UnderlayDef, pageNo = '1/1'): Entity[] {
+  const [W] = paperSize(l.format, l.landscape);
+  const resolve = layoutResolver(app, l, pageNo);
+  const attrs: Record<string, string> = {};
+  for (const a of attrDefs(def)) {
+    if (a.constant) continue;
+    const own = l.fields?.[a.tag];
+    if (own !== undefined && own !== '') attrs[a.tag] = own;
+    else {
+      const v = resolve(a.tag);
+      if (v !== undefined && v !== '') attrs[a.tag] = v;
+    }
+  }
+  const ins = { type: 'UNDERLAY', handle: 'CARTOUCHE', layer: '0', ref: def.id, position: { x: W - LAYOUT_MARGIN, y: LAYOUT_MARGIN, z: 0 }, scale: 1, rotation: 0, bounds: def.bounds, attrs } as Extract<Entity, { type: 'UNDERLAY' }>;
+  return underlayEntities(ins, def).map((e) => (e.type === 'TEXT' && hasFields(e.text) ? { ...e, text: expandFields(e.text, resolve) } : e));
+}
+
+/**
+ * Fenêtres remontées au-dessus du cartouche-bloc (avec 6 mm pour leur titre) quand elles le
+ * chevauchent ; la présentation est rendue telle quelle sinon.
+ */
+export function clearTitleBlock(app: AppHost, l: PrintLayout): PrintLayout {
+  const def = titleBlockDef(app, l);
+  if (!def || !l.frame) return l;
+  const [W] = paperSize(l.format, l.landscape);
+  const left = W - LAYOUT_MARGIN + def.bounds.min.x, top = LAYOUT_MARGIN + def.bounds.max.y + 8;
+  let changed = false;
+  const viewports = l.viewports.map((v) => {
+    if (v.y >= top || v.x + v.w <= left) return v;
+    const y1 = v.y + v.h;
+    if (y1 - top < 20) return v;
+    changed = true;
+    return { ...v, y: top, h: y1 - top };
+  });
+  return changed ? { ...l, viewports } : l;
+}
+
 /** Cadre et cartouche de la feuille. */
 export function frameItems(app: AppHost, l: PrintLayout, pageNo: string): PdfItem[] {
   const [W, H] = paperSize(l.format, l.landscape);
@@ -285,28 +365,37 @@ export function frameItems(app: AppHost, l: PrintLayout, pageNo: string): PdfIte
   items.push(rect(M, M, W - M, H - M, 0.7));
   // repères de centrage
   items.push(line(W / 2, 0, W / 2, M, 0.5), line(W / 2, H - M, W / 2, H, 0.5), line(0, H / 2, M, H / 2, 0.5), line(W - M, H / 2, W, H / 2, 0.5));
-  // cartouche : titre / projet / dessiné par, date, échelle, format, feuille
+  // cartouche du dessin (bloc à attributs et champs)
+  const def = titleBlockDef(app, l);
+  if (def) {
+    items.push(...pdfItems(app, titleBlockEntities(app, l, def, pageNo), { x: 0, y: 0, z: 0 }, 1, l.mono));
+    return items;
+  }
+  // cartouche standard : titre / projet / dessiné par, date, échelle, format, feuille
+  const f = layoutResolver(app, l, pageNo);
   const tw = Math.min(LAYOUT_TITLE_W, W - 2 * M);
   const x0 = W - M - tw, y0 = M, x1 = W - M, y1 = M + LAYOUT_TITLE_H;
   const c1 = x0 + tw * 0.6, c2 = x0 + tw * 0.8;
   items.push(rect(x0, y0, x1, y1, 0.5));
   items.push(line(x0, y0 + 10, x1, y0 + 10), line(c1, y0, c1, y1), line(c2, y0, c2, y0 + 10), line(c1, y0 + 20, x1, y0 + 20));
-  const scales = [...new Set(l.viewports.map((v) => layoutScaleLabel(app, v.k)))];
   const fit = (t: string, size: number, room: number) => {
     let s = size;
     while (s > 1.6 && pdfTextWidth(t, s) > room) s -= 0.2;
     return s;
   };
-  const title = l.title || 'Sans titre';
+  const title = f('TITRE') || 'Sans titre';
+  const project = f('PROJET');
+  const scale = f('ECHELLE') ?? '—';
   items.push(text(x0 + 2, y1 - 3.2, 1.8, 'Titre'));
   items.push(text(x0 + 3, y0 + 13.5, fit(title, 5, c1 - x0 - 6), title));
-  if (l.project) items.push(text(x0 + 3, y1 - 7.5, fit(l.project, 2.6, c1 - x0 - 6), l.project));
-  items.push(text(x0 + 2, y0 + 3.5, 2.4, `Dessiné par : ${l.author || '—'}`));
+  if (project) items.push(text(x0 + 3, y1 - 7.5, fit(project, 2.6, c1 - x0 - 6), project));
+  items.push(text(x0 + 2, y0 + 3.5, 2.4, `Dessiné par : ${f('AUTEUR') || '—'}`));
   items.push(text(c1 + 2, y1 - 3.2, 1.8, 'Échelle'));
-  items.push(text(c1 + 2, y1 - 8, fit(scales.join(', ') || '—', 3, x1 - c1 - 4), scales.length ? scales.join(', ') : '—'));
-  items.push(text(c1 + 2, y0 + 13.5, 2.4, `Date : ${l.date || new Date().toLocaleDateString('fr-FR')}`));
-  items.push(text(c1 + 2, y0 + 3.5, 2.4, `Format ${paperShort(l.format)}`));
-  items.push(text(c2 + 2, y0 + 3.5, 2.4, `Feuille ${l.sheetNo || pageNo}`));
+  items.push(text(c1 + 2, y1 - 8, fit(scale, 3, x1 - c1 - 4), scale));
+  items.push(text(c1 + 2, y0 + 13.5, 2.4, `Date : ${f('DATE')}`));
+  items.push(text(c1 + 2, y0 + 3.5, 2.4, `Format ${f('FORMAT')}`));
+  const ind = f('INDICE');
+  items.push(text(c2 + 2, y0 + 3.5, 2.4, `Feuille ${f('FEUILLE')}${ind ? ` — Ind. ${ind}` : ''}`));
   items.push(text(x1 - 2, y1 + 1.5, 1.8, 'Xylform CAD', 'right'));
   return items;
 }

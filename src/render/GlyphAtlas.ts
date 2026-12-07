@@ -14,7 +14,10 @@ const PAD = 4;
 const ASC = 1.02;
 const DESC = 0.3;
 const CELL_H = Math.ceil((ASC + DESC) * S) + 2 * PAD;
-const FONT = `${S}px Arial, "Helvetica Neue", Helvetica, sans-serif`;
+const FAMILY = 'Arial, "Helvetica Neue", Helvetica, sans-serif';
+/** Style d'un caractère : '' normal, 'b' gras, 'i' italique, 'bi' les deux. */
+export type GlyphStyle = '' | 'b' | 'i' | 'bi';
+const fontOf = (st: GlyphStyle) => `${st.includes('i') ? 'italic ' : ''}${st.includes('b') ? 'bold ' : ''}${S}px ${FAMILY}`;
 
 export interface Glyph {
   /** Avance en cadratins. */
@@ -57,14 +60,16 @@ export class GlyphAtlas {
     return this.canvas.height;
   }
 
-  /** Caractère de l'atlas (ajouté au besoin). */
-  glyph(ch: string): Glyph {
-    let g = this.glyphs.get(ch);
+  /** Caractère de l'atlas (ajouté au besoin), dans le style donné. */
+  glyph(ch: string, style: GlyphStyle = ''): Glyph {
+    const key = style ? `${style}\u0000${ch}` : ch;
+    let g = this.glyphs.get(key);
     if (g) return g;
     const ctx = this.ctx;
-    ctx.font = FONT;
+    ctx.font = fontOf(style);
     const adv = ctx.measureText(ch).width / S;
-    const pw = Math.ceil(adv * S) + 2 * PAD;
+    // l'italique déborde à droite de son avance
+    const pw = Math.ceil(adv * S) + 2 * PAD + (style.includes('i') ? Math.ceil(S * 0.22) : 0);
     if (this.x + pw > this.canvas.width) {
       this.x = 0;
       this.y += CELL_H;
@@ -72,15 +77,15 @@ export class GlyphAtlas {
     if (this.y + CELL_H > this.canvas.height) this.grow();
     g = { adv, px: this.x, py: this.y, pw };
     this.x += pw;
-    this.draw(ch, g);
-    this.glyphs.set(ch, g);
+    this.draw(ch, g, style);
+    this.glyphs.set(key, g);
     this.pending = true;
     return g;
   }
 
-  private draw(ch: string, g: Glyph): void {
+  private draw(ch: string, g: Glyph, style: GlyphStyle): void {
     const ctx = this.ctx;
-    ctx.font = FONT;
+    ctx.font = fontOf(style);
     ctx.fillStyle = '#ffffff';
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
@@ -123,8 +128,10 @@ export const GLYPH_STRIDE = 8;
 export function glyphQuads(
   atlas: GlyphAtlas,
   text: string,
-  o: { at: { x: number; y: number; z: number }; origin: THREE.Vector3; height: number; rotation: number; align: 'left' | 'center' | 'right'; base0: number; pitch: number; widthFactor: number; color: THREE.Color },
+  o: { at: { x: number; y: number; z: number }; origin: THREE.Vector3; height: number; rotation: number; align: 'left' | 'center' | 'right'; base0: number; pitch: number; widthFactor: number; color: THREE.Color; style?: GlyphStyle },
   out: number[],
+  /** Reçoit, par ligne, l'abscisse de début, la largeur et la ligne de base réelles (soulignement). */
+  lineSpans?: { x: number; w: number; base: number }[],
 ): void {
   const em = o.height / 0.716;
   const c = Math.cos(o.rotation), s = Math.sin(o.rotation);
@@ -132,10 +139,11 @@ export function glyphQuads(
   const { r, g: gg, b } = o.color;
   const push = (x: number, y: number, u: number, v: number) => out.push(ax + x * c - y * s, ay + x * s + y * c, az, u, v, r, gg, b);
   text.split('\n').forEach((line, i) => {
-    const glyphs = [...line].map((ch) => atlas.glyph(ch));
+    const glyphs = [...line].map((ch) => atlas.glyph(ch, o.style ?? ''));
     const lw = glyphs.reduce((w, g) => w + g.adv, 0) * em * o.widthFactor;
     let x = o.align === 'center' ? -lw / 2 : o.align === 'right' ? -lw : 0;
     const base = o.base0 - i * o.pitch * em;
+    lineSpans?.push({ x, w: lw, base });
     const chars = [...line];
     glyphs.forEach((g, k) => {
       if (chars[k] !== ' ' && chars[k] !== '\t') {

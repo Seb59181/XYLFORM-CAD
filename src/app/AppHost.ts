@@ -7,7 +7,7 @@ import { ScriptRunner, type ScriptReport } from './script/ScriptRunner';
 import { CommandCancelled, CommandProcessor, CommandRegistry, ask, type CommandContext, type CommandDefinition, type PromptSpec } from '../core/commands';
 import type { Vec3 } from '../core/commands/types';
 import type { LightDef, RenderEnvironment } from '../core/render';
-import { DrawingDocument, featureId, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp } from '../core/document/Document';
+import { DrawingDocument, featureId, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp, type TextAlign, type TextVAlign } from '../core/document/Document';
 import { hasExpressions, hasRealThread, refreshExpressions, replayHistory } from './history';
 import { itemNumber } from './drawingExtra';
 import { solveConstraints } from '../core/constraints/Solver';
@@ -16,6 +16,8 @@ import { assocRefs, curvePoints, dimensionText, findAssocRef, setDimStyleResolve
 import { gripsOf } from '../core/entities/edit';
 import { apply, applyVector, isIsometry, norm, rotationAxis, scale, translation, type Affine } from '../core/math/affine';
 import { KernelClient } from '../kernel/KernelClient';
+import { fieldResolver, setFieldResolver, type FieldResolver } from '../core/fields';
+import { isWorld, setActiveUcs, type UcsFrame } from '../core/ucs';
 import type { KernelRequest, SolidResult } from '../kernel/protocol';
 import type { StandardView, Workspace } from '../render/CadViewport';
 import type { SaveHandle } from '../io/fileAccess';
@@ -345,7 +347,7 @@ export interface TaskState {
 }
 
 /** Commandes qui laissent l'éditeur de présentation ouvert. */
-const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT']);
+const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS']);
 
 /** Activité sans affichage (tests, scripts sans interface). */
 export const silentBusy = (): BusyHandle => Object.assign(() => undefined, { progress: () => undefined });
@@ -382,9 +384,29 @@ export interface UiApi {
   scriptEditor(state: ScriptEditorState): Promise<ScriptEditorResult | null>;
   /** Bibliothèque de matériaux réalistes (vignettes par catégorie) : choix validé, ou null. */
   textureLibrary(initial: TextureLibraryChoice & { solids: number }): Promise<TextureLibraryChoice | null>;
+  /** Éditeur de texte multiligne : texte et mise en forme validés, ou null si annulé. */
+  textEditor(title: string, initial: TextEditState): Promise<TextEditState | null>;
 }
 
 /** Choix dans la bibliothèque de matériaux : matériau, taille du motif (mm), rotation (°), relief (%). */
+/** Contenu et mise en forme d'un texte dans l'éditeur de texte multiligne. */
+export interface TextEditState {
+  text: string;
+  height: number;
+  /** 0 = pas de retour à la ligne automatique. */
+  boxWidth: number;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  mask: boolean;
+  align: TextAlign;
+  valign: TextVAlign;
+  lineSpacing: number;
+  widthFactor: number;
+  /** Rotation en degrés. */
+  rotation: number;
+}
+
 export interface TextureLibraryChoice {
   id?: string;
   size?: number;
@@ -509,6 +531,7 @@ const fallbackUi: UiApi = {
   renderPanel: async () => null,
   raytracePanel: async () => undefined,
   textureLibrary: async () => null,
+  textEditor: async (_t, initial) => initial,
 };
 
 let tabCounter = 0;
@@ -611,6 +634,13 @@ export class AppHost {
     this.selection = new SelectionSet(() => this.emit('selection'));
     setDimStyleResolver((e) => this.doc.dimStyleFor(e));
     setEntityLookup((h) => this.doc.get(h));
+    // champs %<TITRE>%… des textes : propriétés du dessin affiché
+    let memo: { props: object; file: string; day: string; r: FieldResolver } | null = null;
+    setFieldResolver((k) => {
+      const d = this.doc, day = new Date().toDateString();
+      if (!memo || memo.props !== d.props || memo.file !== d.fileName || memo.day !== day) memo = { props: d.props, file: d.fileName, day, r: fieldResolver(d.props, d.fileName) };
+      return memo.r(k);
+    });
     setItemLookup((h) => itemNumber(this, h));
     this.on('doc', () => this.syncSection());
     this.on('tabs', () => this.syncSection());
@@ -760,6 +790,7 @@ export class AppHost {
     this.histParamsVersion = tab.doc.paramsVersion;
     this.processor.elevation = tab.elevation;
     this.viewport?.setWorkPlane(tab.elevation);
+    this.applyUcs();
     this.viewport?.setSection(null);
     this.viewport?.setAnalysis(null);
     this.selection.set(tab.selection.filter((h) => tab.doc.get(h)));
@@ -1078,8 +1109,26 @@ export class AppHost {
   /** Élévation du plan de travail (ELEV, esquisse sur une face) : curseur et grille à cette hauteur. */
   setElevation(z: number): void {
     this.processor.elevation = z;
-    this.viewport?.setWorkPlane(z);
+    if (this.processor.ucs) this.setUcs(null);
+    else this.viewport?.setWorkPlane(z);
     this.emit('settings');
+  }
+
+  /** SCU courant (null = SCU général) : saisies, grille, ortho et polaire dans ce repère. */
+  setUcs(f: UcsFrame | null): void {
+    const frame = f && !isWorld(f) ? f : null;
+    this.doc.ucs = frame;
+    this.applyUcs();
+    this.emit('settings');
+  }
+
+  /** Repère de travail affiché (grille, icône) et utilisé par les saisies, d'après le SCU du dessin actif. */
+  applyUcs(): void {
+    const f = this.doc.ucs;
+    this.processor.ucs = f;
+    setActiveUcs(f);
+    if (f) this.viewport?.setWorkFrame?.(f);
+    else this.viewport?.setWorkPlane(this.processor.elevation);
   }
 
   // --- Noyau 3D -----------------------------------------------------------------------

@@ -38,6 +38,7 @@ export const MENUS: MenuDef[] = [
     label: 'Fichier',
     items: [
       { label: 'Nouveau', cmd: 'NOUVEAU', shortcut: 'Ctrl+N', icon: 'new' },
+      { label: 'Nouveau depuis un gabarit…', cmd: 'GABARITS', icon: 'template' },
       { label: 'Ouvrir…', cmd: 'OUVRIR', shortcut: 'Ctrl+O', icon: 'open' },
       { label: 'Fermer', cmd: 'FERMER' },
       { label: 'Fermer tout', cmd: 'FERMERTOUT' },
@@ -45,6 +46,9 @@ export const MENUS: MenuDef[] = [
       { label: 'Enregistrer', cmd: 'ENREG', shortcut: 'Ctrl+S', icon: 'save' },
       { label: 'Enregistrer sous…', cmd: 'ENREGSOUS', shortcut: 'Ctrl+Maj+S', icon: 'saveas' },
       { label: 'Enregistrer tout', cmd: 'ENREGTOUT' },
+      { label: 'Enregistrer une copie DWG…', cmd: 'ENREGDWG', icon: 'dwg' },
+      { label: 'Enregistrer comme gabarit…', cmd: 'ENREGGABARIT' },
+      { label: 'Propriétés du dessin…', cmd: 'PROPSDESSIN' },
       '-',
       { label: 'Importer (DWG, DXF, STEP, STL, 3MF, IFC)…', cmd: 'IMPORTER', icon: 'import' },
       { label: 'Attacher un fond de plan…', cmd: 'ATTACHER', icon: 'xref-attach' },
@@ -55,12 +59,15 @@ export const MENUS: MenuDef[] = [
           { label: '3MF (impression 3D)…', cmd: 'EXPORT3MF', icon: '3mf' },
           { label: 'STEP…', cmd: 'EXPORTSTEP' },
           { label: 'IFC (BIM)…', cmd: 'EXPORTIFC' },
-          { label: 'DXF…', cmd: 'EXPORTDXF' },
+          { label: 'DWG 2000…', cmd: 'ENREGDWG' },
+          { label: 'DXF 2000…', cmd: 'EXPORTDXF' },
+          { label: 'DXF R12 (ancien format)…', cmd: 'EXPORTDXFR12' },
           { label: 'SVG…', cmd: 'EXPORTSVG' },
           { label: 'Image PNG de la vue…', cmd: 'CAPTURE' },
         ],
       },
       { label: 'Nouvelle présentation (mise en page)…', cmd: 'MISEENPAGE', icon: 'layout-page' },
+      { label: 'Cartouche des présentations…', cmd: 'CARTOUCHE', icon: 'titleblock' },
       { label: 'Imprimer les présentations…', cmd: 'IMPRIMERPRES', icon: 'printer' },
       { label: 'Imprimer / PDF…', cmd: 'EXPORTPDF' },
       { label: 'Mise en plan', cmd: 'MISEENPLAN', only3d: true },
@@ -161,6 +168,10 @@ export const MENUS: MenuDef[] = [
     items: [
       { label: 'Bloc…', cmd: 'INSERER' },
       { label: 'Symboles (palette)', cmd: 'SYMBOLES' },
+      { label: 'Définir un attribut…', cmd: 'DEFATT' },
+      { label: 'Modifier les attributs…', cmd: 'MODIFATT' },
+      { label: 'Extraire les attributs (CSV)…', cmd: 'EXTRATTRIB' },
+      { label: 'Champ…', cmd: 'CHAMP', icon: 'field' },
       { label: 'Ajouter à la palette Symboles…', cmd: 'AJOUTSYMBOLE' },
       { label: 'Pièce de la bibliothèque…', cmd: 'INSERERPIECE', only3d: true },
       { label: 'Mes composants…', cmd: 'MESCOMPOSANTS', only3d: true },
@@ -170,6 +181,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Importer…', cmd: 'IMPORTER', icon: 'import' },
       '-',
       { label: 'Texte', cmd: 'TEXTE' },
+      { label: 'Texte multiligne', cmd: 'TEXTEM' },
       { label: 'Texte 3D…', cmd: 'TEXTE3D', only3d: true },
       { label: 'Texte 3D « flip »…', cmd: 'TEXTEFLIP', only3d: true },
       { label: 'Lumière', cmd: 'LUMIERE', only3d: true },
@@ -206,6 +218,15 @@ export const MENUS: MenuDef[] = [
   {
     label: 'Outils',
     items: [
+      {
+        label: 'SCU',
+        children: [
+          { label: 'Nouveau SCU…', cmd: 'SCU', icon: 'ucs' },
+          { label: 'SCU général', action: (app) => app.setUcs(null), icon: 'ucs-world' },
+          { label: 'SCU nommés…', cmd: 'GESTSCU' },
+          { label: 'Vue en plan du SCU', cmd: 'PLAN' },
+        ],
+      },
       {
         label: 'Mesurer',
         children: [
@@ -263,6 +284,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Point', cmd: 'POINT' },
       { label: 'Hachures…', cmd: 'HACHURES', icon: 'hatch' },
       { label: 'Texte', cmd: 'TEXTE' },
+      { label: 'Texte multiligne', cmd: 'TEXTEM' },
       '-',
       {
         label: 'Modélisation',
@@ -399,6 +421,18 @@ export const MENUS: MenuDef[] = [
           { label: 'Couper par un plan', cmd: 'COUPE' },
           { label: 'Convertir en solide', cmd: 'CONVSOLIDE' },
           { label: 'Filetages réels', cmd: 'FILETAGEREEL' },
+        ],
+      },
+      {
+        label: 'Faces de solides',
+        only3d: true,
+        children: [
+          { label: 'Supprimer des faces', cmd: 'SUPPRFACE', icon: 'face-delete' },
+          { label: 'Déplacer des faces', cmd: 'DEPLACERFACE', icon: 'face-move' },
+          { label: 'Tourner des faces', cmd: 'ROTATIONFACE' },
+          { label: 'Décaler des faces', cmd: 'DECALERFACE', icon: 'face-offset' },
+          { label: 'Dépouille', cmd: 'DEPOUILLE', icon: 'face-taper' },
+          { label: 'Copier des faces', cmd: 'COPIERFACE' },
         ],
       },
       {
