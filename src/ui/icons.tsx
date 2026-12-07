@@ -506,6 +506,56 @@ export const ICONS: Record<string, JSX.Element> = {
       <circle cx={16} cy={16} r={3} fill={A} stroke="none" />
     </>
   ),
+  table: (
+    <>
+      <rect x={4} y={6} width={24} height={20} />
+      <path d="M4 12h24M4 19h24M13 6v20M21 12v14" />
+      <path d="M4 6h24v6H4z" fill="#e8f0fb" stroke={A} />
+    </>
+  ),
+  gdt: (
+    <>
+      <rect x={3} y={10} width={26} height={12} />
+      <path d="M11 10v12M22 10v12" />
+      <circle cx={7} cy={16} r={2.4} stroke={A} />
+      <path d="M4 16h6M7 13v6" stroke={A} />
+      <path d="M14 18l4-4M24 19v-6h3" />
+    </>
+  ),
+  centermark: (
+    <>
+      <circle cx={16} cy={16} r={9} />
+      <path d="M13 16h6M16 13v6" stroke={A} />
+      <path d="M3 16h7M22 16h7M16 3v7M16 22v7" stroke={A} strokeDasharray="3 2" />
+    </>
+  ),
+  centerline: (
+    <>
+      <path d="M4 9h24M4 23h24" />
+      <path d="M2 16h28" stroke={A} strokeDasharray="6 2 1.5 2" />
+    </>
+  ),
+  dimbreak: (
+    <>
+      <path d="M4 8v16M28 8v16" />
+      <path d="M4 14h10M18 14h10" stroke={A} />
+      <path d="M16 4v24" />
+    </>
+  ),
+  dimspace: (
+    <>
+      <path d="M4 26V6M28 26V6" />
+      <path d="M4 10h24M4 17h24M4 24h24" stroke={A} />
+    </>
+  ),
+  annoscale: (
+    <>
+      <path d="M5 25h10M5 25V15" />
+      <text x={7} y={23} fontSize={8} fill={A} stroke="none">A</text>
+      <path d="M17 25h11M17 25V8" />
+      <text x={19} y={23} fontSize={14} fill={A} stroke="none">A</text>
+    </>
+  ),
   group: (
     <>
       <rect x={4} y={4} width={24} height={24} rx={2} stroke={A} strokeDasharray="3 2" />

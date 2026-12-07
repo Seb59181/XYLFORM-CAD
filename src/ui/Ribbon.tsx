@@ -315,6 +315,25 @@ const TABS: Tab[] = [
           { label: 'En série', icon: 'dimcontinue', cmd: 'COTCONTINUE', tip: 'Cotes à la suite de la dernière cote : cliquez les points suivants' },
           { label: 'Ligne de base', icon: 'dimbaseline', cmd: 'COTLIGNEBASE', tip: 'Cotes empilées depuis la même origine que la dernière cote' },
           { label: 'Cote 3D', icon: 'dimaligned', cmd: 'COT3D', tip: 'Cote entre deux points de l’espace (arêtes, sommets de solides) ; texte toujours face à l’écran' },
+          { label: 'Coupure', icon: 'dimbreak', cmd: 'COUPURECOTE', tip: 'Interrompt les traits de cote qui croisent d’autres objets' },
+          { label: 'Espacer', icon: 'dimspace', cmd: 'ESPACECOTE', tip: 'Espace régulièrement des cotes parallèles (0 = alignées)' },
+        ],
+      },
+      {
+        title: 'Tableaux et symboles',
+        large: [{ label: 'Tableau', icon: 'table', cmd: 'TABLEAU', tip: 'Tableau vide, depuis un CSV ou nomenclature des blocs ; formules =SOMME, =NB, =MOYENNE' }],
+        small: [
+          { label: 'Modifier le tableau', icon: 'table', cmd: 'MODIFTABLEAU' },
+          { label: 'Tolérance géométrique', icon: 'gdt', cmd: 'TOLGEO', tip: 'Cadre de tolérance : planéité, perpendicularité, localisation Ø…, références' },
+          { label: 'Marque de centre', icon: 'centermark', cmd: 'MARQUECENTRE' },
+          { label: 'Axe', icon: 'centerline', cmd: 'AXE', tip: 'Axe de symétrie entre deux lignes' },
+        ],
+      },
+      {
+        title: 'Échelle',
+        small: [
+          { label: 'Échelle d’annotation', icon: 'annoscale', cmd: 'ECHELLEANNOT', tip: 'Textes et cotes annotatifs gardent la même taille sur le papier (1:50, 1:100…)' },
+          { label: 'Annotatif', icon: 'annoscale', cmd: 'ANNOTATIF', tip: 'Rend des textes et cotes annotatifs, ou tous les nouveaux' },
         ],
       },
       {

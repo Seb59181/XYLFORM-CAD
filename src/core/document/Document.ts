@@ -15,6 +15,7 @@ import type { Constraint, NewConstraint } from '../constraints/types';
 import { isIsometry, multiply } from '../math/affine';
 import type { HoleSpec } from '../geometry/holes';
 import type { Linetype } from '../linetypes';
+import type { TableRef } from '../tables';
 import { assocPoint } from '../entities/geometry';
 import { DEFAULT_RENDER_ENV, type LightDef, type RenderEnvironment, type TextureDef, type TextureMapping } from '../render';
 import type { BimInfo } from '../bim';
@@ -100,6 +101,8 @@ export type Entity =
       underline?: boolean;
       /** Masque d'arrière-plan : le texte cache ce qui est derrière lui (couleur du fond). */
       mask?: boolean;
+      /** Annotatif : hauteur = hauteur papier × échelle d'annotation (suit ECHELLEANNOT et l'échelle des fenêtres). */
+      annotative?: boolean;
       /**
        * Définition d'attribut (dans un bloc) : le texte affiché est l'étiquette ; chaque copie du
        * bloc montre à sa place sa propre valeur (`attrs` de l'insertion).
@@ -152,6 +155,11 @@ export type Entity =
       dimScale?: number;
       /** Échelle de mesure de la cote (valeur affichée × facteur) ; absente = celle du style. */
       measureScale?: number;
+      /** Annotative : taille d'affichage = échelle d'annotation (ECHELLEANNOT, échelle des fenêtres). */
+      annotative?: boolean;
+      /** Coupures (COUPURECOTE) : points où les traits de la cote s'interrompent, largeur `breakSize`. */
+      breaks?: Vec3[];
+      breakSize?: number;
     })
   /** `primitive` : primitive d'origine (cotes modifiables dans la palette Propriétés). */
   | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo })
@@ -467,6 +475,8 @@ export interface NamedGroup {
   handles: string[];
   /** Faux : les membres se sélectionnent un par un (le groupe reste enregistré). */
   selectable: boolean;
+  /** Tableau (TABLEAU) : données et coin haut gauche, pour le redessiner après modification. */
+  table?: TableRef;
 }
 
 interface Snapshot {
@@ -578,6 +588,10 @@ export class DrawingDocument {
     POLYSIDES: 6,
     /** Échelle des types de ligne (longueur des tirets). */
     LTSCALE: 1,
+    /** Échelle d'annotation (unités du dessin par mm papier, 50 = 1:50 en mm) des objets annotatifs. */
+    ANNOSCALE: 1,
+    /** 1 : les nouveaux textes et cotes sont annotatifs (hauteur saisie = hauteur papier). */
+    ANNOAUTO: 0,
   };
 
   subscribe(fn: (c: DocumentChange) => void): () => void {
@@ -1264,7 +1278,7 @@ export class DrawingDocument {
     this.props = data.props ?? {};
     this.groups = (Array.isArray(data.groups) ? data.groups : []).flatMap((g) => {
       const handles = Array.isArray(g?.handles) ? g.handles.filter((h) => this.entities.has(h)) : [];
-      return g?.name && handles.length ? [{ name: String(g.name), ...(g.description ? { description: String(g.description) } : {}), handles, selectable: g.selectable !== false }] : [];
+      return g?.name && handles.length ? [{ name: String(g.name), ...(g.description ? { description: String(g.description) } : {}), handles, selectable: g.selectable !== false, ...(g.table?.data?.cells ? { table: g.table } : {}) }] : [];
     });
     this.underlays = data.underlays ?? {};
     this.lights = data.lights ?? [];
@@ -1313,7 +1327,7 @@ function defaultLayers(): LayerDef[] {
   return [
     { name: '0', color: '#e6e9ee', lineweight: 0.25, visible: true, frozen: false, locked: false },
     { name: 'Contours', color: '#ff5a4f', lineweight: 0.35, visible: true, frozen: false, locked: false },
-    { name: 'Axes', color: '#f2c94c', lineweight: 0.18, visible: true, frozen: false, locked: false },
+    { name: 'Axes', color: '#f2c94c', lineweight: 0.18, linetype: 'CENTER', visible: true, frozen: false, locked: false },
     { name: 'Cotes', color: '#4fc3f7', lineweight: 0.18, visible: true, frozen: false, locked: false },
     { name: 'Hachures', color: '#8e9aaf', lineweight: 0.13, visible: true, frozen: false, locked: false },
     { name: 'Solides', color: '#b8c0ca', lineweight: 0.25, visible: true, frozen: false, locked: false },

@@ -19,6 +19,8 @@ import type { PdfItem, PdfPage } from '../io/pdf';
 import { pdfTextWidth } from '../io/pdf';
 import type { AppHost } from './AppHost';
 import { pdfItems } from './commands/drawing';
+import { rescaleAnnotative } from '../core/annotative';
+import { withAnnotationScale } from '../core/entities/geometry';
 import { computeView, paperShort, paperSize, VIEWS, type ViewGeometry, type ViewKind } from './drawing';
 import { HlrCancelled } from './meshHlr';
 import { drawingUnit } from './printCheck';
@@ -246,7 +248,11 @@ export function viewportItems(app: AppHost, layout: PrintLayout, vp: LayoutViewp
       return !b || (b.max.x >= x0 && b.min.x <= x1 && b.max.y >= y0 && b.min.y <= y1);
     });
     const o = { x: vp.cx - pcx * k, y: vp.cy - pcy * k, z: 0 };
-    inner.push(...pdfItems(app, shown, o, k, layoutPlotStyle(app, layout)));
+    // annotations à l'échelle de la fenêtre (textes et cotes annotatifs)
+    const ak = k;
+    const from = app.doc.sysvars.ANNOSCALE || 1;
+    const scaled = shown.map((e) => rescaleAnnotative(e, from, ak));
+    inner.push(...withAnnotationScale(ak, () => pdfItems(app, scaled, o, k, layoutPlotStyle(app, layout))));
   }
   const rect: [number, number, number, number] = [vp.x, vp.y, vp.x + vp.w, vp.y + vp.h];
   const out: PdfItem[] = [{ kind: 'clip', rect, items: inner }];
