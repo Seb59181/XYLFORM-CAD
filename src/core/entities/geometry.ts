@@ -317,6 +317,31 @@ export interface DimStyleLike {
   tolMinus?: number;
 }
 
+let annotationScaleOf: () => number = () => 1;
+let annotationOverride: number | null = null;
+
+/** Branche l'échelle d'annotation du dessin actif (ECHELLEANNOT). */
+export function setAnnotationScaleSource(fn: () => number): void {
+  annotationScaleOf = fn;
+}
+
+/** Échelle d'annotation effective : celle de la fenêtre imprimée, sinon celle du dessin. */
+export function getAnnotationScale(): number {
+  const k = annotationOverride ?? annotationScaleOf();
+  return Number.isFinite(k) && k > 0 ? k : 1;
+}
+
+/** Exécute `fn` avec une autre échelle d'annotation (fenêtres de présentation). */
+export function withAnnotationScale<T>(k: number, fn: () => T): T {
+  const prev = annotationOverride;
+  annotationOverride = k;
+  try {
+    return fn();
+  } finally {
+    annotationOverride = prev;
+  }
+}
+
 let dimStyleResolver: ((e: Dimension) => DimStyleLike | undefined) | null = null;
 
 /** Branche la résolution des styles de cote du dessin actif (appelé par l'application). */
@@ -341,7 +366,7 @@ export function measureScaleOf(e: Dimension): number {
 
 /** Facteur de taille d'affichage d'une cote : le sien, sinon celui de son style, sinon 1. */
 export function dimScaleOf(e: Dimension): number {
-  const s = e.dimScale ?? dimStyleResolver?.(e)?.scale ?? 1;
+  const s = e.annotative ? getAnnotationScale() : e.dimScale ?? dimStyleResolver?.(e)?.scale ?? 1;
   return Number.isFinite(s) && s > 0 ? s : 1;
 }
 
@@ -402,7 +427,43 @@ export function dimensionGeometry(e: Dimension, arrow = 2.5): { lines: Vec3[][];
   const st = dimStyleOf(e);
   const size = (st.arrowSize ?? arrow) * dimScaleOf(e);
   const g = rawDimensionGeometry(e, size);
-  return { ...g, ...styleArrows(g.lines, st.arrow ?? 'closed', size) };
+  const lines = e.breaks?.length ? breakLines(g.lines, e.breaks, (e.breakSize ?? 3) * dimScaleOf(e)) : g.lines;
+  return { ...g, ...styleArrows(lines, st.arrow ?? 'closed', size) };
+}
+
+/** Interrompt les traits (hors flèches) sur une largeur `w` autour de chaque point de coupure. */
+function breakLines(lines: Vec3[][], breaks: Vec3[], w: number): Vec3[][] {
+  const out: Vec3[][] = [];
+  const half = w / 2;
+  for (const l of lines) {
+    if ((l as ArrowPoly).arrow || l.length !== 2) {
+      out.push(l);
+      continue;
+    }
+    const [a, b] = l as [Vec3, Vec3];
+    const d = sub(b, a);
+    const L = len(d);
+    if (L < 1e-12) continue;
+    // intervalles retirés, en abscisse le long du trait
+    const cuts: [number, number][] = [];
+    for (const p of breaks) {
+      const t = dot3(sub(p, a), d) / L;
+      const dist = len(sub(p, add(a, scale(d, t / L))));
+      if (dist <= 1e-3 * Math.max(1, w) && t > -half && t < L + half) cuts.push([t - half, t + half]);
+    }
+    if (!cuts.length) {
+      out.push(l);
+      continue;
+    }
+    cuts.sort((x, y) => x[0] - y[0]);
+    let t0 = 0;
+    for (const [c0, c1] of cuts) {
+      if (c0 > t0) out.push([add(a, scale(d, t0 / L)), add(a, scale(d, Math.min(c0, L) / L))]);
+      t0 = Math.max(t0, c1);
+    }
+    if (t0 < L) out.push([add(a, scale(d, t0 / L)), b]);
+  }
+  return out;
 }
 
 function rawDimensionGeometry(e: Dimension, arrow: number): { lines: Vec3[][]; textPos: Vec3; angle: number; value: number } {

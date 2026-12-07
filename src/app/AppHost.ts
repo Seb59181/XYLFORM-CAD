@@ -12,7 +12,7 @@ import { hasExpressions, hasRealThread, refreshExpressions, replayHistory } from
 import { itemNumber } from './drawingExtra';
 import { solveConstraints } from '../core/constraints/Solver';
 import type { Constraint } from '../core/constraints/types';
-import { assocRefs, curvePoints, dimensionText, findAssocRef, setDimStyleResolver, setEntityLookup, setItemLookup, transformEntity, type SnapKind } from '../core/entities/geometry';
+import { assocRefs, curvePoints, dimensionText, findAssocRef, setAnnotationScaleSource, setDimStyleResolver, setEntityLookup, setItemLookup, transformEntity, type SnapKind } from '../core/entities/geometry';
 import { gripsOf } from '../core/entities/edit';
 import { apply, applyVector, isIsometry, norm, rotationAxis, scale, translation, type Affine } from '../core/math/affine';
 import { KernelClient } from '../kernel/KernelClient';
@@ -114,6 +114,8 @@ export interface Settings {
   propsWindow: boolean;
   /** Un clic sur un objet (hors commande) affiche ses Propriétés. */
   propsOnClick: boolean;
+  /** Cycle de sélection : un nouveau clic au même endroit désigne l’objet superposé suivant. */
+  selectionCycling: boolean;
   /**
    * Compensation des trous imprimés (mm sur le Ø) : ajoutée aux nouveaux trous de passage,
    * lamés, fraisés (PERCAGE) et aux trous des pièces de la bibliothèque. 0 = cotes exactes.
@@ -194,6 +196,7 @@ const DEFAULT_SETTINGS: Settings = {
   propsFloating: false,
   propsWindow: false,
   propsOnClick: true,
+  selectionCycling: true,
   holeComp: 0,
   threadMode: 'export',
   fileTabs: true,
@@ -347,7 +350,7 @@ export interface TaskState {
 }
 
 /** Commandes qui laissent l'éditeur de présentation ouvert. */
-const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS']);
+const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS', 'PLOTSTYLE']);
 
 /** Activité sans affichage (tests, scripts sans interface). */
 export const silentBusy = (): BusyHandle => Object.assign(() => undefined, { progress: () => undefined });
@@ -633,6 +636,7 @@ export class AppHost {
     this.on('doc', () => this.scheduleBrepCache());
     this.selection = new SelectionSet(() => this.emit('selection'));
     setDimStyleResolver((e) => this.doc.dimStyleFor(e));
+    setAnnotationScaleSource(() => this.doc.sysvars.ANNOSCALE);
     setEntityLookup((h) => this.doc.get(h));
     // champs %<TITRE>%… des textes : propriétés du dessin affiché
     let memo: { props: object; file: string; day: string; r: FieldResolver } | null = null;
@@ -1053,6 +1057,11 @@ export class AppHost {
   // --- Document --------------------------------------------------------------------
 
   addEntity(e: NewEntity): string {
+    // annotation automatique : hauteur saisie = hauteur papier
+    if (this.doc.sysvars.ANNOAUTO && !(e as { annotative?: boolean }).annotative && (e.type === 'TEXT' || e.type === 'DIMENSION') && !(e.type === 'TEXT' && e.attr)) {
+      const k = this.doc.sysvars.ANNOSCALE || 1;
+      e = e.type === 'TEXT' ? { ...e, annotative: true, height: e.height * k, ...(e.boxWidth ? { boxWidth: e.boxWidth * k } : {}) } : { ...e, annotative: true };
+    }
     if (e.type === 'DIMENSION' && e.dimStyle === undefined && this.doc.currentDimStyle !== 'Standard') e = { ...e, dimStyle: this.doc.currentDimStyle };
     if (e.type === 'DIMENSION' && !e.assoc && e.dimType !== 'leader' && this.settings.dimAssoc) {
       const assoc = this.findAssoc(e as Extract<Entity, { type: 'DIMENSION' }>);

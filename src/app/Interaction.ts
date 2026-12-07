@@ -256,6 +256,9 @@ export class Interaction {
   // Recherche d'objets sous le curseur
   // =========================================================================
 
+  /** Dernier objet désigné par un clic (cycle de sélection des objets superposés). */
+  private cycle: { x: number; y: number; t: number; handle: string } | null = null;
+
   private candidates(sx: number, sy: number, tol: number): string[] {
     const out: string[] = [];
     // vue de dessus en projection parallèle (espace 2D) : index spatial, sans parcourir le dessin
@@ -364,6 +367,49 @@ export class Interaction {
     return c;
   }
 
+  /** Courbes 2D (et solides en filaire) à moins de PICK pixels, de la plus proche à la plus lointaine. */
+  private curveHitsAt(sx: number, sy: number, ok: (h: string) => boolean, wire: boolean): { handle: string; d: number }[] {
+    const out: { handle: string; d: number }[] = [];
+    for (const h of this.candidates(sx, sy, PICK)) {
+      if (!ok(h)) continue;
+      const pd = this.scene.pickData(h);
+      if (!pd) continue;
+      const e = pd.entity;
+      if (e.type === '3DSOLID' && !wire) continue;
+      let d: number;
+      if (e.type === 'TEXT') d = pd.polys[0] && this.insideScreenPolygon(pd.polys[0], sx, sy) ? 0 : this.screenDistance(pd.polys, sx, sy).d;
+      else if (e.type === 'HATCH') d = pd.polys.some((pl) => this.insideScreenPolygon(pl, sx, sy)) ? 3 : Infinity;
+      else if (e.type === 'UNDERLAY') {
+        // vectoriel : sur l'un de ses objets ; image : dans le cadre
+        if (pd.sub) d = Math.min(Infinity, ...this.underlayNear(pd.sub, sx, sy, PICK, 400).map((i) => this.screenDistance(pd.sub!.polys[i]!, sx, sy).d));
+        else d = pd.polys[0] && this.insideScreenPolygon(pd.polys[0], sx, sy) ? PICK : Infinity;
+      } else d = this.screenDistance(pd.polys, sx, sy).d;
+      if (d <= PICK) out.push({ handle: h, d });
+    }
+    return out.sort((a, b) => a.d - b.d);
+  }
+
+  /**
+   * Tous les objets superposés sous le curseur (cycle de sélection) : courbes 2D de la plus
+   * proche à la plus lointaine, puis solides traversés par le rayon, du plus proche au plus loin.
+   */
+  pickAllAt(sx: number, sy: number, filter?: (h: string) => boolean): string[] {
+    const doc = this.app.doc;
+    const ok = (h: string) => {
+      const e = doc.get(h);
+      return !!e && doc.isPickable(e) && (!filter || filter(h));
+    };
+    const wire = this.app.settings.visualStyle === 'wireframe';
+    const out = this.curveHitsAt(sx, sy, ok, wire).map((c) => c.handle);
+    const meshes = this.scene.solidMeshes().filter((m) => ok(m.userData.handle as string));
+    if (meshes.length && !wire) {
+      this.ray(sx, sy);
+      this.raycaster.params.Line = { threshold: 0 };
+      for (const hit of this.raycaster.intersectObjects(meshes, false)) out.push(hit.object.userData.handle as string);
+    }
+    return [...new Set(out)];
+  }
+
   /** Objet (ou arête/face) sous le curseur. */
   pickAt(sx: number, sy: number, opts: { filter?: (h: string) => boolean; mode?: 'entity' | 'edge' | 'face' } = {}): { handle: string; point: Vec3; sub?: number } | null {
     const mode = opts.mode ?? 'entity';
@@ -418,26 +464,10 @@ export class Interaction {
       return b ? { handle: b.handle, point: b.point, sub: b.edge } : null;
     }
     // 2. courbes 2D (et arêtes des solides en filaire)
-    let best: { handle: string; d: number; point: Vec3 } | null = null;
-    for (const h of this.candidates(sx, sy, PICK)) {
-      if (!ok(h)) continue;
-      const pd = this.scene.pickData(h);
-      if (!pd) continue;
-      const e = pd.entity;
-      if (e.type === '3DSOLID' && !wire) continue;
-      let d: number;
-      if (e.type === 'TEXT') d = pd.polys[0] && this.insideScreenPolygon(pd.polys[0], sx, sy) ? 0 : this.screenDistance(pd.polys, sx, sy).d;
-      else if (e.type === 'HATCH') d = pd.polys.some((pl) => this.insideScreenPolygon(pl, sx, sy)) ? 3 : Infinity;
-      else if (e.type === 'UNDERLAY') {
-        // vectoriel : sur l'un de ses objets ; image : dans le cadre
-        if (pd.sub) d = Math.min(Infinity, ...this.underlayNear(pd.sub, sx, sy, PICK, 400).map((i) => this.screenDistance(pd.sub!.polys[i]!, sx, sy).d));
-        else d = pd.polys[0] && this.insideScreenPolygon(pd.polys[0], sx, sy) ? PICK : Infinity;
-      } else d = this.screenDistance(pd.polys, sx, sy).d;
-      if (d <= PICK && (!best || d < best.d)) best = { handle: h, d, point: this.worldAt(sx, sy) };
-    }
+    const best = this.curveHitsAt(sx, sy, ok, wire)[0];
     if (best) {
       // une courbe 2D devant un solide l'emporte ; derrière, c'est le solide
-      return { handle: best.handle, point: best.point };
+      return { handle: best.handle, point: this.worldAt(sx, sy) };
     }
     // mode face sans solide sous le curseur : seules les courbes (contours fermés) comptent
     if (mode === 'face') return null;
@@ -1170,9 +1200,24 @@ export class Interaction {
     }
     const hit = this.pickAt(x, y, { filter: spec?.filter });
     if (hit) {
-      if (shift) app.selection.remove([hit.handle]);
+      // cycle de sélection : nouveau clic au même endroit = objet superposé suivant
+      const c = this.cycle;
+      if (!shift && c && Math.hypot(c.x - x, c.y - y) <= 3 && Date.now() - c.t < 4000 && app.settings.selectionCycling !== false) {
+        const list = this.pickAllAt(x, y, spec?.filter);
+        if (list.length > 1) {
+          const prev = list.indexOf(c.handle);
+          const next = list[(prev + 1) % list.length]!;
+          app.selection.remove(app.doc.expandGroups([c.handle]));
+          app.selection.add(app.doc.expandGroups([next]));
+          this.cycle = { x, y, t: Date.now(), handle: next };
+          app.ui.toast(`Objets superposés : ${list.indexOf(next) + 1}/${list.length} (${app.doc.get(next)?.type ?? ''}) — cliquez encore au même endroit pour passer au suivant.`);
+          return;
+        }
+      }
+      this.cycle = shift ? null : { x, y, t: Date.now(), handle: hit.handle };
+      if (shift) app.selection.remove(app.doc.expandGroups([hit.handle]));
       else {
-        app.selection.add([hit.handle]);
+        app.selection.add(app.doc.expandGroups([hit.handle]));
         // clic sur un objet hors commande : ses propriétés s'affichent
         if (!spec && app.settings.propsOnClick !== false && app.settings.panel !== 'properties' && !(app.settings.propsFloating && app.settings.propsWindow)) app.set('panel', 'properties');
       }
@@ -1215,8 +1260,9 @@ export class Interaction {
       if (ePolys.some((pl) => pl.some((_, i) => i > 0 && segRect(this.project(pl[i - 1]!), this.project(pl[i]!), r)))) out.push(e.handle);
       else if ((e.type === 'HATCH' || e.type === 'TEXT') && pd.polys.some((pl) => this.insideScreenPolygon(pl, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2))) out.push(e.handle);
     }
-    if (remove) this.app.selection.remove(out);
-    else this.app.selection.add(out);
+    const all = this.app.doc.expandGroups(out);
+    if (remove) this.app.selection.remove(all);
+    else this.app.selection.add(all);
   }
 
   /**

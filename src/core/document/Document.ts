@@ -7,6 +7,7 @@
  * dans le worker du noyau, ne sont jamais dupliqués).
  */
 import { sanitizeFrame, type NamedUcs, type UcsFrame } from '../ucs';
+import type { PlotStyle } from '../plotStyles';
 import { planDrawOrder, type DrawOrderMove } from '../drawOrder';
 import type { Vec3 } from '../commands/types';
 import type { Affine, DisplayMesh, KernelOp } from '../../kernel/protocol';
@@ -14,6 +15,7 @@ import type { Constraint, NewConstraint } from '../constraints/types';
 import { isIsometry, multiply } from '../math/affine';
 import type { HoleSpec } from '../geometry/holes';
 import type { Linetype } from '../linetypes';
+import type { TableRef } from '../tables';
 import { assocPoint } from '../entities/geometry';
 import { DEFAULT_RENDER_ENV, type LightDef, type RenderEnvironment, type TextureDef, type TextureMapping } from '../render';
 import type { BimInfo } from '../bim';
@@ -26,6 +28,8 @@ export interface LayerDef {
   lineweight: number;
   /** Type de ligne (continu par défaut). */
   linetype?: Linetype;
+  /** Calque non imprimé (visible à l'écran, absent du PDF et de l'impression). */
+  noPlot?: boolean;
   visible: boolean;
   frozen: boolean;
   locked: boolean;
@@ -97,6 +101,8 @@ export type Entity =
       underline?: boolean;
       /** Masque d'arrière-plan : le texte cache ce qui est derrière lui (couleur du fond). */
       mask?: boolean;
+      /** Annotatif : hauteur = hauteur papier × échelle d'annotation (suit ECHELLEANNOT et l'échelle des fenêtres). */
+      annotative?: boolean;
       /**
        * Définition d'attribut (dans un bloc) : le texte affiché est l'étiquette ; chaque copie du
        * bloc montre à sa place sa propre valeur (`attrs` de l'insertion).
@@ -149,6 +155,11 @@ export type Entity =
       dimScale?: number;
       /** Échelle de mesure de la cote (valeur affichée × facteur) ; absente = celle du style. */
       measureScale?: number;
+      /** Annotative : taille d'affichage = échelle d'annotation (ECHELLEANNOT, échelle des fenêtres). */
+      annotative?: boolean;
+      /** Coupures (COUPURECOTE) : points où les traits de la cote s'interrompent, largeur `breakSize`. */
+      breaks?: Vec3[];
+      breakSize?: number;
     })
   /** `primitive` : primitive d'origine (cotes modifiables dans la palette Propriétés). */
   | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo })
@@ -343,6 +354,8 @@ export interface PrintLayout {
   titleBlock?: string;
   /** Valeurs propres à cette feuille des attributs du cartouche (par étiquette). */
   fields?: Record<string, string>;
+  /** Style de tracé (STYLESTRACE) ; absent = noir et blanc ou couleurs selon `mono`. */
+  plotStyle?: string;
   /** Noir et blanc (sinon couleurs des calques). */
   mono: boolean;
   viewports: LayoutViewport[];
@@ -455,8 +468,20 @@ export interface SectionPlaneDef {
 /** Entité avant insertion (handle et calque attribués par le document). */
 export type NewEntity = Entity extends infer E ? (E extends Entity ? Omit<E, 'handle' | 'layer'> & { layer?: string } : never) : never;
 
+/** Groupe nommé (GROUPE) : un clic sur un membre sélectionne tout le groupe (s'il est sélectionnable). */
+export interface NamedGroup {
+  name: string;
+  description?: string;
+  handles: string[];
+  /** Faux : les membres se sélectionnent un par un (le groupe reste enregistré). */
+  selectable: boolean;
+  /** Tableau (TABLEAU) : données et coin haut gauche, pour le redessiner après modification. */
+  table?: TableRef;
+}
+
 interface Snapshot {
   entities: Entity[];
+  groups: NamedGroup[];
   constraints: Constraint[];
   joints: Joint[];
   sheets: DrawingSheet[];
@@ -512,10 +537,16 @@ export class DrawingDocument {
   layouts: PrintLayout[] = [];
   /** Propriétés du dessin (PROPSDESSIN) : valeurs des champs %<TITRE>%, %<AUTEUR>%… */
   props: Record<string, string> = {};
+  /** Groupes nommés (GROUPE). */
+  groups: NamedGroup[] = [];
+  /** Sélection par groupe active (Ctrl+Maj+A bascule). */
+  groupSelect = true;
   /** Vues nommées (VUESNOMMEES) : cadrage, projection et style visuel (scènes). */
   namedViews: NamedView[] = [];
   /** SCU nommés (SCU › Enregistrer) et SCU courant (null = SCU général), enregistrés avec le dessin. */
   namedUcs: NamedUcs[] = [];
+  /** Styles de tracé propres au dessin (STYLESTRACE), par nom. */
+  plotStyles: Record<string, PlotStyle> = {};
   ucs: UcsFrame | null = null;
   /** Plans de coupe enregistrés et plan actif (affiché dans la vue). */
   sectionPlanes: SectionPlaneDef[] = [];
@@ -557,6 +588,10 @@ export class DrawingDocument {
     POLYSIDES: 6,
     /** Échelle des types de ligne (longueur des tirets). */
     LTSCALE: 1,
+    /** Échelle d'annotation (unités du dessin par mm papier, 50 = 1:50 en mm) des objets annotatifs. */
+    ANNOSCALE: 1,
+    /** 1 : les nouveaux textes et cotes sont annotatifs (hauteur saisie = hauteur papier). */
+    ANNOAUTO: 0,
   };
 
   subscribe(fn: (c: DocumentChange) => void): () => void {
@@ -588,7 +623,7 @@ export class DrawingDocument {
   }
 
   private snapshot(label: string): Snapshot {
-    return { entities: [...this.entities.values()], constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, props: this.props, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
+    return { entities: [...this.entities.values()], groups: this.groups, constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, props: this.props, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
   }
 
   private pushUndo(label: string): void {
@@ -630,6 +665,7 @@ export class DrawingDocument {
     if (s.parameters !== this.parameters) this.paramsVersion++;
     this.parameters = s.parameters;
     this.props = s.props;
+    this.groups = s.groups;
     for (const h of before) if (!this.entities.has(h)) this.pendingChange.removed.add(h);
     for (const h of this.entities.keys()) this.pendingChange.touched.add(h);
   }
@@ -946,6 +982,32 @@ export class DrawingDocument {
     if (!this.openTx) this.emit();
   }
 
+  /** Remplace les groupes nommés (annulable). */
+  setGroups(groups: NamedGroup[], label = 'Groupes'): void {
+    this.touch(label);
+    this.groups = groups.map((g) => ({ ...g, handles: [...new Set(g.handles)] }));
+    if (!this.openTx) this.emit();
+  }
+
+  /** Groupes (avec leurs membres encore présents) contenant l'objet. */
+  groupsOf(handle: string): NamedGroup[] {
+    return this.groups.filter((g) => g.handles.includes(handle)).map((g) => ({ ...g, handles: g.handles.filter((h) => this.entities.has(h)) }));
+  }
+
+  /** Ajoute aux objets désignés les autres membres de leurs groupes sélectionnables. */
+  expandGroups(handles: string[]): string[] {
+    if (!this.groupSelect || !this.groups.length || !handles.length) return handles;
+    const out = new Set(handles);
+    for (const g of this.groups) {
+      if (!g.selectable || !g.handles.some((h) => out.has(h))) continue;
+      for (const h of g.handles) {
+        const e = this.entities.get(h);
+        if (e && this.isPickable(e)) out.add(h);
+      }
+    }
+    return [...out];
+  }
+
   /** Textes et copies de blocs à redessiner quand la valeur d'un champ change. */
   touchFieldTexts(): void {
     for (const e of this.entities.values()) if ((e.type === 'TEXT' && e.text.includes('%<')) || (e.type === 'UNDERLAY' && this.underlays[e.ref]?.kind === 'block')) this.pendingChange.touched.add(e.handle);
@@ -1188,6 +1250,7 @@ export class DrawingDocument {
     layerStates?: Record<string, LayerDef[]>;
     parameters?: Record<string, string>;
     props?: Record<string, string>;
+    groups?: NamedGroup[];
     underlays?: Record<string, UnderlayDef>;
     joints?: Joint[];
     sheets?: DrawingSheet[];
@@ -1195,6 +1258,7 @@ export class DrawingDocument {
     namedViews?: NamedView[];
     namedUcs?: NamedUcs[];
     ucs?: UcsFrame | null;
+    plotStyles?: Record<string, PlotStyle>;
     sectionPlanes?: SectionPlaneDef[];
     activeSection?: string | null;
     dimStyles?: Record<string, DimStyleDef>;
@@ -1212,6 +1276,10 @@ export class DrawingDocument {
     this.layerStates = data.layerStates ?? {};
     this.parameters = data.parameters ?? {};
     this.props = data.props ?? {};
+    this.groups = (Array.isArray(data.groups) ? data.groups : []).flatMap((g) => {
+      const handles = Array.isArray(g?.handles) ? g.handles.filter((h) => this.entities.has(h)) : [];
+      return g?.name && handles.length ? [{ name: String(g.name), ...(g.description ? { description: String(g.description) } : {}), handles, selectable: g.selectable !== false, ...(g.table?.data?.cells ? { table: g.table } : {}) }] : [];
+    });
     this.underlays = data.underlays ?? {};
     this.lights = data.lights ?? [];
     this.textures = data.textures ?? {};
@@ -1227,6 +1295,7 @@ export class DrawingDocument {
       return f && u.name ? [{ name: String(u.name), ...f }] : [];
     });
     this.ucs = sanitizeFrame(data.ucs);
+    this.plotStyles = data.plotStyles ?? {};
     this.sectionPlanes = data.sectionPlanes ?? [];
     this.activeSection = data.activeSection && this.sectionPlanes.some((p) => p.id === data.activeSection) ? data.activeSection : null;
     this.dimStyles = { Standard: { name: 'Standard' }, ...(data.dimStyles ?? {}) };
@@ -1258,7 +1327,7 @@ function defaultLayers(): LayerDef[] {
   return [
     { name: '0', color: '#e6e9ee', lineweight: 0.25, visible: true, frozen: false, locked: false },
     { name: 'Contours', color: '#ff5a4f', lineweight: 0.35, visible: true, frozen: false, locked: false },
-    { name: 'Axes', color: '#f2c94c', lineweight: 0.18, visible: true, frozen: false, locked: false },
+    { name: 'Axes', color: '#f2c94c', lineweight: 0.18, linetype: 'CENTER', visible: true, frozen: false, locked: false },
     { name: 'Cotes', color: '#4fc3f7', lineweight: 0.18, visible: true, frozen: false, locked: false },
     { name: 'Hachures', color: '#8e9aaf', lineweight: 0.13, visible: true, frozen: false, locked: false },
     { name: 'Solides', color: '#b8c0ca', lineweight: 0.25, visible: true, frozen: false, locked: false },

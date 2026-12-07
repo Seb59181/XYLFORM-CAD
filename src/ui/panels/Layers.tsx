@@ -56,6 +56,7 @@ export function LayersPanel() {
             <th title="Activé">Act.</th>
             <th title="Geler">Gel.</th>
             <th title="Verrouiller">Verr.</th>
+            <th title="Imprimer (PDF, impression)">Impr.</th>
             <th>Couleur</th>
             <th>Épaisseur</th>
             <th>Type de ligne</th>
@@ -97,6 +98,11 @@ export function LayersPanel() {
               <td>
                 <button className="lp-ico" onClick={(e) => (e.stopPropagation(), guard(() => doc.updateLayer(l.name, { locked: !l.locked })))}>
                   <Icon name={l.locked ? 'lock-closed' : 'lock-open'} size={16} />
+                </button>
+              </td>
+              <td>
+                <button className={`lp-ico ${l.noPlot ? 'lp-off' : ''}`} title={l.noPlot ? 'Non imprimé (clic : imprimer)' : 'Imprimé (clic : ne pas imprimer)'} onClick={(e) => (e.stopPropagation(), guard(() => doc.updateLayer(l.name, { noPlot: !l.noPlot })))}>
+                  <Icon name={l.noPlot ? 'printer-off' : 'printer'} size={16} />
                 </button>
               </td>
               <td>

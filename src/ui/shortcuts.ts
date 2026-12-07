@@ -48,6 +48,7 @@ export const BUILTIN: Record<string, string> = {
   'Ctrl+O': 'Ouvrir',
   'Ctrl+N': 'Nouveau',
   'Ctrl+A': 'Tout sélectionner',
+  'Ctrl+Maj+A': 'Sélection par groupe',
   'Ctrl+C': 'Copier',
   'Ctrl+X': 'Couper',
   'Ctrl+V': 'Coller',

@@ -812,6 +812,7 @@ export function readDxf(text: string, solids?: Map<string, SabMesh>): DxfImport 
           color: tc ? trueColorToHex(parseInt(tc.value, 10)) : aciToHex(Math.abs(aci) || 7),
           lineweight: lw > 0 ? lw / 100 : 0.25,
           ...(linetypeFromDxf(s(r, 6)) ? { linetype: linetypeFromDxf(s(r, 6)) } : {}),
+          ...(r.pairs.some((q) => q.code === 290 && q.value.trim() === '0') ? { noPlot: true } : {}),
           visible: aci >= 0,
           frozen: (flags & 1) === 1,
           locked: (flags & 4) === 4,

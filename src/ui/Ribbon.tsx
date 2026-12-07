@@ -87,6 +87,17 @@ const TABS: Tab[] = [
           { label: 'Spline', icon: 'spline', cmd: 'SPLINE' },
           { label: 'Hachures', icon: 'hatch', cmd: 'HACHURES' },
           { label: 'Point', icon: 'point', cmd: 'POINT' },
+          { label: 'Multiligne', icon: 'mline', cmd: 'MULTILIGNE', tip: 'Murs, cloisons, gaines : deux traits parallèles d’épaisseur donnée' },
+          {
+            label: 'Contour',
+            icon: 'boundary',
+            cmd: 'CONTOUR',
+            menu: [
+              { label: 'Contour (clic dans une zone)', icon: 'boundary', cmd: 'CONTOUR' },
+              { label: 'Région', icon: 'region', cmd: 'REGION' },
+            ],
+          },
+          { label: 'Nuage de révision', icon: 'revcloud', cmd: 'NUAGE' },
         ],
       },
       {
@@ -133,7 +144,29 @@ const TABS: Tab[] = [
           { label: 'Décomposer', icon: 'explode', cmd: 'DECOMPOS' },
           { label: 'Coupure', icon: 'break', cmd: 'COUPURE' },
           { label: 'Joindre', icon: 'join', cmd: 'JOINDRE' },
-          { label: 'Diviser', icon: 'divide', cmd: 'DIVISER' },
+          {
+            label: 'Diviser',
+            icon: 'divide',
+            cmd: 'DIVISER',
+            menu: [
+              { label: 'Diviser (n parts)', icon: 'divide', cmd: 'DIVISER' },
+              { label: 'Mesurer (intervalle)', icon: 'measure', cmd: 'MESURER' },
+            ],
+          },
+          { label: 'Modifier polyligne', icon: 'pedit', cmd: 'EDITPOLY' },
+          { label: 'Modifier longueur', icon: 'lengthen', cmd: 'MODIFLONG' },
+          { label: 'Aligner', icon: 'align', cmd: 'ALIGNER' },
+          {
+            label: 'Grouper',
+            icon: 'group',
+            cmd: ['GROUPE', 'C'],
+            menu: [
+              { label: 'Grouper', icon: 'group', cmd: ['GROUPE', 'C'] },
+              { label: 'Dégrouper', icon: 'group', cmd: 'DEGROUPER' },
+              { label: 'Liste des groupes', icon: 'group', cmd: ['GROUPE', 'L'] },
+              { label: 'Sélection par groupe', icon: 'group', cmd: 'SELGROUPE' },
+            ],
+          },
         ],
       },
       {
@@ -282,6 +315,25 @@ const TABS: Tab[] = [
           { label: 'En série', icon: 'dimcontinue', cmd: 'COTCONTINUE', tip: 'Cotes à la suite de la dernière cote : cliquez les points suivants' },
           { label: 'Ligne de base', icon: 'dimbaseline', cmd: 'COTLIGNEBASE', tip: 'Cotes empilées depuis la même origine que la dernière cote' },
           { label: 'Cote 3D', icon: 'dimaligned', cmd: 'COT3D', tip: 'Cote entre deux points de l’espace (arêtes, sommets de solides) ; texte toujours face à l’écran' },
+          { label: 'Coupure', icon: 'dimbreak', cmd: 'COUPURECOTE', tip: 'Interrompt les traits de cote qui croisent d’autres objets' },
+          { label: 'Espacer', icon: 'dimspace', cmd: 'ESPACECOTE', tip: 'Espace régulièrement des cotes parallèles (0 = alignées)' },
+        ],
+      },
+      {
+        title: 'Tableaux et symboles',
+        large: [{ label: 'Tableau', icon: 'table', cmd: 'TABLEAU', tip: 'Tableau vide, depuis un CSV ou nomenclature des blocs ; formules =SOMME, =NB, =MOYENNE' }],
+        small: [
+          { label: 'Modifier le tableau', icon: 'table', cmd: 'MODIFTABLEAU' },
+          { label: 'Tolérance géométrique', icon: 'gdt', cmd: 'TOLGEO', tip: 'Cadre de tolérance : planéité, perpendicularité, localisation Ø…, références' },
+          { label: 'Marque de centre', icon: 'centermark', cmd: 'MARQUECENTRE' },
+          { label: 'Axe', icon: 'centerline', cmd: 'AXE', tip: 'Axe de symétrie entre deux lignes' },
+        ],
+      },
+      {
+        title: 'Échelle',
+        small: [
+          { label: 'Échelle d’annotation', icon: 'annoscale', cmd: 'ECHELLEANNOT', tip: 'Textes et cotes annotatifs gardent la même taille sur le papier (1:50, 1:100…)' },
+          { label: 'Annotatif', icon: 'annoscale', cmd: 'ANNOTATIF', tip: 'Rend des textes et cotes annotatifs, ou tous les nouveaux' },
         ],
       },
       {
@@ -686,6 +738,7 @@ const TABS: Tab[] = [
           { label: 'Cartouche', icon: 'titleblock', cmd: 'CARTOUCHE', tip: 'Cartouche à champs (bloc modifiable) pour les présentations, valeurs par feuille' },
           { label: 'Propriétés', icon: 'list', cmd: 'PROPSDESSIN', tip: 'Titre, projet, client, auteur, indice… qui remplissent le cartouche et les champs' },
           { label: 'Gabarits', icon: 'template', cmd: 'GABARITS', tip: 'Nouveau dessin à partir d’un gabarit ; ENREGGABARIT enregistre le dessin comme gabarit' },
+          { label: 'Styles de tracé', icon: 'printer', cmd: 'STYLESTRACE', tip: 'Noir et blanc, gris, couleurs, ou vos styles : par calque, ne pas imprimer, tramé, noir, épaisseur' },
         ],
       },
       {
