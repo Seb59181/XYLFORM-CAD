@@ -421,8 +421,7 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   retour à la ligne des MTEXT sur la largeur de leur cadre, interligne, facteur de largeur des styles,
   attributs de blocs, multilignes de repère, tableaux.
 - **Fichiers** : `.xcad` (format natif, solides B-rep exacts + copie du maillage d'affichage pour une
-  ouverture rapide, avec barre d'avancement ; les anciens `.ncad` s'ouvrent aussi), DWG R13 à 2018+ (lecture), DXF (lecture et
-  écriture), STEP AP203/AP214 (lecture et écriture), STL binaire/ASCII et 3MF (lecture et écriture : unités,
+  ouverture rapide, avec barre d'avancement ; les anciens `.ncad` s'ouvrent aussi), DWG R13 à 2018+ (lecture) et DWG 2000 (écriture), DXF (lecture, écriture DXF 2000 ou R12), STEP AP203/AP214 (lecture et écriture), STL binaire/ASCII et 3MF (lecture et écriture : unités,
   couleurs, un objet par solide), IFC2X3 / IFC4 (lecture et écriture), SVG (vue de dessus), PNG (capture).
 
 ## Tests
@@ -455,6 +454,6 @@ npm.cmd run typecheck  # TypeScript strict
 ## Licences
 
 Le code de Xylform CAD utilise des bibliothèques libres : OpenCascade.js (LGPL-2.1), Three.js (MIT),
-React (MIT), fflate (MIT), manifold-3d (Apache-2.0), pdf.js (Apache-2.0), Electron (MIT), polices Droid (Apache-2.0). La lecture DWG s'appuie sur
-**LibreDWG** (`@mlightcad/libredwg-web`), distribué sous **GPL-3.0** : si vous redistribuez
-Xylform CAD avec la lecture DWG, l'ensemble doit respecter la GPL-3.0.
+React (MIT), fflate (MIT), manifold-3d (Apache-2.0), pdf.js (Apache-2.0), Electron (MIT), polices Droid (Apache-2.0). La lecture et l'écriture DWG
+s'appuient sur **LibreDWG** (`@mlightcad/libredwg-web` et `src/vendor/libredwg-writer`), distribué sous
+**GPL-3.0** : si vous redistribuez Xylform CAD avec la lecture ou l'écriture DWG, l'ensemble doit respecter la GPL-3.0.

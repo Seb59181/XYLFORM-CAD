@@ -7,7 +7,7 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.10.0 — 7 décembre 2026
 
-Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip ».
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG.
 
 ### Plans 2D plus légers et plus rapides
 - **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
@@ -41,6 +41,11 @@ Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rend
 
 ### Texte 3D « flip »
 - **`TEXTEFLIP`** (onglet Solides, menu Dessin) : un seul volume qui lit un mot **vu de face** et un autre mot **vu de côté**, à 90°, sur un socle, prêt à imprimer. Police au choix : polices intégrées, **n'importe quelle police installée sur l'ordinateur** (version bureau) ou un fichier `.ttf` / `.otf`. Hauteur des lettres, écart et épaisseur du socle réglables.
+
+### Enregistrement DWG et DXF 2000
+- **Enregistrer une copie au format DWG** (`ENREGDWG`, menu Fichier, onglet Sortie › Exporter › DWG) : DWG 2000, ouvert par les logiciels de CAO courants. Calques (couleur, type et épaisseur de ligne, gelé, verrouillé, éteint), blocs et leurs insertions, polylignes à arcs, textes sur une ou plusieurs lignes, ellipses, splines exactes, hachures (motifs et pleines), **vraies cotes** (alignées, linéaires, rayon, diamètre, angulaires, ordonnées), solides en maillages. Le dessin reste enregistré en `.xcad` ; seule la sélection est écrite si des objets sont sélectionnés.
+- **Export DXF 2000** (`EXPORTDXF`) avec le même contenu (l'ancien DXF R12 reste disponible : `EXPORTDXFR12`).
+- À l'ouverture d'un DXF ou DWG, les **accents** des noms de calques et de blocs sont lus correctement, et les splines enregistrées par Xylform CAD redeviennent des splines modifiables.
 
 ## 1.9.1 — 30 novembre 2026
 

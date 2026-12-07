@@ -686,6 +686,7 @@ const TABS: Tab[] = [
         title: 'Exporter',
         large: [
           { label: 'STEP', icon: 'step', cmd: 'EXPORTSTEP' },
+          { label: 'DWG', icon: 'dwg', cmd: 'ENREGDWG', tip: 'Enregistre une copie du dessin au format DWG 2000, lisible par les logiciels de CAO courants' },
           { label: 'DXF', icon: 'dxf', cmd: 'EXPORTDXF' },
         ],
         small: [

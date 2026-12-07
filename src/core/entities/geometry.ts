@@ -80,6 +80,39 @@ export function splinePoints(fit: Vec3[], closed: boolean, perSpan = 16): Vec3[]
   return out;
 }
 
+/**
+ * Spline exacte en courbes de Bézier cubiques (une par intervalle) : points de contrôle
+ * P0, c1, c2, P1, c1, c2, P2… (3n + 1 points). Sert à l'écriture DXF/DWG d'une SPLINE par ses pôles.
+ */
+export function splineBezier(fit: Vec3[], closed: boolean): Vec3[] {
+  if (fit.length < 2 || (fit.length === 2 && !closed)) {
+    const a = fit[0] ?? { x: 0, y: 0, z: 0 }, b = fit[1] ?? a;
+    return [a, add(scale(a, 2 / 3), scale(b, 1 / 3)), add(scale(a, 1 / 3), scale(b, 2 / 3)), b];
+  }
+  const pts = closed ? [fit[fit.length - 1]!, ...fit, fit[0]!, fit[1]!] : [mirrorPt(fit[1]!, fit[0]!), ...fit, mirrorPt(fit[fit.length - 2]!, fit[fit.length - 1]!)];
+  const spans = closed ? fit.length : fit.length - 1;
+  const out: Vec3[] = [];
+  for (let i = 0; i < spans; i++) {
+    const p0 = pts[i]!, p1 = pts[i + 1]!, p2 = pts[i + 2]!, p3 = pts[i + 3]!;
+    const t0 = 0;
+    const t1 = t0 + Math.sqrt(dist(p0, p1)) || t0 + 1e-6;
+    const t2 = t1 + Math.sqrt(dist(p1, p2)) || t1 + 1e-6;
+    const t3 = t2 + Math.sqrt(dist(p2, p3)) || t2 + 1e-6;
+    const at = (u: number) => {
+      const t = t1 + (t2 - t1) * u;
+      const a1 = lerp2(p0, p1, t0, t1, t), a2 = lerp2(p1, p2, t1, t2, t), a3 = lerp2(p2, p3, t2, t3, t);
+      const b1 = lerp2(a1, a2, t0, t2, t), b2 = lerp2(a2, a3, t1, t3, t);
+      return lerp2(b1, b2, t1, t2, t);
+    };
+    const b0 = p1, b3 = p2;
+    const A = sub(sub(scale(at(1 / 3), 27), scale(b0, 8)), b3);
+    const B = sub(sub(scale(at(2 / 3), 27), b0), scale(b3, 8));
+    if (!i) out.push(b0);
+    out.push(scale(sub(scale(A, 2), B), 1 / 18), scale(sub(scale(B, 2), A), 1 / 18), b3);
+  }
+  return out;
+}
+
 function lerp2(a: Vec3, b: Vec3, ta: number, tb: number, t: number): Vec3 {
   const d = tb - ta || 1e-9;
   return add(scale(a, (tb - t) / d), scale(b, (t - ta) / d));
