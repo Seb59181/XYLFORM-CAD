@@ -437,6 +437,15 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Coordonnées',
+        small: [
+          { label: 'SCU', icon: 'ucs', cmd: 'SCU', tip: 'Système de coordonnées utilisateur : origine, 3 points, face, objet, rotation… Saisies, grille, ortho et polaire suivent le SCU' },
+          { label: 'SCU général', icon: 'ucs-world', action: (app) => app.setUcs(null), active: (app) => !app.doc.ucs },
+          { label: 'SCU nommés', icon: 'list', cmd: 'GESTSCU', tip: 'Restaurer, enregistrer, renommer ou supprimer des SCU nommés' },
+          { label: 'Face au SCU', icon: 'view-top', cmd: 'PLAN', tip: 'Regarde le plan XY du SCU courant de face (PLAN)' },
+        ],
+      },
+      {
         title: 'Projection',
         only: '3d',
         small: [

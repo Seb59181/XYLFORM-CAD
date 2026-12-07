@@ -6,6 +6,7 @@
  * Les fonds de plan sont embarqués (`underlays/<id>.json` ou image) : le dessin reste lisible
  * même si le fichier source a été déplacé.
  */
+import type { NamedUcs, UcsFrame } from '../core/ucs';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Entity, DimStyleDef, DrawingSheet, PrintLayout, Joint, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
 import type { Constraint } from '../core/constraints/types';
@@ -37,6 +38,9 @@ interface ProjectJson {
   /** Présentations (Xylform CAD ≥ 1.9.1). */
   layouts?: PrintLayout[];
   namedViews?: NamedView[];
+  /** SCU nommés et SCU courant (Xylform CAD ≥ 1.10). */
+  namedUcs?: NamedUcs[];
+  ucs?: UcsFrame | null;
   sectionPlanes?: SectionPlaneDef[];
   activeSection?: string | null;
   dimStyles?: Record<string, DimStyleDef>;
@@ -101,6 +105,8 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
     ...(doc.sheets.length ? { sheets: doc.sheets } : {}),
     ...(doc.layouts.length ? { layouts: doc.layouts } : {}),
     ...(doc.namedViews.length ? { namedViews: doc.namedViews } : {}),
+    ...(doc.namedUcs.length ? { namedUcs: doc.namedUcs } : {}),
+    ...(doc.ucs ? { ucs: doc.ucs } : {}),
     ...(doc.sectionPlanes.length ? { sectionPlanes: doc.sectionPlanes, activeSection: doc.activeSection } : {}),
     dimStyles: doc.dimStyles,
     currentDimStyle: doc.currentDimStyle,
@@ -229,6 +235,8 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     sheets: json.sheets,
     layouts: Array.isArray(json.layouts) ? json.layouts : undefined,
     namedViews: json.namedViews,
+    namedUcs: json.namedUcs,
+    ucs: json.ucs,
     sectionPlanes: json.sectionPlanes,
     activeSection: json.activeSection,
     dimStyles: json.dimStyles,
@@ -237,4 +245,5 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     textures,
     renderEnv: sanitizeEnv(json.renderEnv),
   });
+  app.applyUcs?.();
 }

@@ -219,6 +219,15 @@ export const MENUS: MenuDef[] = [
     label: 'Outils',
     items: [
       {
+        label: 'SCU',
+        children: [
+          { label: 'Nouveau SCU…', cmd: 'SCU', icon: 'ucs' },
+          { label: 'SCU général', action: (app) => app.setUcs(null), icon: 'ucs-world' },
+          { label: 'SCU nommés…', cmd: 'GESTSCU' },
+          { label: 'Vue en plan du SCU', cmd: 'PLAN' },
+        ],
+      },
+      {
         label: 'Mesurer',
         children: [
           { label: 'Distance', cmd: 'DIST' },

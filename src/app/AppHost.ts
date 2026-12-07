@@ -17,6 +17,7 @@ import { gripsOf } from '../core/entities/edit';
 import { apply, applyVector, isIsometry, norm, rotationAxis, scale, translation, type Affine } from '../core/math/affine';
 import { KernelClient } from '../kernel/KernelClient';
 import { fieldResolver, setFieldResolver, type FieldResolver } from '../core/fields';
+import { isWorld, setActiveUcs, type UcsFrame } from '../core/ucs';
 import type { KernelRequest, SolidResult } from '../kernel/protocol';
 import type { StandardView, Workspace } from '../render/CadViewport';
 import type { SaveHandle } from '../io/fileAccess';
@@ -789,6 +790,7 @@ export class AppHost {
     this.histParamsVersion = tab.doc.paramsVersion;
     this.processor.elevation = tab.elevation;
     this.viewport?.setWorkPlane(tab.elevation);
+    this.applyUcs();
     this.viewport?.setSection(null);
     this.viewport?.setAnalysis(null);
     this.selection.set(tab.selection.filter((h) => tab.doc.get(h)));
@@ -1107,8 +1109,26 @@ export class AppHost {
   /** Élévation du plan de travail (ELEV, esquisse sur une face) : curseur et grille à cette hauteur. */
   setElevation(z: number): void {
     this.processor.elevation = z;
-    this.viewport?.setWorkPlane(z);
+    if (this.processor.ucs) this.setUcs(null);
+    else this.viewport?.setWorkPlane(z);
     this.emit('settings');
+  }
+
+  /** SCU courant (null = SCU général) : saisies, grille, ortho et polaire dans ce repère. */
+  setUcs(f: UcsFrame | null): void {
+    const frame = f && !isWorld(f) ? f : null;
+    this.doc.ucs = frame;
+    this.applyUcs();
+    this.emit('settings');
+  }
+
+  /** Repère de travail affiché (grille, icône) et utilisé par les saisies, d'après le SCU du dessin actif. */
+  applyUcs(): void {
+    const f = this.doc.ucs;
+    this.processor.ucs = f;
+    setActiveUcs(f);
+    if (f) this.viewport?.setWorkFrame?.(f);
+    else this.viewport?.setWorkPlane(this.processor.elevation);
   }
 
   // --- Noyau 3D -----------------------------------------------------------------------

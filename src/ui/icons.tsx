@@ -170,6 +170,24 @@ export const ICONS: Record<string, JSX.Element> = {
     </>
   ),
   helix: <path d="M9 27c14 0 14-4 0-4s14-4 0-4 14-4 0-4 14-4 0-4 14-4 0-4" stroke={A} />,
+  ucs: (
+    <>
+      <path d="M8 25V9M8 25h16" stroke={A} />
+      <path d="M8 9l-2.5 4h5zM24 25l-4-2.5v5z" fill={A} stroke="none" />
+      <path d="M8 25l9-7" stroke="#8a96a6" />
+      <text x={20} y={14} fontSize={8} fill="currentColor" stroke="none">
+        Y
+      </text>
+    </>
+  ),
+  'ucs-world': (
+    <>
+      <path d="M8 25V9M8 25h16" />
+      <path d="M8 9l-2.5 4h5zM24 25l-4-2.5v5z" fill="currentColor" stroke="none" />
+      <circle cx={19} cy={13} r={5} stroke={A} />
+      <path d="M14 13h10M19 8c-2 3-2 7 0 10M19 8c2 3 2 7 0 10" stroke={A} strokeWidth={0.8} />
+    </>
+  ),
   field: (
     <>
       <rect x={4} y={9} width={24} height={14} rx={2} fill="#e8f0fb" stroke="#8a96a6" />

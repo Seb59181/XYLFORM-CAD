@@ -2,6 +2,7 @@
  * Onglet Début › Dessiner, et onglet Annoter : lignes, polylignes, cercles, arcs, rectangles,
  * polygones, ellipses, splines, points, hachures, textes et cotes.
  */
+import { activeUcs, toLocal, toWorld } from '../../core/ucs';
 import type { CommandDefinition, Vec3 } from '../../core/commands';
 import type { Entity, HatchPattern, NewEntity } from '../../core/document/Document';
 import { bulgeFromSweep, segmentPoints } from '../../core/entities/bulge';
@@ -250,6 +251,16 @@ const arcCmd = cmd('ARC', 'ARC', ['A'], 'Crée un arc (3 points, ou centre/dépa
 // ---------------------------------------------------------------------------
 
 function rectPoints(a: Vec3, b: Vec3): Vec3[] {
+  // SCU : côtés parallèles à ses axes, dans son plan
+  const f = activeUcs();
+  if (f) {
+    const la = toLocal(f, a), lb = toLocal(f, b);
+    return rectPointsXY(la, { ...lb, z: la.z }).map((p) => toWorld(f, p));
+  }
+  return rectPointsXY(a, b);
+}
+
+function rectPointsXY(a: Vec3, b: Vec3): Vec3[] {
   const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
   return [
     { x: x0, y: y0, z: a.z },
@@ -288,13 +299,20 @@ const rectangle = cmd('RECTANG', 'RECTANGLE', ['REC', 'RECTANG'], 'Crée un rect
   if (r.keyword === 'Dimensions') {
     const L = (await getDistance(ctx, 'Spécifiez la longueur des rectangles', { allowZero: false })) as number;
     const W = (await getDistance(ctx, 'Spécifiez la largeur des rectangles', { allowZero: false })) as number;
-    const q = await getPoint(ctx, 'Spécifiez l’autre coin (quadrant)', {
-      noRubberBand: true,
-      preview: (p) => preview({ x: first.x + Math.sign(p.x - first.x || 1) * L, y: first.y + Math.sign(p.y - first.y || 1) * W, z: first.z }),
-    });
-    other = { x: first.x + Math.sign(q.x - first.x || 1) * L, y: first.y + Math.sign(q.y - first.y || 1) * W, z: first.z };
+    const f = activeUcs();
+    const lf = f ? toLocal(f, first) : first;
+    const corner = (p: Vec3) => {
+      const lp = f ? toLocal(f, p) : p;
+      const c = { x: lf.x + Math.sign(lp.x - lf.x || 1) * L, y: lf.y + Math.sign(lp.y - lf.y || 1) * W, z: lf.z };
+      return f ? toWorld(f, c) : c;
+    };
+    const q = await getPoint(ctx, 'Spécifiez l’autre coin (quadrant)', { noRubberBand: true, preview: (p) => preview(corner(p)) });
+    other = corner(q);
   } else other = r.point!;
-  if (Math.abs(other.x - first.x) < 1e-9 || Math.abs(other.y - first.y) < 1e-9) throw new Error('Rectangle de surface nulle.');
+  {
+    const f = activeUcs(), a = f ? toLocal(f, first) : first, b = f ? toLocal(f, other) : other;
+    if (Math.abs(b.x - a.x) < 1e-9 || Math.abs(b.y - a.y) < 1e-9) throw new Error('Rectangle de surface nulle.');
+  }
   app.addEntity({ type: 'POLYLINE', closed: true, ...build(other) });
 });
 

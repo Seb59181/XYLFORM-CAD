@@ -6,6 +6,7 @@
  * du journal ne copie donc que des références (les maillages et les formes B-rep, conservées
  * dans le worker du noyau, ne sont jamais dupliqués).
  */
+import { sanitizeFrame, type NamedUcs, type UcsFrame } from '../ucs';
 import { planDrawOrder, type DrawOrderMove } from '../drawOrder';
 import type { Vec3 } from '../commands/types';
 import type { Affine, DisplayMesh, KernelOp } from '../../kernel/protocol';
@@ -513,6 +514,9 @@ export class DrawingDocument {
   props: Record<string, string> = {};
   /** Vues nommées (VUESNOMMEES) : cadrage, projection et style visuel (scènes). */
   namedViews: NamedView[] = [];
+  /** SCU nommés (SCU › Enregistrer) et SCU courant (null = SCU général), enregistrés avec le dessin. */
+  namedUcs: NamedUcs[] = [];
+  ucs: UcsFrame | null = null;
   /** Plans de coupe enregistrés et plan actif (affiché dans la vue). */
   sectionPlanes: SectionPlaneDef[] = [];
   activeSection: string | null = null;
@@ -1189,6 +1193,8 @@ export class DrawingDocument {
     sheets?: DrawingSheet[];
     layouts?: PrintLayout[];
     namedViews?: NamedView[];
+    namedUcs?: NamedUcs[];
+    ucs?: UcsFrame | null;
     sectionPlanes?: SectionPlaneDef[];
     activeSection?: string | null;
     dimStyles?: Record<string, DimStyleDef>;
@@ -1216,6 +1222,11 @@ export class DrawingDocument {
     this.sheets = data.sheets ?? [];
     this.layouts = data.layouts ?? [];
     this.namedViews = data.namedViews ?? [];
+    this.namedUcs = (data.namedUcs ?? []).flatMap((u) => {
+      const f = sanitizeFrame(u);
+      return f && u.name ? [{ name: String(u.name), ...f }] : [];
+    });
+    this.ucs = sanitizeFrame(data.ucs);
     this.sectionPlanes = data.sectionPlanes ?? [];
     this.activeSection = data.activeSection && this.sectionPlanes.some((p) => p.id === data.activeSection) ? data.activeSection : null;
     this.dimStyles = { Standard: { name: 'Standard' }, ...(data.dimStyles ?? {}) };

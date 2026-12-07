@@ -8,6 +8,7 @@
  *   - désignation d'objets, d'arêtes et de faces de solides ;
  *   - poignées, survol, double-clic (modification), menu contextuel.
  */
+import { isWorld, toLocal, toWorld } from '../core/ucs';
 import * as THREE from 'three';
 import { promptAxis, type PromptSpec, type Vec3 } from '../core/commands/types';
 import type { Entity, NewEntity } from '../core/document/Document';
@@ -224,8 +225,10 @@ export class Interaction {
       const s = Math.abs(den) < 1e-12 ? 0 : (bb * e - c * d) / den;
       return { x: b.x + u.x * s, y: b.y + u.y * s, z: b.z + u.z * s };
     }
-    if (spec?.workPlane) {
-      const w = spec.workPlane;
+    const ucs = this.app.processor.ucs;
+    const wp = spec?.workPlane ?? (ucs && !isWorld(ucs) ? { origin: ucs.origin, normal: ucs.n } : undefined);
+    if (wp) {
+      const w = wp;
       const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(w.normal.x, w.normal.y, w.normal.z), new THREE.Vector3(w.origin.x, w.origin.y, w.origin.z));
       const hit = new THREE.Vector3();
       if (Math.abs(pl.normal.dot(ray.direction)) > 0.02 && ray.intersectPlane(pl, hit)) return { x: hit.x, y: hit.y, z: hit.z };
@@ -529,6 +532,13 @@ export class Interaction {
     // courbe plane (polyligne, spline) : le point reste à la hauteur du point précédent, même
     // accroché à un objet plus haut ou plus bas (sinon le profil n'est plus plan)
     const b = spec?.planar ? spec.basePoint : undefined;
+    const uf = this.app.processor.ucs;
+    if (b && uf && !spec?.workPlane && Math.abs(uf.n.z - 1) > 1e-9) {
+      // SCU incliné : la courbe reste dans le plan du SCU passant par le point précédent
+      const n = uf.n, p = r.point;
+      const d = (p.x - b.x) * n.x + (p.y - b.y) * n.y + (p.z - b.z) * n.z;
+      return Math.abs(d) > 1e-9 ? { ...r, point: { x: p.x - n.x * d, y: p.y - n.y * d, z: p.z - n.z * d } } : r;
+    }
     if (b && r.point.z !== b.z) return { ...r, point: { ...r.point, z: b.z } };
     // plan de travail incliné : le point accroché est ramené sur le plan
     const w = spec?.workPlane;
@@ -577,35 +587,38 @@ export class Interaction {
       const inf = this.infer(sx, sy, spec);
       if (inf) return inf;
     }
-    let p = raw;
+    // grille, ortho et polaire dans le SCU courant (sur le plan de travail incliné d'une esquisse : repère du dessin)
+    const f = !spec?.workPlane && this.app.processor.ucs && !isWorld(this.app.processor.ucs) ? this.app.processor.ucs : null;
+    const W = (q: Vec3) => (f ? toWorld(f, q) : q);
+    let p = f ? toLocal(f, raw) : raw;
     if (this.app.settings.snap) {
       const step = this.snapStep();
       p = { x: Math.round(p.x / step) * step, y: Math.round(p.y / step) * step, z: p.z };
     }
-    const base = spec?.basePoint;
+    const base = spec?.basePoint && f ? toLocal(f, spec.basePoint) : spec?.basePoint;
     const angular = spec && (spec.kind === 'point' || spec.kind === 'distance' || spec.kind === 'angle');
     if (base && angular) {
       const dx = p.x - base.x, dy = p.y - base.y;
       const L = Math.hypot(dx, dy);
       if (this.app.settings.ortho && L > 0) {
         p = Math.abs(dx) >= Math.abs(dy) ? { x: p.x, y: base.y, z: base.z } : { x: base.x, y: p.y, z: base.z };
-        return { point: p, snap: null, tip: null, tracking: null };
+        return { point: W(p), snap: null, tip: null, tracking: null };
       }
       if (this.app.settings.polar && L > 0) {
         const inc = (this.app.settings.polarIncrement * Math.PI) / 180;
         const ang = Math.atan2(dy, dx);
         const k = Math.round(ang / inc) * inc;
         const q = { x: base.x + L * Math.cos(k) * Math.cos(ang - k), y: base.y + L * Math.sin(k) * Math.cos(ang - k), z: base.z };
-        const qs = this.project(q), ps = this.project(p);
+        const qs = this.project(W(q)), ps = this.project(W(p));
         if (Math.hypot(qs.x - ps.x, qs.y - ps.y) < 10) {
           const len = L * Math.cos(ang - k);
           const far = { x: base.x + len * 4 * Math.cos(k) + Math.cos(k) * 1e-3, y: base.y + len * 4 * Math.sin(k), z: base.z };
           const deg = (((k * 180) / Math.PI) % 360 + 360) % 360;
-          return { point: q, snap: null, tip: `Polaire : ${len.toFixed(4).replace(/\.?0+$/, '')} < ${deg.toFixed(0)}°`, tracking: [base, far] };
+          return { point: W(q), snap: null, tip: `Polaire : ${len.toFixed(4).replace(/\.?0+$/, '')} < ${deg.toFixed(0)}°`, tracking: [W(base), W(far)] };
         }
       }
     }
-    return { point: p, snap: null, tip: null, tracking: null };
+    return { point: W(p), snap: null, tip: null, tracking: null };
   }
 
   /**
