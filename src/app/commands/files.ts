@@ -34,8 +34,8 @@ import { cmd, exportSet, fmt, getDistance, getKeyword, getNumber, isBody, isSoli
 
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
 
-const OPEN_ACCEPT = '.xcad,.sebcad,.ncad,.dxf,.dwg,.step,.stp,.stl,.3mf,.ifc';
-const IMPORT_ACCEPT = '.dxf,.dwg,.step,.stp,.stl,.3mf,.ifc';
+const OPEN_ACCEPT = '.xcad,.sebcad,.ncad,.dxf,.dwg,.step,.stp,.iges,.igs,.stl,.3mf,.obj,.ifc';
+const IMPORT_ACCEPT = '.dxf,.dwg,.step,.stp,.iges,.igs,.stl,.3mf,.obj,.ifc';
 
 /** Unités possibles d'un STL (le format n'en porte pas) : facteur vers le mm. */
 const STL_UNITS: Record<string, number> = { Millimeters: 1, Centimeters: 10, Meters: 1000, Inches: 25.4 };
@@ -160,10 +160,12 @@ async function readForeign(app: AppHost, ctx: CommandContext, file: File): Promi
     if (skipped.length) ctx.print(`Non importés : ${skipped.map(([k, n]) => `${k} ×${n}`).join(', ')}`);
     return { entities, layers: r.layers };
   }
-  if (ext === 'step' || ext === 'stp') {
+  if (ext === 'step' || ext === 'stp' || ext === 'iges' || ext === 'igs') {
     await app.ensureKernel(ctx);
-    ctx.print('Lecture STEP…');
-    const results = await app.kernel.call<SolidResult[]>({ op: 'importStep', data: bytes });
+    const iges = ext === 'iges' || ext === 'igs';
+    ctx.print(iges ? 'Lecture IGES…' : 'Lecture STEP…');
+    const results = await app.kernel.call<SolidResult[]>({ op: 'importStep', data: bytes, format: iges ? 'iges' : 'step' });
+    for (const w of results.flatMap((r) => r.warnings)) ctx.print(w);
     const entities: NewEntity[] = results.map((r, i) => ({ type: '3DSOLID', name: `${baseName(file.name)}${results.length > 1 ? ` ${i + 1}` : ''}`, shapeId: r.shapeId, display: r.display }));
     ctx.print(`${entities.length} corps importé(s).`);
     return { entities, layers: [] };
@@ -204,10 +206,10 @@ async function createPendingSolids(app: AppHost, ctx: CommandContext, entities: 
  */
 async function readMesh(app: AppHost, ctx: CommandContext, name: string, bytes: Uint8Array): Promise<NewEntity[]> {
   let scale = 1;
-  if (extension(name) === 'stl') {
+  if (extension(name) === 'stl' || extension(name) === 'obj') {
     const u = await getKeyword(
       ctx,
-      'Unités du fichier STL',
+      `Unités du fichier ${extension(name).toUpperCase()}`,
       [kw('Millimeters', 'Millimètres', 'MM'), kw('Centimeters', 'Centimètres', 'CM'), kw('Meters', 'Mètres', 'M'), kw('Inches', 'Pouces', 'PO')],
       'Millimeters',
     );
@@ -297,7 +299,7 @@ export async function openDesktopFile(app: AppHost, file: File): Promise<void> {
   if (isScriptFile(file.name)) return openScriptFile(app, file);
   const kind = underlayKind(file.name);
   if (kind === 'pdf' || kind === 'image') return openDroppedFile(app, file);
-  if (!isProject(file.name) && !kind && !['step', 'stp', 'stl', '3mf', 'ifc'].includes(extension(file.name))) return;
+  if (!isProject(file.name) && !kind && !['step', 'stp', 'iges', 'igs', 'stl', '3mf', 'obj', 'ifc'].includes(extension(file.name))) return;
   if (!(await app.leaveCommand())) return;
   await app.processor.run(cmd('OPEN', 'OUVRIR', [], '', async (ctx, a) => openInTab(ctx, a, file)));
 }
@@ -372,7 +374,7 @@ const newDoc = cmd('NEW', 'NOUVEAU', ['NV', 'QNEW'], 'Nouveau dessin dans un nou
   ctx.print(`Nouveau dessin : ${app.doc.fileName}`);
 });
 
-const open = cmd('OPEN', 'OUVRIR', ['OU'], 'Ouvre un dessin .xcad (ou .sebcad), DXF, DWG, STEP, STL, 3MF ou IFC dans un nouvel onglet (Ctrl+O)', async (ctx, app) => {
+const open = cmd('OPEN', 'OUVRIR', ['OU'], 'Ouvre un dessin .xcad (ou .sebcad), DXF, DWG, STEP, IGES, STL, 3MF, OBJ ou IFC dans un nouvel onglet (Ctrl+O)', async (ctx, app) => {
   const file = await app.ui.openFile(OPEN_ACCEPT);
   if (!file) return;
   await openInTab(ctx, app, file);
@@ -437,7 +439,7 @@ const saveAll = cmd('SAVEALL', 'ENREGTOUT', ['ENRTOUT'], 'Enregistre tous les de
 const saveCmd = cmd('SAVE', 'ENREG', ['QSAVE', 'ENR'], 'Enregistre le dessin (Ctrl+S)', async (ctx, app) => save(ctx, app, false));
 const saveAs = cmd('SAVEAS', 'ENREGSOUS', ['ES'], 'Enregistre le dessin sous un autre nom (Ctrl+Maj+S)', async (ctx, app) => save(ctx, app, true));
 
-const importCmd = cmd('IMPORT', 'IMPORTER', ['IMP'], 'Insère un fichier DXF, DWG, STEP, STL, 3MF ou IFC dans le dessin', async (ctx, app) => {
+const importCmd = cmd('IMPORT', 'IMPORTER', ['IMP'], 'Insère un fichier DXF, DWG, STEP, IGES, STL, 3MF, OBJ ou IFC dans le dessin', async (ctx, app) => {
   const file = await app.ui.openFile(IMPORT_ACCEPT);
   if (file) await importFile(ctx, app, file);
 });
@@ -447,7 +449,7 @@ const importCmd = cmd('IMPORT', 'IMPORTER', ['IMP'], 'Insère un fichier DXF, DW
 // ---------------------------------------------------------------------------
 
 /** Objets à écrire en DXF 2000 / DWG : sélection courante sinon tout le visible, blocs compris. */
-function cadExport(app: AppHost): Dxf2000Input | null {
+export function cadExport(app: AppHost): Dxf2000Input | null {
   const ok = (e: Entity) => !(e.type === 'LINE' && e.guide) && (e.type !== 'UNDERLAY' || !!app.doc.underlays[e.ref]?.entities?.length);
   const pre = app.takePreselection().map((h) => app.doc.get(h)).filter((e): e is Entity => !!e && ok(e));
   const entities = pre.length ? pre : app.visible().filter(ok);

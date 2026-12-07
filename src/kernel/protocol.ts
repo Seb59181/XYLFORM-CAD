@@ -64,11 +64,13 @@ export type KernelOp =
   | { op: 'faceEdit'; shapeId: string; faces: number[]; mode: 'delete' | 'move' | 'rotate' | 'offset' | 'taper'; vector?: Vec3; origin?: Vec3; dir?: Vec3; angleDeg?: number; distance?: number }
   /** Copie de faces : nouvelle surface (coque ouverte), déplacée de `vector`. */
   | { op: 'copyFaces'; shapeId: string; faces: number[]; vector: Vec3 }
+  /** Couture et réparation de surfaces (solide si la coque se ferme). */
+  | { op: 'heal'; shapeIds: string[]; tolerance: number }
   | { op: 'transform'; shapeId: string; matrix: Affine }
   | { op: 'display'; shapeId: string }
   | { op: 'exportMesh'; shapeIds: string[]; linearDeflection: number; angularDeflectionDeg: number }
   | { op: 'exportStep'; shapeIds: string[] }
-  | { op: 'importStep'; data: Uint8Array }
+  | { op: 'importStep'; data: Uint8Array; format?: 'step' | 'iges' }
   /** Maillage importé (STL, 3MF) → solide (fermé) ou surface ; `merge` : fusion des faces coplanaires. */
   | { op: 'meshToSolid'; positions: Float64Array; indices: Uint32Array; closed: boolean; merge: boolean }
   /** Maillage importé gardé tel quel (corps maillé : booléens et coupe par manifold-3d). */

@@ -41,11 +41,12 @@ function exec(k: OccKernel, r: KernelRequest): unknown {
     case 'pressPull': return k.pressPull(r.shapeId, r.face, r.distance);
     case 'faceEdit': return k.faceEdit(r);
     case 'copyFaces': return k.copyFaces(r.shapeId, r.faces, r.vector);
+    case 'heal': return k.heal(r.shapeIds, r.tolerance);
     case 'transform': return k.transform(r.shapeId, r.matrix);
     case 'display': return k.display(r.shapeId);
     case 'exportMesh': return k.exportMesh(r.shapeIds, r.linearDeflection, r.angularDeflectionDeg);
     case 'exportStep': return k.exportStep(r.shapeIds);
-    case 'importStep': return k.importStep(r.data);
+    case 'importStep': return k.importStep(r.data, r.format);
     case 'meshToSolid': return k.meshToSolid(r.positions, r.indices, r.closed, r.merge);
     case 'meshBody': return k.meshBody(r.positions, r.indices, r.closed);
     case 'convertToSolid': return k.convertToSolid(r.shapeId, r.merge);

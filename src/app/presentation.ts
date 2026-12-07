@@ -144,7 +144,7 @@ export function videoMime(): string | null {
 }
 
 /** Enregistre la visite des scènes en vidéo WebM (capture du canevas à 30 i/s). */
-export async function recordVideo(app: AppHost, opts: TourOptions, signal: AbortSignal): Promise<Blob> {
+export async function recordVideo(app: AppHost, opts: TourOptions, signal: AbortSignal, play: () => Promise<void> = () => playOnce(app, opts, signal)): Promise<Blob> {
   const vp = app.viewport!;
   const mime = videoMime();
   if (!mime) throw new Error('L’enregistrement vidéo n’est pas disponible ici.');
@@ -157,7 +157,7 @@ export async function recordVideo(app: AppHost, opts: TourOptions, signal: Abort
   const tick = setInterval(() => vp.renderFrame(), 1000 / 30);
   rec.start(500);
   try {
-    await playOnce(app, opts, signal);
+    await play();
   } finally {
     clearInterval(tick);
     rec.stop();
@@ -168,7 +168,7 @@ export async function recordVideo(app: AppHost, opts: TourOptions, signal: Abort
 }
 
 /** Enregistre la visite en GIF animé (10 i/s, largeur ≤ `maxWidth`). */
-export async function recordGif(app: AppHost, opts: TourOptions & { maxWidth: number; fps?: number }, signal: AbortSignal, onProgress?: (msg: string) => void): Promise<Uint8Array> {
+export async function recordGif(app: AppHost, opts: TourOptions & { maxWidth: number; fps?: number }, signal: AbortSignal, onProgress?: (msg: string) => void, play: () => Promise<void> = () => playOnce(app, opts, signal)): Promise<Uint8Array> {
   const vp = app.viewport!;
   const fps = opts.fps ?? 10;
   const src = vp.canvas;
@@ -187,7 +187,7 @@ export async function recordGif(app: AppHost, opts: TourOptions & { maxWidth: nu
   };
   const tick = setInterval(grab, 1000 / fps);
   try {
-    await playOnce(app, opts, signal);
+    await play();
   } finally {
     clearInterval(tick);
   }

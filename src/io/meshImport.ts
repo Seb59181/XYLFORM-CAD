@@ -9,6 +9,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import type { IndexedMesh } from '../core/mesh/IndexedMesh';
 import { cleanMesh } from '../core/mesh/MeshCleaner';
 import { checkManifold, repairOrientation } from '../core/mesh/ManifoldCheck';
+import { readObj } from './exporters/SceneExporters';
 
 export interface ImportedMesh {
   name: string;
@@ -25,13 +26,14 @@ export interface ImportedMesh {
 const UNIT_MM: Record<string, number> = { micron: 0.001, millimeter: 1, centimeter: 10, meter: 1000, inch: 25.4, foot: 304.8 };
 
 export function isMeshFile(name: string): boolean {
-  return /\.(stl|3mf)$/i.test(name);
+  return /\.(stl|3mf|obj)$/i.test(name);
 }
 
 /** Lit un fichier STL ou 3MF : un maillage par objet. `scale` : facteur vers le mm (STL : unité supposée). */
 export function readMeshFile(name: string, bytes: Uint8Array, scale = 1): ImportedMesh[] {
   const base = name.replace(/\.[^.]+$/, '').replace(/^.*[\\/]/, '');
   if (/\.3mf$/i.test(name)) return readThreeMf(bytes, base);
+  if (/\.obj$/i.test(name)) return readObj(new TextDecoder().decode(bytes), base).map((o) => finalize(o.name, { positions: Float64Array.from(o.positions), indices: Uint32Array.from(o.indices) }, scale));
   return [finalize(base, readStl(bytes), scale)];
 }
 

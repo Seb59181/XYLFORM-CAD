@@ -94,4 +94,15 @@ describe.skipIf(!process.env.OCC)('Édition de faces', () => {
     expect(c.solids).toBe(0);
     expect(c.faces).toBe(1);
   });
+
+  it('réparer : les 6 faces d’une boîte copiées en deux coques se recousent en solide', () => {
+    const b = k.box(P(0, 0, 0), P(10, 20, 30));
+    const ids = [...new Set(Array.from(b.display.faceIds))];
+    const a = k.copyFaces(b.shapeId, ids.slice(0, 3), P(0, 0, 0));
+    const c = k.copyFaces(b.shapeId, ids.slice(3), P(0, 0, 0));
+    expect(a.display.solidCount).toBe(0);
+    const r = k.heal([a.shapeId, c.shapeId], 1e-3);
+    expect(r.display.solidCount).toBe(1);
+    expect(r.display.volume).toBeCloseTo(6000, 3);
+  });
 });
