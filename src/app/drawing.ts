@@ -10,6 +10,7 @@ import type { Linetype } from '../core/linetypes';
 import type { HlrCurve, HlrResult } from '../kernel/protocol';
 import type { AppHost } from './AppHost';
 import { materialById } from '../core/materials';
+import { HlrCancelled, meshHlr, meshLoad } from './meshHlr';
 
 type P2 = [number, number];
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
@@ -294,16 +295,79 @@ export interface ViewGeometry {
   smooth: HlrCurve[];
   axes: HlrCurve[];
   extent: { min: P2; max: P2 } | null;
+  /** Faces cylindriques (axes recalculables à une autre échelle sans reprojeter). */
+  cylinders?: HlrResult['cylinders'];
+  /** Méthode employée : projection exacte du noyau ou rapide sur les maillages. */
+  method?: 'exact' | 'fast';
 }
 
-/** Projection d'une vue par le noyau, nettoyée. */
-export async function computeView(app: AppHost, sources: string[], dir: Vec3, xDir: Vec3, opts: { hidden: boolean; smooth: boolean; axes: boolean; ext: number }): Promise<ViewGeometry> {
+/** Méthode de projection : automatique (rapide pour les gros modèles), exacte ou rapide. */
+export type ProjectionMethod = 'auto' | 'exact' | 'fast';
+
+export interface ViewOptions {
+  hidden: boolean;
+  smooth: boolean;
+  axes: boolean;
+  ext: number;
+  method?: ProjectionMethod;
+  /** Avancement de cette vue (0 à 1). */
+  progress?: (fraction: number) => void;
+  signal?: AbortSignal;
+  /** Message pour l'utilisateur (repli sur la méthode rapide…). */
+  note?: (message: string) => void;
+}
+
+/** Au-delà, la projection exacte devient très lente (minutes) : méthode rapide en automatique. */
+export const FAST_TRIANGLES = 60000;
+export const FAST_SOLIDS = 40;
+
+/** Méthode retenue pour ces solides. */
+export function pickMethod(solids: Solid3D[], method: ProjectionMethod = 'auto'): 'exact' | 'fast' {
+  if (method !== 'auto') return solids.some((s) => s.display.meshTriangles) ? 'fast' : method;
+  const { triangles, meshed } = meshLoad(solids.map((s) => s.display));
+  return meshed || triangles > FAST_TRIANGLES || solids.length > FAST_SOLIDS ? 'fast' : 'exact';
+}
+
+/**
+ * Projection d'une vue, nettoyée : par le noyau (exacte, arcs et cercles vrais) pour une pièce,
+ * sur les maillages d'affichage (rapide, avec avancement et annulation) pour un gros modèle ou
+ * des corps maillés. Si le noyau échoue (modèle trop lourd pour lui), la méthode rapide prend
+ * le relais.
+ */
+export async function computeView(app: AppHost, sources: string[], dir: Vec3, xDir: Vec3, opts: ViewOptions): Promise<ViewGeometry> {
   const solids = sources.map((h) => app.doc.get(h)).filter((e): e is Solid3D => e?.type === '3DSOLID');
-  const r = await app.kernel.call<HlrResult>({ op: 'hlr', shapeIds: solids.map((s) => s.shapeId), dir, xDir, hidden: opts.hidden, smooth: opts.smooth });
   const diag = solids.reduce((m, s) => Math.max(m, Math.hypot(s.display.bbox.max.x - s.display.bbox.min.x, s.display.bbox.max.y - s.display.bbox.min.y, s.display.bbox.max.z - s.display.bbox.min.z)), 1);
+  let method = pickMethod(solids, opts.method);
+  let r: HlrResult | null = null;
+  if (method === 'exact') {
+    try {
+      r = await app.kernel.call<HlrResult>({ op: 'hlr', shapeIds: solids.map((s) => s.shapeId), dir, xDir, hidden: opts.hidden, smooth: opts.smooth });
+    } catch (e) {
+      if (opts.signal?.aborted) throw new HlrCancelled();
+      opts.note?.(`Projection exacte impossible (${(e as Error).message}) : projection rapide sur les maillages.`);
+      method = 'fast';
+    }
+  }
+  if (!r) {
+    r = await meshHlr(
+      solids.map((s) => s.display),
+      dir,
+      xDir,
+      { hidden: opts.hidden, progress: opts.progress, signal: opts.signal, resolution: 2048 },
+    );
+    // traits cachés confondus avec des traits visibles (arête du dessous sous celle du dessus) retirés
+    const g = r.hidden.length ? cleanProjection(r, Math.max(1e-4, diag * 1e-5)) : { visible: r.visible.map((c) => simplify(c, diag * 1e-6)), hidden: [], smooth: [] };
+    return { visible: g.visible, hidden: g.hidden, smooth: [], axes: [], extent: extentOf([...g.visible, ...g.hidden]), cylinders: [], method };
+  }
+  opts.progress?.(1);
   const g = cleanProjection(r, Math.max(1e-4, diag * 1e-5));
   const axes = opts.axes ? axisCurves(r.cylinders, dir, xDir, opts.ext) : [];
-  return { ...g, axes, extent: extentOf([...g.visible, ...g.hidden]) };
+  return { ...g, axes, extent: extentOf([...g.visible, ...g.hidden]), cylinders: r.cylinders, method };
+}
+
+/** Axes d'une vue déjà projetée, recalculés pour un autre dépassement (échelle). */
+export function withAxes(g: ViewGeometry, dir: Vec3, xDir: Vec3, ext: number): ViewGeometry {
+  return g.cylinders ? { ...g, axes: axisCurves(g.cylinders, dir, xDir, ext) } : g;
 }
 
 /** Entités d'une vue placée en `at` (origine du modèle projetée). */
@@ -340,6 +404,10 @@ export const SCALES: { k: number; label: string }[] = [
   { k: 20, label: '1:20' },
   { k: 50, label: '1:50' },
   { k: 100, label: '1:100' },
+  // gros modèles (maison, aménagement)
+  { k: 200, label: '1:200' },
+  { k: 500, label: '1:500' },
+  { k: 1000, label: '1:1000' },
 ];
 
 export function scaleLabel(k: number): string {

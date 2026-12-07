@@ -22,7 +22,7 @@ import type { SaveHandle } from '../io/fileAccess';
 import type { Autosaver } from '../io/autosave';
 
 export type VisualStyle = 'realistic' | 'render' | 'photo' | 'shaded' | 'wireframe' | 'xray' | 'technical';
-export type HostEvent = 'log' | 'prompt' | 'input' | 'settings' | 'selection' | 'kernel' | 'command' | 'cursor' | 'doc' | 'constraints' | 'tabs';
+export type HostEvent = 'log' | 'prompt' | 'input' | 'settings' | 'selection' | 'kernel' | 'command' | 'cursor' | 'doc' | 'constraints' | 'tabs' | 'hover' | 'task';
 
 /** Disposition des fenêtres de vue : une seule, deux (côte à côte / l'une sur l'autre), trois, quatre. */
 export type ViewportLayout = '1' | '2v' | '2h' | '3' | '4';
@@ -308,7 +308,19 @@ export interface MeshExportSettings {
  */
 export type BusyHandle = ((outcome: 'ok' | 'cancel' | 'error', doneMessage?: string) => void) & {
   progress(fraction: number | null, message?: string): void;
+  /** Bouton « Annuler » sous la barre (null : retiré). */
+  cancellable?(fn: (() => void) | null): void;
 };
+
+/** Calcul long en cours, affiché aussi dans la barre d'état (avancement, bouton Annuler). */
+export interface TaskState {
+  message: string;
+  fraction: number | null;
+  cancel?: () => void;
+}
+
+/** Commandes qui laissent l'éditeur de présentation ouvert. */
+const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT']);
 
 /** Activité sans affichage (tests, scripts sans interface). */
 export const silentBusy = (): BusyHandle => Object.assign(() => undefined, { progress: () => undefined });
@@ -482,6 +494,8 @@ export class AppHost {
   private activeTab!: DocTab;
   /** Onglet « Démarrage » affiché à la place du dessin. */
   startPage = false;
+  /** Présentation ouverte dans l'éditeur de mise en page (au-dessus de la vue), sinon null. */
+  layoutOpen: string | null = null;
   /** Écran épuré (Ctrl+0) : ruban et onglets masqués, toute la place au dessin. */
   cleanScreen = false;
   readonly kernel: KernelClient;
@@ -504,6 +518,54 @@ export class AppHost {
   autosave: Autosaver | null = null;
   /** Survol d'une entité (surbrillance). */
   hover: string | null = null;
+  /** Calque survolé dans une liste de calques : ses objets sont mis en évidence. */
+  hoverLayer: string | null = null;
+
+  /** Calcul long en cours (mise en plan, présentation…) : barre d'état et indicateur central. */
+  task: TaskState | null = null;
+
+  /**
+   * Démarre un calcul long : indicateur d'activité au centre avec barre d'avancement, même
+   * barre à côté de l'état du noyau 3D dans la barre d'état, et bouton Annuler si `cancel`.
+   */
+  beginTask(message: string, cancel?: () => void): BusyHandle {
+    const ui = this.ui.busy(message);
+    ui.cancellable?.(cancel ?? null);
+    const mine: TaskState = { message, fraction: null, cancel };
+    this.task = mine;
+    this.emit('task');
+    let last = 0;
+    let ended = false;
+    let cur = mine;
+    const end = (outcome: 'ok' | 'cancel' | 'error', doneMessage?: string) => {
+      if (ended) return;
+      ended = true;
+      if (this.task === cur) (this.task = null), this.emit('task');
+      ui(outcome, doneMessage);
+    };
+    return Object.assign(end, {
+      progress: (fraction: number | null, msg?: string) => {
+        if (ended) return;
+        ui.progress(fraction, msg);
+        if (this.task !== cur) return;
+        cur = this.task = { ...cur, fraction, message: msg ?? cur.message };
+        // barre d'état : au plus une mise à jour tous les 1/10 s
+        const t = Date.now();
+        if (t - last > 100 || fraction === 1) (last = t), this.emit('task');
+      },
+      cancellable: (fn: (() => void) | null) => {
+        if (ended) return;
+        ui.cancellable?.(fn);
+        if (this.task === cur) (cur = this.task = { ...cur, cancel: fn ?? undefined }), this.emit('task');
+      },
+    });
+  }
+
+  setHoverLayer(name: string | null): void {
+    if (name === this.hoverLayer) return;
+    this.hoverLayer = name;
+    this.emit('hover');
+  }
   /** Arêtes / faces de solide désignées pendant RACCORDBORD, COQUE… */
   subHighlight: { handle: string; edges: number[]; faces: number[] } | null = null;
 
@@ -542,6 +604,7 @@ export class AppHost {
       },
       commandStart: (def) => {
         if (this.startPage && !def.transparent) this.showStart(false);
+        if (this.layoutOpen && !def.transparent && !LAYOUT_COMMANDS.has(def.name)) this.openLayout(null);
         if (!def.transparent) {
           this.preselection = this.selection.list();
           this.doc.beginGroup(def.localName);
@@ -651,6 +714,7 @@ export class AppHost {
     if (!this.docs.includes(tab)) return;
     const wasStart = this.startPage;
     this.startPage = false;
+    if (tab !== this.activeTab) this.layoutOpen = null;
     if (tab === this.activeTab) {
       if (wasStart) this.emit('tabs');
       return;
@@ -699,6 +763,15 @@ export class AppHost {
       await new Promise((r) => setTimeout(r, 0));
     }
     return this.processor.isIdle;
+  }
+
+  /** Ouvre une présentation dans l'éditeur de mise en page (null : retour au dessin). */
+  openLayout(id: string | null): void {
+    if (id && !this.doc.printLayout(id)) id = null;
+    if (id === this.layoutOpen) return;
+    this.layoutOpen = id;
+    if (id) this.startPage = false;
+    this.emit('tabs');
   }
 
   /** Affiche la page « Démarrage » (le dessin actif reste ouvert derrière). */

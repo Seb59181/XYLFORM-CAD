@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('sebcadDesktop', {
   version: process.versions.electron,
   pathForFile: (file) => webUtils.getPathForFile(file),
   readFile: (p) => ipcRenderer.invoke('read-file', p),
+  fileStats: (paths) => ipcRenderer.invoke('file-stats', paths),
   writeFile: (p, data) => ipcRenderer.invoke('write-file', p, data),
   saveDialog: (opts) => ipcRenderer.invoke('save-dialog', opts),
   appInfo: () => ipcRenderer.invoke('app-info'),

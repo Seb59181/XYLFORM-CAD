@@ -10,7 +10,7 @@ import type { AppHost, DocTab, MenuItem } from '../app/AppHost';
 import { closeTab, openRecent, recoverRecord } from '../app/commands/files';
 import { desktop } from '../io/desktop';
 import { readAutosaves, type AutosaveRecord } from '../io/autosave';
-import { recentFiles, removeRecent, type RecentFile } from '../io/recent';
+import { clearRecents, recentFiles, recentKey, recentThumb, removeRecent, type RecentFile } from '../io/recent';
 import { useHost } from './context';
 import { Icon } from './icons';
 
@@ -163,10 +163,19 @@ function ago(t: number): string {
 export function StartPage() {
   const app = useHost(['tabs', 'doc']);
   const [recent, setRecent] = useState<RecentFile[]>(recentFiles);
+  const [missing, setMissing] = useState<Set<string>>(new Set());
   const [backups, setBackups] = useState<(AutosaveRecord & { key: string })[]>([]);
   useEffect(() => {
     if (!app.startPage) return;
-    setRecent(recentFiles());
+    const list = recentFiles();
+    setRecent(list);
+    // plans déplacés ou supprimés : signalés (version bureau)
+    const withPath = list.filter((r) => r.path);
+    if (desktop?.fileStats && withPath.length)
+      void desktop
+        .fileStats(withPath.map((r) => r.path!))
+        .then((st) => setMissing(new Set(withPath.filter((_, i) => !st[i]?.exists).map(recentKey))))
+        .catch(() => undefined);
     void readAutosaves().then((r) => setBackups(r.filter((b) => !app.docs.some((t) => b.key === `doc:${t.id}`))));
   }, [app.startPage, app.docs.length]);
   if (!app.startPage) return null;
@@ -184,19 +193,77 @@ export function StartPage() {
           </div>
         </div>
         <div className="st-cols">
+          <section className="st-recents">
+            <div className="st-rec-head">
+              <h3>Récents</h3>
+              {recent.length > 0 && (
+                <button
+                  className="st-clear"
+                  title="Vider l’historique des dessins récents (les fichiers ne sont pas touchés)"
+                  onClick={() =>
+                    void (async () => {
+                      if (!(await app.ui.confirm('Vider la liste des dessins récents ? Les fichiers eux-mêmes ne sont pas supprimés.', 'Dessins récents', { ok: 'Vider', cancel: 'Annuler' }))) return;
+                      clearRecents();
+                      setRecent([]);
+                    })()
+                  }
+                >
+                  Vider la liste
+                </button>
+              )}
+            </div>
+            {recent.length === 0 && <p className="st-empty">Les 10 derniers dessins ouverts ou enregistrés apparaîtront ici, avec leur aperçu.</p>}
+            <ul className="st-rec-list">
+              {recent.map((r) => {
+                const key = recentKey(r);
+                const lost = missing.has(key);
+                const thumb = recentThumb(r);
+                const folder = r.path?.replace(/[\\/][^\\/]*$/, '');
+                return (
+                  <li
+                    key={key}
+                    className={lost ? 'lost' : undefined}
+                    title={lost ? `${r.path} — introuvable : déplacé, renommé ou supprimé` : r.path ?? (desktop ? r.name : `${r.name} — le navigateur ne garde pas le chemin : la boîte Ouvrir s’affiche`)}
+                    onClick={() => void openRecent(app, r).then(() => setRecent(recentFiles()))}
+                  >
+                    <span className="st-thumb">{thumb ? <img src={thumb} alt="" /> : <Icon name="open" size={26} />}</span>
+                    <span className="st-rec-text">
+                      <b>{r.name}</b>
+                      {folder && <em>{folder}</em>}
+                      <small>
+                        {lost ? <span className="st-lost">Introuvable</span> : null}
+                        {ago(r.time)}
+                      </small>
+                    </span>
+                    <button
+                      className="st-remove"
+                      title="Retirer de la liste"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeRecent(r);
+                        setRecent(recentFiles());
+                      }}
+                    >
+                      <Icon name="close" size={10} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
           <section className="st-actions">
-            <button onClick={() => app.run('NOUVEAU')}>
-              <Icon name="new" size={30} />
-              <span>
-                <b>Nouveau dessin</b>
-                <small>Ctrl+N — dans un nouvel onglet</small>
-              </span>
-            </button>
             <button onClick={() => app.run('OUVRIR')}>
               <Icon name="open" size={30} />
               <span>
                 <b>Ouvrir…</b>
                 <small>.xcad, .sebcad, DWG, DXF, STEP, STL, 3MF</small>
+              </span>
+            </button>
+            <button onClick={() => app.run('NOUVEAU')}>
+              <Icon name="new" size={30} />
+              <span>
+                <b>Nouveau dessin</b>
+                <small>Ctrl+N — dans un nouvel onglet</small>
               </span>
             </button>
             {app.docs.some((t) => t.doc.size || t.fileHandle) && (
@@ -231,46 +298,21 @@ export function StartPage() {
                 ))}
               </div>
             )}
-          </section>
-          <section className="st-lists">
-            <h3>Dessins ouverts</h3>
-            <ul>
-              {app.docs.map((t) => (
-                <li key={t.id} onClick={() => void switchTo(app, t)} title={tabPath(t) ?? t.doc.fileName}>
-                  <Icon name="file-tabs" size={18} />
-                  <span className="st-name">
-                    {t.doc.fileName}
-                    {t.doc.dirty && ' *'}
-                  </span>
-                  <small>{t.doc.size} objet(s)</small>
-                </li>
-              ))}
-            </ul>
-            <h3>Dessins récents</h3>
-            {recent.length === 0 && <p className="st-empty">Les dessins ouverts ou enregistrés apparaîtront ici.</p>}
-            <ul>
-              {recent.map((r) => (
-                <li key={`${r.path ?? ''}|${r.name}`} title={r.path ?? (desktop ? r.name : `${r.name} — le navigateur ne garde pas le chemin : la boîte Ouvrir s’affiche`)} onClick={() => void openRecent(app, r)}>
-                  <Icon name="open" size={18} />
-                  <span className="st-name">
-                    {r.name}
-                    {r.path && <em>{r.path.replace(/[\\/][^\\/]*$/, '')}</em>}
-                  </span>
-                  <small>{ago(r.time)}</small>
-                  <button
-                    className="st-remove"
-                    title="Retirer de la liste"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeRecent(r);
-                      setRecent(recentFiles());
-                    }}
-                  >
-                    <Icon name="close" size={10} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="st-lists">
+              <h3>Dessins ouverts</h3>
+              <ul>
+                {app.docs.map((t) => (
+                  <li key={t.id} onClick={() => void switchTo(app, t)} title={tabPath(t) ?? t.doc.fileName}>
+                    <Icon name="file-tabs" size={18} />
+                    <span className="st-name">
+                      {t.doc.fileName}
+                      {t.doc.dirty && ' *'}
+                    </span>
+                    <small>{t.doc.size} objet(s)</small>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </section>
         </div>
       </div>

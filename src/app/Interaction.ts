@@ -24,6 +24,7 @@ import { cmd, outlines } from './commands/helpers';
 import type { AppHost, MenuItem } from './AppHost';
 import { editConstraintExpression } from './commands/constraints';
 import { editDimensionProps } from './commands/dimensions';
+import { reorderSelection } from './commands/select';
 
 export interface OverlayState {
   cursor: { x: number; y: number } | null;
@@ -1382,8 +1383,10 @@ export class Interaction {
       items.push({
         label: 'Ordre de tracé',
         children: [
-          { label: 'Premier plan', action: () => app.doc.reorder(app.selection.list(), 'front') },
-          { label: 'Arrière-plan', action: () => app.doc.reorder(app.selection.list(), 'back') },
+          { label: 'Premier plan', action: () => reorderSelection(app, 'front') },
+          { label: 'Avancer', action: () => reorderSelection(app, 'forward') },
+          { label: 'Reculer', action: () => reorderSelection(app, 'backward') },
+          { label: 'Arrière-plan', action: () => reorderSelection(app, 'back') },
         ],
       });
       sep();

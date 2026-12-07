@@ -27,6 +27,8 @@ export interface DesktopApi {
   /** Chemin complet d'un fichier choisi ou déposé. */
   pathForFile(file: File): string;
   readFile(path: string): Promise<Uint8Array>;
+  /** Existence, date de modification et taille de fichiers (absent des versions < 1.9.1). */
+  fileStats?(paths: string[]): Promise<{ exists: boolean; mtime?: number; size?: number }[]>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
   /** Boîte « Enregistrer sous » native ; null si annulée. */
   saveDialog(opts: { name: string; description: string; extensions: string[] }): Promise<string | null>;

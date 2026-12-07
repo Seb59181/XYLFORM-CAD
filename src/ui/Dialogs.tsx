@@ -49,7 +49,7 @@ export function UiRoot() {
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
-  const [busy, setBusy] = useState<{ id: number; message: string; state: 'run' | 'ok'; fraction?: number | null } | null>(null);
+  const [busy, setBusy] = useState<{ id: number; message: string; state: 'run' | 'ok'; fraction?: number | null; cancel?: () => void } | null>(null);
 
   useEffect(() => {
     const push = (d: Dialog) => setDialogs((ds) => [...ds, d]);
@@ -80,6 +80,10 @@ export function UiRoot() {
             if (ended) return;
             const f = fraction == null ? null : Math.max(0, Math.min(1, fraction));
             setBusy((b) => (b?.id === id ? { ...b, fraction: f, message: msg ?? b.message } : b));
+          },
+          cancellable: (fn: (() => void) | null) => {
+            if (ended) return;
+            setBusy((b) => (b?.id === id ? { ...b, cancel: fn ?? undefined } : b));
           },
         });
       },
@@ -256,6 +260,11 @@ export function UiRoot() {
                   <div className="busy-bar-fill" style={{ width: `${(busy.fraction * 100).toFixed(1)}%` }} />
                   <span className="busy-pct">{Math.round(busy.fraction * 100)} %</span>
                 </div>
+              )}
+              {busy.cancel && busy.state === 'run' && (
+                <button className="busy-cancel" onClick={() => busy.cancel?.()} title="Arrêter ce calcul (Échap)">
+                  Annuler
+                </button>
               )}
             </div>
           </div>

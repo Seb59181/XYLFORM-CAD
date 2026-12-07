@@ -5,6 +5,40 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.9.1 — 30 novembre 2026
+
+Xylform CAD 1.9.1 : présentations à imprimer (feuille, cartouche, plusieurs vues à l'échelle, PDF), mise en plan rapide et fiable des gros modèles 3D, ordre de tracé complet, aperçu des calques au survol, dessins récents avec miniatures, geler et verrouiller depuis les Propriétés.
+
+### Présentations (mises en page d'impression)
+- **Nouvelle présentation** (`MISEENPAGE`, onglet Sortie, menu Fichier, ou bouton à droite des onglets « Objet » dans la barre d'état) : une feuille **A4 à A0**, paysage ou portrait, avec **cadre et cartouche** (titre, projet ou client, dessiné par, date, échelles, format, numéro de feuille).
+- **Plusieurs vues sur la même feuille**, chacune à **sa propre échelle** (1:1 à 1:5000, ou libre) : **plan** (vue de dessus du dessin 2D, avec ou sans les solides vus de dessus), **façades et côtés** (face, arrière, gauche, droite, dessus, dessous) avec lignes cachées en tirets, et **vue isométrique**. Modèles prêts à l'emploi : plan seul, plan + isométrique, trois vues + isométrique, quatre façades ; les façades d'une même feuille partagent la même échelle.
+- **Éditeur de mise en page** : la feuille s'affiche en grand, chaque vue se déplace et se redimensionne à la souris ; mode **Cadrer** (ou double-clic sur une vue) pour faire glisser le dessin dans la vue et changer d'échelle à la molette ; **Ajouter une vue** en traçant un rectangle sur la feuille ; **Cadrer tout le dessin** ; titre et échelle sous chaque vue ; cadre de vue imprimé ou non ; **calques gelés dans une seule vue** (meubles masqués sur un plan, cotes masquées sur une façade…). Changer de format ou d'orientation garde la disposition.
+- **Impression** (boîte d'impression du système, à l'échelle 100 %) et **PDF vectoriel** d'une présentation ou de **toutes en un seul PDF** (une page chacune), en noir et blanc ou aux couleurs des calques. Aussi par `IMPRIMERPRES` et dans `EXPORTPDF`.
+- Les présentations s'enregistrent dans le fichier `.xcad` et apparaissent en onglets dans la barre d'état ; Ctrl+Z annule leurs modifications.
+
+### Mise en plan des gros modèles 3D
+- **Plus d'« Erreur interne du noyau (24) »** sur un plan de maison ou un gros assemblage : au-delà d'environ 40 solides ou 60 000 triangles, la projection se fait sur les maillages d'affichage (**projection rapide**), et si la projection exacte échoue sur un modèle plus petit, la projection rapide prend le relais automatiquement.
+- **Beaucoup plus rapide** : maison de 126 volumes (100 000 triangles), quatre vues avec lignes cachées en 3 secondes. Les axes ne sont plus recalculés en refaisant toute la projection quand l'échelle change.
+- **Barre d'avancement** au centre de l'écran et **dans la barre d'état**, à côté de « Noyau 3D », avec un bouton **Annuler** (Échap aussi) ; la vue en cours est indiquée (« vue de face 1/4… »).
+- Choix de la méthode dans la fenêtre de mise en plan : **Automatique**, **Exacte** (arcs vrais, axes des perçages) ou **Rapide**. Les corps maillés (STL, 3MF, volumes lus dans les DWG) peuvent maintenant être mis en plan.
+- Échelles **1:200, 1:500 et 1:1000** ajoutées pour les bâtiments.
+
+### Ordre de tracé
+- Clic droit sur la sélection › **Ordre de tracé** : **Premier plan**, **Avancer**, **Reculer**, **Arrière-plan** (aussi menu Format, palette Propriétés et commande `ORDRETRACE`). Avancer et Reculer font passer l'objet juste devant ou derrière l'objet qu'il chevauche.
+- Un remplissage mis au premier plan **couvre** les traits qui sont dessous ; à ordre égal, les remplissages restent derrière les traits et les textes devant.
+- L'ordre est **enregistré dans le fichier** et respecté à l'écran, à l'**impression**, dans les **PDF** et les présentations.
+
+### Calques
+- **Bulle d'aperçu au survol d'un calque** (Gestionnaire des calques et liste des calques du ruban) : nom, couleur, échantillon du type de ligne, épaisseur, nombre d'objets et état (gelé, verrouillé, désactivé). Pendant le survol, **les objets du calque sont mis en évidence** dans la vue.
+
+### Propriétés : geler et verrouiller
+- Dans la palette **Propriétés**, pour la sélection : **Geler** ou **Verrouiller le calque** des objets, ou seulement **les objets eux-mêmes** (un objet verrouillé reste visible et accrochable mais ne peut plus être sélectionné ni modifié). Boutons d'**ordre de tracé** juste en dessous.
+- Sans sélection, la palette indique les objets gelés ou verrouillés et les calques gelés ou verrouillés, avec **Libérer tout**, **Déverrouiller tout** et **Tout libérer** pour revenir en un clic.
+
+### Page de garde
+- **Récents à gauche** des boutons Ouvrir et Nouveau : les **10 derniers plans** ouverts ou enregistrés avec **miniature**, nom, dossier et date.
+- Un plan **déplacé ou supprimé** est signalé « Introuvable » (version bureau) ; chaque ligne se retire d'un clic et **Vider la liste** efface tout l'historique (les fichiers ne sont pas touchés).
+
 ## 1.9.0 — 29 novembre 2026
 
 Xylform CAD 1.9.0 : les plans DWG et DXF venus d'autres logiciels s'ouvrent en entier (volumes 3D compris), un clic sur un objet montre ses propriétés, échelle des cotes, esquisse sur les faces inclinées, et toutes les fonctions d'impression 3D et de mécanique qui étaient en attente.

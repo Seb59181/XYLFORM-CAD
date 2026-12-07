@@ -2942,9 +2942,9 @@ code {
 }
 
 .st-inner {
-  max-width: 1080px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 44px 40px 60px;
+  padding: 28px 40px 60px;
 }
 
 .st-head {
@@ -2952,12 +2952,12 @@ code {
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 30px;
+  margin-bottom: 22px;
 }
 
 .st-banner {
   display: block;
-  width: min(560px, 100%);
+  width: min(380px, 100%);
   aspect-ratio: 1000 / 563;
   border-radius: 12px;
   border: 1px solid #2c3540;
@@ -2988,8 +2988,116 @@ code {
 
 .st-cols {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 300px;
   gap: 40px;
+}
+
+/* Récents à gauche des boutons Ouvrir / Nouveau, avec miniature (1.9.1) */
+.st-rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.st-rec-head h3 {
+  margin: 0 !important;
+}
+.st-clear {
+  background: none;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  color: var(--text-dim);
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.st-clear:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.st-rec-list {
+  list-style: none;
+  margin: 0 0 26px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.st-rec-list li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.st-rec-list li:hover {
+  background: var(--bg1);
+  border-color: var(--line-soft);
+}
+.st-rec-list li.lost {
+  opacity: 0.6;
+}
+.st-thumb {
+  flex: none;
+  width: 112px;
+  height: 70px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--bg2);
+  border: 1px solid var(--line-soft);
+  color: var(--text-faint);
+}
+.st-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.st-rec-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.st-rec-text b,
+.st-rec-text em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-rec-text b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.st-rec-text em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.st-rec-text small {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.st-lost {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: rgba(220, 70, 60, 0.18);
+  color: #ff7b72;
+  font-weight: 600;
+}
+.st-rec-list li:hover .st-remove {
+  visibility: visible;
+}
+.st-actions .st-lists {
+  margin-top: 18px;
 }
 
 .st-actions {
@@ -4116,4 +4224,390 @@ code {
 }
 .pp-mini:hover {
   background: rgba(127, 127, 127, 0.18);
+}
+
+/* Propriétés : boutons Geler / Verrouiller / Ordre de tracé (1.9.1) */
+.pp-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.pp-btns .pp-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Bulle d'aperçu d'un calque (1.9.1) */
+.layer-tip {
+  position: fixed;
+  z-index: 10000;
+  width: 230px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #23272e;
+  border: 1px solid #4a5260;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: #dfe3ea;
+  font-size: 12px;
+  pointer-events: none;
+}
+.layer-tip .lt-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  font-size: 13px;
+}
+.layer-tip .lt-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layer-tip .lt-name em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #2f6fb2;
+  color: #fff;
+}
+.layer-tip .swatch {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.layer-tip .lt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 0;
+}
+.layer-tip .lt-row > span:first-child {
+  color: #9aa3b2;
+}
+.layer-tip .lt-lt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.layer-tip .lt-state {
+  margin-top: 4px;
+  color: #ffb000;
+}
+
+/* Bouton Annuler d'un calcul long, barre d'avancement dans la barre d'état (1.9.1) */
+.busy-cancel {
+  pointer-events: auto;
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 14px;
+  border-radius: 4px;
+  border: 1px solid #5a6475;
+  background: #2b313b;
+  color: #e6e9ee;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.busy-cancel:hover {
+  border-color: #e5534b;
+  background: #3a2a2c;
+}
+.sb-task {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 340px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.sb-task-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+.sb-task-bar {
+  position: relative;
+  width: 90px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--bg3, #333);
+  overflow: hidden;
+}
+.sb-task-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent, #2f81f7);
+  transition: width 0.15s linear;
+}
+.sb-task-bar.indeterminate > i {
+  width: 35% !important;
+  animation: sb-task-slide 1.1s ease-in-out infinite;
+}
+@keyframes sb-task-slide {
+  0% {
+    left: -35%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+/* --- Présentations : éditeur de mise en page (1.9.1) ------------------------------------ */
+.sb-tab-layout {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.layout-editor {
+  position: absolute;
+  inset: 0;
+  z-index: 38;
+  display: flex;
+  flex-direction: column;
+  background: #3a404a;
+  color: var(--text);
+}
+.le-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--bg1);
+  border-bottom: 1px solid var(--line-soft);
+  flex-wrap: wrap;
+}
+.le-toolbar button,
+.le-toolbar select,
+.le-side button,
+.le-side select,
+.le-side input {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  padding: 3px 9px;
+}
+.le-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.le-toolbar button:hover,
+.le-side button:hover {
+  border-color: var(--accent);
+}
+.le-toolbar button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.le-name {
+  width: 170px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.le-name:hover,
+.le-name:focus {
+  border-color: var(--line-soft);
+  background: var(--bg2);
+}
+.le-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--line-soft);
+  margin: 0 2px;
+}
+.le-grow {
+  flex: 1;
+}
+.le-busy {
+  color: var(--warn, #d29922);
+  font-size: 12px;
+}
+.le-close {
+  margin-left: 6px;
+}
+.le-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.le-wrap {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.le-wrap.mode-add,
+.le-wrap.mode-add .le-vp {
+  cursor: crosshair;
+}
+.le-sheet {
+  position: relative;
+  flex: none;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  background: #fff;
+}
+.le-svg,
+.le-svg svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.le-hint-area {
+  position: absolute;
+  pointer-events: none;
+  outline: 1px dashed rgba(47, 129, 247, 0.18);
+}
+.le-vp {
+  position: absolute;
+  cursor: move;
+}
+.mode-frame .le-vp {
+  cursor: grab;
+}
+.le-vp:hover {
+  outline: 1px solid rgba(47, 129, 247, 0.6);
+}
+.le-vp.sel {
+  outline: 2px solid #2f81f7;
+}
+.le-grip {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #2f81f7;
+  border: 1px solid #fff;
+}
+.le-grip.nw {
+  left: -6px;
+  top: -6px;
+  cursor: nwse-resize;
+}
+.le-grip.ne {
+  right: -6px;
+  top: -6px;
+  cursor: nesw-resize;
+}
+.le-grip.sw {
+  left: -6px;
+  bottom: -6px;
+  cursor: nesw-resize;
+}
+.le-grip.se {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+.le-pan-hint {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(47, 129, 247, 0.9);
+  color: #fff;
+  font-size: 11px;
+}
+.le-add {
+  position: absolute;
+  border: 2px dashed #2f81f7;
+  background: rgba(47, 129, 247, 0.08);
+  pointer-events: none;
+}
+.le-side {
+  width: 290px;
+  flex: none;
+  overflow: auto;
+  padding: 10px 12px 20px;
+  background: var(--bg1);
+  border-left: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.le-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.le-section h4 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-faint);
+}
+.le-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--text-dim);
+  min-width: 0;
+}
+.le-field input,
+.le-field select {
+  width: 100%;
+  box-sizing: border-box;
+}
+.le-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.le-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.le-check .swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.le-layers summary {
+  cursor: pointer;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.le-layers {
+  max-height: 260px;
+  overflow: auto;
+}
+.le-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  color: #ff7b72 !important;
+}
+.le-tip,
+.le-note {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin: 0;
+  line-height: 1.45;
 }

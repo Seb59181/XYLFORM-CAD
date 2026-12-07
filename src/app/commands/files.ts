@@ -19,7 +19,7 @@ import { cadText, underlayKind } from '../../io/underlays';
 import { attachUnderlay } from './underlays';
 import { loadProject, saveProject } from '../../io/project';
 import { readAutosaves, type AutosaveRecord } from '../../io/autosave';
-import { addRecent, removeRecent, type RecentFile } from '../../io/recent';
+import { addRecent, removeRecent, setRecentThumb, type RecentFile } from '../../io/recent';
 import type { SolidResult } from '../../kernel/protocol';
 import type { AppHost, DocTab } from '../AppHost';
 import { clipboardShapeIds } from './utility';
@@ -118,6 +118,7 @@ export async function openInTab(ctx: CommandContext, app: AppHost, file: File): 
   try {
     await openFile(ctx, app, file);
     addRecent(file.name, path);
+    scheduleRecentThumb(app, file.name, path);
     app.emit('tabs');
   } catch (e) {
     if (!reuse) {
@@ -297,6 +298,39 @@ export async function openDesktopFile(app: AppHost, file: File): Promise<void> {
   await app.processor.run(cmd('OPEN', 'OUVRIR', [], '', async (ctx, a) => openInTab(ctx, a, file)));
 }
 
+/**
+ * Miniature d'un dessin récent (page Démarrage) : image réduite de la vue, prise un peu après
+ * l'ouverture (cadrage terminé) ou tout de suite à l'enregistrement.
+ */
+export function scheduleRecentThumb(app: AppHost, name: string, path: string | undefined, delay = 1500): void {
+  const tab = app.tab;
+  window.setTimeout(() => {
+    if (app.tab !== tab || app.startPage) return;
+    void recentThumbnail(app).then((url) => url && setRecentThumb({ name, path }, url));
+  }, delay);
+}
+
+async function recentThumbnail(app: AppHost): Promise<string | null> {
+  try {
+    const blob = await app.viewport?.screenshot();
+    if (!blob || typeof createImageBitmap !== 'function') return null;
+    const img = await createImageBitmap(blob);
+    const W = 224, H = 140;
+    const c = document.createElement('canvas');
+    (c.width = W), (c.height = H);
+    const g = c.getContext('2d');
+    if (!g) return null;
+    // recadrage au centre aux proportions de la vignette
+    const s = Math.max(W / img.width, H / img.height);
+    const w = img.width * s, h = img.height * s;
+    g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    img.close();
+    return c.toDataURL('image/jpeg', 0.72);
+  } catch {
+    return null;
+  }
+}
+
 /** Rouvre un dessin récent (page Démarrage) : par son chemin en version bureau, sinon boîte Ouvrir. */
 export async function openRecent(app: AppHost, r: RecentFile): Promise<void> {
   if (!(await app.leaveCommand())) return;
@@ -354,7 +388,10 @@ async function saveActive(app: AppHost, ask: boolean, print: (m: string) => void
     app.fileHandle = target.handle ?? null;
     app.doc.fileName = target.name;
     app.doc.dirty = false;
-    if (target.handle && 'path' in target.handle) addRecent(target.name, target.handle.path);
+    if (target.handle && 'path' in target.handle) {
+      addRecent(target.name, target.handle.path);
+      scheduleRecentThumb(app, target.name, target.handle.path, 0);
+    }
     app.emit('doc');
     app.emit('tabs');
     print(`Dessin enregistré : ${target.name} (${fmt(data.length / 1024, 1)} Ko)`);

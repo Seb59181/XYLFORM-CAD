@@ -6,7 +6,9 @@
 
 export type PdfItem =
   | { kind: 'path'; pts: [number, number][]; closed?: boolean; stroke?: string; width?: number; dash?: number[]; fill?: string }
-  | { kind: 'text'; x: number; y: number; size: number; text: string; angle?: number; align?: 'left' | 'center' | 'right'; color?: string; widthFactor?: number };
+  | { kind: 'text'; x: number; y: number; size: number; text: string; angle?: number; align?: 'left' | 'center' | 'right'; color?: string; widthFactor?: number }
+  /** Éléments découpés par un rectangle (fenêtre d'une présentation) : x0, y0, x1, y1 en mm. */
+  | { kind: 'clip'; rect: [number, number, number, number]; items: PdfItem[] };
 
 export interface PdfPage {
   /** Largeur et hauteur en mm. */
@@ -87,28 +89,41 @@ function escapeText(s: string): string {
 
 function contentOf(page: PdfPage): string {
   const out: string[] = ['1 J 1 j'];
-  let stroke = '', fill = '', width = -1, dash = '';
-  for (const it of page.items) {
+  const st = { stroke: '', fill: '', width: -1, dash: '' };
+  emitItems(page.items, out, st);
+  return out.join('\n');
+}
+
+function emitItems(items: PdfItem[], out: string[], st: { stroke: string; fill: string; width: number; dash: string }): void {
+  for (const it of items) {
+    if (it.kind === 'clip') {
+      const [x0, y0, x1, y1] = it.rect;
+      out.push(`q ${n(x0 * PT)} ${n(y0 * PT)} ${n((x1 - x0) * PT)} ${n((y1 - y0) * PT)} re W n`);
+      // Q rétablit l'état d'avant q, que `st` décrit toujours
+      emitItems(it.items, out, { ...st });
+      out.push('Q');
+      continue;
+    }
     if (it.kind === 'path') {
       if (it.pts.length < 2) continue;
       if (it.stroke !== undefined) {
         const c = rgb(it.stroke).map(n).join(' ');
-        if (c !== stroke) out.push(`${c} RG`), (stroke = c);
+        if (c !== st.stroke) out.push(`${c} RG`), (st.stroke = c);
         const w = (it.width ?? 0.25) * PT;
-        if (w !== width) out.push(`${n(w)} w`), (width = w);
+        if (w !== st.width) out.push(`${n(w)} w`), (st.width = w);
         const d = it.dash?.length ? `[${it.dash.map((x) => n(Math.max(Math.abs(x), 0.05) * PT)).join(' ')}] 0 d` : '[] 0 d';
-        if (d !== dash) out.push(d), (dash = d);
+        if (d !== st.dash) out.push(d), (st.dash = d);
       }
       if (it.fill !== undefined) {
         const c = rgb(it.fill).map(n).join(' ');
-        if (c !== fill) out.push(`${c} rg`), (fill = c);
+        if (c !== st.fill) out.push(`${c} rg`), (st.fill = c);
       }
       const p = it.pts.map(([x, y], i) => `${n(x * PT)} ${n(y * PT)} ${i ? 'l' : 'm'}`).join(' ');
       const op = it.fill !== undefined ? (it.stroke !== undefined ? 'B*' : 'f*') : it.closed ? 's' : 'S';
       out.push(`${p} ${op}`);
     } else {
       const c = rgb(it.color).map(n).join(' ');
-      if (c !== fill) out.push(`${c} rg`), (fill = c);
+      if (c !== st.fill) out.push(`${c} rg`), (st.fill = c);
       const wf = it.widthFactor ?? 1;
       const w = pdfTextWidth(it.text, it.size) * wf;
       const dx = it.align === 'center' ? -w / 2 : it.align === 'right' ? -w : 0;
@@ -119,7 +134,6 @@ function contentOf(page: PdfPage): string {
       out.push(`BT /F1 ${n(it.size * PT)} Tf ${n(ca * wf)} ${n(sa * wf)} ${n(-sa)} ${n(ca)} ${n(x * PT)} ${n(y * PT)} Tm (${escapeText(it.text)}) Tj ET`);
     }
   }
-  return out.join('\n');
 }
 
 /** Document PDF (une page par entrée). */
