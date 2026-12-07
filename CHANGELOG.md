@@ -40,6 +40,12 @@ Xylform CAD 1.11.0 : module métier optionnel pour le génie climatique, la plom
 - **Métré (`METRES`)** : murs (longueurs, surfaces nettes), menuiseries, surfaces des pièces, longueurs de tuyaux par réseau et diamètre, raccords, chemins de câbles, appareils ; tableau ou CSV.
 - **Propriétés métier** : section Métier de la palette Propriétés et commande `PROPMETIER` (épaisseur et U d'un mur, consigne d'une pièce, diamètre et pente d'un tuyau, circuit d'un appareil…), géométrie redessinée au besoin.
 
+### Grands plans 2D plus fluides
+- **Hachures pleines dessinées par lots** (une couleur = un seul tracé) au lieu d'un objet chacune : sur un plan d'électricité de 314 000 objets dont 22 000 remplissages, 76 tracés par image au lieu de 44 600 ; zoom, panoramique et survol fluides, rendu identique.
+- Survol, clic et fenêtre de sélection en vue de dessus : seuls les objets proches sont examinés (index spatial plus rapide, recherche des calques par nom immédiate).
+- Ouverture des DXF/DWG : lecture du texte DXF environ 40 % plus rapide ; miniature des fichiers récents prise sans encoder toute la vue.
+- Déplacer puis annuler une grosse sélection (74 000 objets) : environ deux fois plus rapide.
+
 ---
 
 ## 1.10.0 — 7 décembre 2026

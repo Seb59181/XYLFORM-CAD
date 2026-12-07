@@ -74,11 +74,13 @@ interface Rec {
   /** Triangles pleins (flèches de cote), relatifs à l'origine. */
   fills: Float32Array | null;
   fillBatch: string | null;
+  /** Les triangles de `fills` sont ceux d'une hachure pleine (lot de remplissages translucides). */
+  hatch?: boolean;
 }
 
 interface Batch {
   key: string;
-  kind: 'line' | 'glyph' | 'fill';
+  kind: 'line' | 'glyph' | 'fill' | 'hatch';
   color: string;
   width: number;
   /** Niveau d'ordre de tracé des traits du lot. */
@@ -604,6 +606,8 @@ export class SceneSync {
   /** Lots : traits au rang du niveau, textes (et flèches de cote) devant les traits du niveau. */
   private batchOrder(b: Batch): number {
     const base = this.levelSlot(b.level);
+    // hachures pleines : derrière les traits du niveau (comme typeRank)
+    if (b.kind === 'hatch') return base - 0.4 * this.levelWidth;
     return b.kind === 'line' ? base : base + 0.4 * this.levelWidth + 0.1 * this.levelWidth;
   }
 
@@ -751,7 +755,13 @@ export class SceneSync {
         break;
       }
       case 'HATCH': {
-        if (e.pattern === 'SOLID' || e.pattern === 'GRADIENT') {
+        if (e.pattern === 'SOLID') {
+          // hachure pleine : triangles rangés dans un lot par couleur (un seul tracé pour des
+          // milliers de remplissages au lieu d'un objet chacun)
+          const tri = this.hatchTriangles(e);
+          if (tri.length) rec.fills = this.relative(tri);
+          rec.hatch = true;
+        } else if (e.pattern === 'GRADIENT') {
           const m = this.hatchMesh(e, color);
           // remplissage passé devant (ORDRETRACE) : il couvre les traits plus bas dans l'ordre
           if (levelOf(e) > 0) {
@@ -777,7 +787,7 @@ export class SceneSync {
       rec.batch = this.addTo(this.batches, e.type === 'LINE' && e.guide ? `guide|${color}` : `${color}|${width}${lvl ? `|L${lvl}` : ''}`, color, width, e.handle, lvl);
     }
     if (rec.glyphs) rec.glyphBatch = this.addTo(this.batches, `glyph|L${lvl}`, color, 0, e.handle, lvl, 'glyph');
-    if (rec.fills) rec.fillBatch = this.addTo(this.batches, `fill|${color}|L${lvl}`, color, 0, e.handle, lvl, 'fill');
+    if (rec.fills) rec.fillBatch = rec.hatch ? this.addTo(this.batches, `hatch|${color}|L${lvl}`, color, 0, e.handle, lvl, 'hatch') : this.addTo(this.batches, `fill|${color}|L${lvl}`, color, 0, e.handle, lvl, 'fill');
     if (rec.obj) {
       rec.obj.userData.handle = e.handle;
       this.vp.modelRoot.add(rec.obj);
@@ -865,6 +875,27 @@ export class SceneSync {
   /** Masques d'arrière-plan des textes : couleur du fond de la vue (mise à jour à chaque synchronisation). */
   private readonly maskMat = Object.assign(new THREE.MeshBasicMaterial({ color: 0x212830, side: THREE.DoubleSide }), { toneMapped: false });
 
+  private readonly hatchMats = new Map<string, THREE.MeshBasicMaterial>();
+
+  /**
+   * Remplissage des hachures pleines : translucide et repoussé derrière les traits ; opaque
+   * quand la hachure est passée devant (ORDRETRACE), pour couvrir ce qui est plus bas.
+   */
+  private hatchMat(color: string, front: boolean): THREE.MeshBasicMaterial {
+    const key = `${color}|${front ? 1 : 0}`;
+    let m = this.hatchMats.get(key);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: front ? 1 : 0.85 });
+      m.toneMapped = false;
+      m.depthWrite = false;
+      m.polygonOffset = !front;
+      m.polygonOffsetFactor = 2;
+      m.polygonOffsetUnits = 2;
+      this.hatchMats.set(key, m);
+    }
+    return m;
+  }
+
   private fillMat(color: string): THREE.MeshBasicMaterial {
     let m = this.fillMats.get(color);
     if (!m) {
@@ -906,10 +937,10 @@ export class SceneSync {
         const m = new THREE.Mesh(glyphGeometry(arr, this.atlas), this.glyphMat());
         m.raycast = () => undefined;
         obj = m;
-      } else if (b.kind === 'fill') {
+      } else if (b.kind === 'fill' || b.kind === 'hatch') {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-        const m = new THREE.Mesh(g, this.fillMat(b.color));
+        const m = new THREE.Mesh(g, b.kind === 'hatch' ? this.hatchMat(b.color, b.level > 0) : this.fillMat(b.color));
         m.raycast = () => undefined;
         obj = m;
       } else {
@@ -1038,7 +1069,17 @@ export class SceneSync {
     return mesh;
   }
 
-  private hatchMesh(e: Extract<Entity, { type: 'HATCH' }>, color: string): THREE.Mesh {
+  /** Triangles (non indexés, coordonnées SCG) d'une hachure pleine. */
+  private hatchTriangles(e: Extract<Entity, { type: 'HATCH' }>): number[] {
+    const { positions, indices } = this.hatchFaces(e);
+    const out = new Array<number>(indices.length * 3);
+    let o = 0;
+    for (const i of indices) (out[o++] = positions[3 * i]!), (out[o++] = positions[3 * i + 1]!), (out[o++] = positions[3 * i + 2]!);
+    return out;
+  }
+
+  /** Contours d'une hachure triangulés (trous compris), sommets en coordonnées SCG. */
+  private hatchFaces(e: Extract<Entity, { type: 'HATCH' }>): { positions: number[]; indices: number[] } {
     const loops = e.boundaries.filter((b) => b.length >= 3);
     const z = loops[0]?.[0]?.z ?? 0;
     const inside = (p: Vec3, loop: Vec3[]) => {
@@ -1065,6 +1106,11 @@ export class SceneSync {
       for (const p of [contour, ...hs].flat()) positions.push(p.x, p.y, z);
       for (const t of tris) indices.push(base + t[0]!, base + t[1]!, base + t[2]!);
     });
+    return { positions, indices };
+  }
+
+  private hatchMesh(e: Extract<Entity, { type: 'HATCH' }>, color: string): THREE.Mesh {
+    const { positions, indices } = this.hatchFaces(e);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setIndex(indices);

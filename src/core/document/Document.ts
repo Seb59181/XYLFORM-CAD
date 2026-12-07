@@ -1086,8 +1086,24 @@ export class DrawingDocument {
   // --- Calques -----------------------------------------------------------------
 
   layer(name: string): LayerDef | undefined {
-    return this.layers.find((l) => l.name === name);
+    // table nom → rang, refaite quand la liste change (gros plans : des centaines de calques
+    // interrogés pour chaque objet à la synchronisation, au survol et à la sélection)
+    const L = this.layers;
+    let c = this.layerCache;
+    if (!c || c.list !== L || c.length !== L.length) {
+      c = this.layerCache = { list: L, length: L.length, index: new Map() };
+      for (let i = L.length - 1; i >= 0; i--) c.index.set(L[i]!.name, i);
+    }
+    const i = c.index.get(name);
+    const l = i === undefined ? undefined : L[i];
+    if (l && l.name === name) return l;
+    // calque renommé ou remplacé sur place : recherche directe, table refaite au prochain appel
+    const found = L.find((k) => k.name === name);
+    if (found || l) this.layerCache = null;
+    return found;
   }
+
+  private layerCache: { list: LayerDef[]; length: number; index: Map<string, number> } | null = null;
 
   /** Entité sélectionnable : calque visible, non gelé, non verrouillé. */
   isPickable(e: Entity): boolean {

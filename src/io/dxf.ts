@@ -31,15 +31,37 @@ export interface DxfImport {
 }
 
 function pairsOf(text: string): Pair[] {
-  const lines = text.split(/\r\n|\r|\n/);
+  // parcours direct du texte (sans découper les millions de lignes d'un grand plan en tableau)
   const out: Pair[] = [];
-  for (let i = 0; i + 1 < lines.length; i += 2) {
-    const code = parseInt(lines[i]!.trim(), 10);
-    if (Number.isNaN(code)) {
-      i -= 1; // ligne parasite : on se resynchronise
-      continue;
+  const n = text.length;
+  let pos = 0;
+  let nextCr = -1; // position du prochain \r (n s'il n'y en a plus)
+  const next = (): string | null => {
+    if (pos >= n) return null;
+    const start = pos;
+    let end = text.indexOf('\n', pos);
+    if (end < 0) end = n;
+    pos = end + 1;
+    // fin de ligne \r\n, ou \r seul (anciens fichiers) : la ligne s'arrête au premier \r
+    if (nextCr < start) {
+      const k = text.indexOf('\r', start);
+      nextCr = k < 0 ? n : k;
     }
-    const v = lines[i + 1]!.trim();
+    const cr = nextCr;
+    if (cr < end) {
+      if (cr < end - 1) pos = cr + 1;
+      return text.slice(start, cr);
+    }
+    return text.slice(start, end);
+  };
+  for (;;) {
+    const a = next();
+    if (a === null) break;
+    const code = parseInt(a.trim(), 10);
+    if (Number.isNaN(code)) continue; // ligne parasite : on se resynchronise
+    const b = next();
+    if (b === null) break;
+    const v = b.trim();
     // caractères hors ASCII des DXF 2000 (\U+XXXX), aussi dans les noms de calques et de blocs
     out.push({ code, value: v.includes('\\U+') ? v.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))) : v });
   }

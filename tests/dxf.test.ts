@@ -111,4 +111,19 @@ describe('DXF', () => {
     expect(r.entities.some((e) => e.type === 'HATCH')).toBe(true);
     expect(r.entities.some((e) => e.type === 'LINE')).toBe(true);
   });
+
+  it('fins de ligne LF, CRLF ou CR seules : même lecture', () => {
+    const doc = new DrawingDocument();
+    doc.addEntity({ type: 'LINE', start: { x: 0, y: 0, z: 0 }, end: { x: 10, y: 5, z: 0 }, layer: 'Contours' });
+    doc.addEntity({ type: 'TEXT', position: { x: 1, y: 2, z: 0 }, height: 2.5, text: 'Prise 16 A', rotation: 0 });
+    doc.addEntity({ type: 'CIRCLE', center: { x: 5, y: 5, z: 0 }, radius: 3, color: '#ff0000' });
+    const lf = writeDxf(doc.all(), doc.layers).replace(/\r\n?/g, '\n');
+    const ref = readDxf(lf);
+    expect(ref.entities.length).toBe(3);
+    for (const variant of [lf.replace(/\n/g, '\r\n'), lf.replace(/\n/g, '\r'), `  ${lf.replace(/\n/g, ' \n')}`]) {
+      const r = readDxf(variant);
+      expect(r.entities).toEqual(ref.entities);
+      expect(r.layers.map((l) => l.name)).toEqual(ref.layers.map((l) => l.name));
+    }
+  });
 });
