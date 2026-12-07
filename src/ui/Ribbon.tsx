@@ -504,6 +504,7 @@ const TABS: Tab[] = [
           { label: 'Lissage', icon: 'loft', cmd: 'LISSAGE' },
           { label: 'Hélice', icon: 'helix', cmd: 'HELICE' },
           { label: 'Texte 3D', icon: 'text3d', cmd: 'TEXTE3D', tip: 'Texte en relief : posé sur le plan de travail, gravé dans une face ou embossé (polices avec accents)' },
+          { label: 'Texte flip', icon: 'text3d', cmd: 'TEXTEFLIP', tip: 'Texte 3D « flip » : un volume qui lit un mot de face et un autre vu de côté, police au choix parmi celles de l’ordinateur' },
         ],
       },
       {

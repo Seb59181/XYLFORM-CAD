@@ -171,6 +171,7 @@ export const MENUS: MenuDef[] = [
       '-',
       { label: 'Texte', cmd: 'TEXTE' },
       { label: 'Texte 3D…', cmd: 'TEXTE3D', only3d: true },
+      { label: 'Texte 3D « flip »…', cmd: 'TEXTEFLIP', only3d: true },
       { label: 'Lumière', cmd: 'LUMIERE', only3d: true },
       { label: 'Liaison (assemblage)', cmd: 'LIAISON', only3d: true },
     ],

@@ -14,6 +14,51 @@ const fsSync = require('fs');
 const path = require('path');
 const updater = require('./updater.cjs');
 const mcp = require('./mcp.cjs');
+const { execFile } = require('child_process');
+
+/**
+ * Polices installées sur l'ordinateur : sous Windows, registre (polices du système et de
+ * l'utilisateur, avec leur nom) ; ailleurs, fichiers des dossiers de polices habituels.
+ */
+async function listFonts() {
+  const out = new Map();
+  const add = (name, file) => {
+    if (!/\.(ttf|otf|ttc|otc)$/i.test(file)) return;
+    if (!out.has(name)) out.set(name, file);
+  };
+  if (process.platform === 'win32') {
+    const winFonts = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts');
+    const query = (key) =>
+      new Promise((resolve) => execFile('reg', ['query', key], { windowsHide: true, maxBuffer: 8 << 20 }, (_err, stdout) => resolve(String(stdout || ''))));
+    for (const key of ['HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts', 'HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts']) {
+      for (const line of (await query(key)).split(/\r?\n/)) {
+        const m = /^\s{2,}(.+?)\s{2,}REG_SZ\s{2,}(.+)$/.exec(line);
+        if (!m) continue;
+        const name = m[1].replace(/\s*\((TrueType|OpenType)\)\s*$/i, '').trim();
+        add(name, path.isAbsolute(m[2]) ? m[2].trim() : path.join(winFonts, m[2].trim()));
+      }
+    }
+  }
+  if (!out.size) {
+    const home = process.env.HOME || process.env.USERPROFILE || '';
+    const dirs = [path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts'), path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Windows', 'Fonts'), '/System/Library/Fonts', '/Library/Fonts', path.join(home, 'Library', 'Fonts'), '/usr/share/fonts', '/usr/local/share/fonts', path.join(home, '.fonts'), path.join(home, '.local', 'share', 'fonts')];
+    const walk = async (d, depth) => {
+      let entries = [];
+      try {
+        entries = await fs.readdir(d, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory() && depth < 3) await walk(p, depth + 1);
+        else if (e.isFile()) add(path.basename(e.name).replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '), p);
+      }
+    };
+    for (const d of dirs) await walk(d, 0);
+  }
+  return [...out].map(([name, file]) => ({ name, file })).sort((a, b) => a.name.localeCompare(b.name));
+}
 
 const NAME = 'Xylform CAD';
 
@@ -186,6 +231,8 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     ipcMain.handle('read-file', async (_e, p) => new Uint8Array(await fs.readFile(p)));
+    // polices installées (texte 3D « flip ») : nom affiché et fichier
+    ipcMain.handle('list-fonts', () => listFonts());
     // dessins récents : signale ceux qui ont été déplacés ou supprimés (date de modification sinon)
     ipcMain.handle('file-stats', async (_e, paths) =>
       Promise.all(
