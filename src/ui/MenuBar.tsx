@@ -68,6 +68,7 @@ export const MENUS: MenuDef[] = [
       },
       { label: 'Nouvelle présentation (mise en page)…', cmd: 'MISEENPAGE', icon: 'layout-page' },
       { label: 'Cartouche des présentations…', cmd: 'CARTOUCHE', icon: 'titleblock' },
+      { label: 'Styles de tracé…', cmd: 'STYLESTRACE' },
       { label: 'Imprimer les présentations…', cmd: 'IMPRIMERPRES', icon: 'printer' },
       { label: 'Imprimer / PDF…', cmd: 'EXPORTPDF' },
       { label: 'Mise en plan', cmd: 'MISEENPLAN', only3d: true },

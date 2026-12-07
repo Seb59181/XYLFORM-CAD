@@ -10,6 +10,8 @@ import type { DrawingSheet, DrawingView, Entity, NewEntity, PaperFormat } from '
 import { bomEntities, bomRows, computeSection, detailEntities, sectionEntities, type SectionGeometry } from '../drawingExtra';
 import { assocRefs, curvePoints, dimensionGeometry, dimensionLabel, entityBBox, hatchSegments, textLayout } from '../../core/entities/geometry';
 import { patternOf } from '../../core/linetypes';
+import { findPlotStyle, plotAppearance, plotStyleNames, screened, type PlotStyle } from '../../core/plotStyles';
+import { underlayEntities } from '../../core/entities/underlay';
 import { writePdf, type PdfItem } from '../../io/pdf';
 import { saveFile } from '../../io/fileAccess';
 import type { AppHost } from '../AppHost';
@@ -400,25 +402,45 @@ const updateViews = cmd('VIEWUPDATE', 'MAJVUES', ['MAJMEP', 'ACTUALISERVUES', 'V
 // Export PDF
 // ---------------------------------------------------------------------------------------------
 
-/** Éléments PDF des entités, dans le repère papier (mm) : p_papier = (p − o) / k. */
-export function pdfItems(app: AppHost, es: Entity[], o: Vec3, k: number, mono: boolean): PdfItem[] {
+/**
+ * Éléments PDF des entités, dans le repère papier (mm) : p_papier = (p − o) / k. `style` : style
+ * de tracé (couleurs, épaisseurs, tramage, calques non imprimés) ; `true` = noir et blanc,
+ * `false` = couleurs. Les copies de blocs et les fonds de plan vectoriels sont imprimés.
+ */
+export function pdfItems(app: AppHost, es: Entity[], o: Vec3, k: number, style: boolean | PlotStyle): PdfItem[] {
+  const st: PlotStyle = typeof style === 'object' ? style : findPlotStyle(app.doc.plotStyles, style ? 'Noir et blanc' : 'Couleurs');
+  // copies de blocs et fonds de plan vectoriels : leurs objets (images et PDF non imprimés ici)
+  const flat: Entity[] = [];
+  const fades = new Map<Entity, number>();
+  for (const e of es) {
+    if (e.type !== 'UNDERLAY') {
+      flat.push(e);
+      continue;
+    }
+    const def = app.doc.underlays[e.ref];
+    if (!def?.entities || def.loaded === false) continue;
+    for (const x of underlayEntities(e, def)) {
+      if (x.type === 'UNDERLAY') continue;
+      // calque de la copie pour les objets du calque 0 du bloc (comme à l'écran)
+      const y = def.kind === 'block' && x.layer === '0' ? ({ ...x, layer: e.layer } as Entity) : x;
+      flat.push(y);
+      if (def.fade > 0) fades.set(y, 100 - def.fade);
+    }
+  }
   const items: PdfItem[] = [];
   // ordre de tracé (ORDRETRACE) : du plus éloigné au plus proche
-  es = drawSorted(es.filter((e) => !(e.type === 'LINE' && e.guide)));
+  es = drawSorted(flat.filter((e) => !(e.type === 'LINE' && e.guide)));
   const P = (p: Vec3): [number, number] => [(p.x - o.x) / k, (p.y - o.y) / k];
-  const colorOf = (e: Entity) => {
-    const c = app.doc.colorOf(e).toLowerCase();
-    if (mono) return '#000000';
-    // blanc / gris très clair (écran sombre) → noir sur papier
-    const v = parseInt(c.slice(1), 16);
-    const lum = 0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255);
-    return lum > 200 ? '#000000' : c;
-  };
+  const ws = st.weightScale ?? 1;
   for (const e of es) {
     if (e.type === '3DSOLID' || e.type === 'UNDERLAY') continue;
     const layer = app.doc.layer(e.layer);
-    const color = colorOf(e);
-    const width = Math.max(0.1, layer?.lineweight ?? 0.25);
+    const look = plotAppearance(st, e.layer, app.doc.colorOf(e), Math.max(0.1, layer?.lineweight ?? 0.25), !!layer?.noPlot);
+    if (!look) continue;
+    let color = look.color;
+    const fade = fades.get(e);
+    if (fade !== undefined) color = screened(color, fade);
+    const width = look.width;
     const dash = layer?.linetype ? patternOf(layer.linetype, 1).map(Math.abs) : undefined;
     if (e.type === 'TEXT') {
       const L = textLayout(e);
@@ -434,7 +456,7 @@ export function pdfItems(app: AppHost, es: Entity[], o: Vec3, k: number, mono: b
       const g = dimensionGeometry(e, app.sysvars.DIMASZ);
       const h = e.textHeight ?? app.sysvars.DIMTXT;
       const lab = dimensionLabel(e, h, app.sysvars.DIMASZ, app.sysvars.DIMDEC);
-      for (const l of [...g.lines, ...lab.lines]) items.push({ kind: 'path', pts: l.map(P), stroke: color, width: 0.18 });
+      for (const l of [...g.lines, ...lab.lines]) items.push({ kind: 'path', pts: l.map(P), stroke: color, width: 0.18 * ws });
       for (const t of g.fills) items.push({ kind: 'path', pts: [...t, t[0]!].map(P), fill: color, width: 0 });
       for (const t of lab.texts) {
         const at = P(t.at);
@@ -445,7 +467,7 @@ export function pdfItems(app: AppHost, es: Entity[], o: Vec3, k: number, mono: b
     if (e.type === 'HATCH') {
       if (e.pattern === 'SOLID' || e.pattern === 'GRADIENT') {
         for (const b of e.boundaries) items.push({ kind: 'path', pts: b.map(P), closed: true, fill: color });
-      } else for (const s of hatchSegments(e.boundaries, e.pattern, e.scale, e.angle)) items.push({ kind: 'path', pts: s.map(P), stroke: color, width: 0.13 });
+      } else for (const s of hatchSegments(e.boundaries, e.pattern, e.scale, e.angle)) items.push({ kind: 'path', pts: s.map(P), stroke: color, width: 0.13 * ws });
       continue;
     }
     for (const pl of curvePoints(e)) items.push({ kind: 'path', pts: pl.map(P), stroke: color, width, dash: dash?.length ? dash : undefined });
@@ -463,7 +485,7 @@ const exportPdf = cmd('EXPORTPDF', 'EXPORTPDF', ['PDF', 'PDFOUT', 'TRACER', 'PLO
   const framed = app.doc.sheets.filter((s) => s.format);
   let o: Vec3, k: number, W: number, H: number, name: string;
   let pool: Entity[] = app.visible().filter((e) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY' && !(e.type === 'LINE' && e.guide));
-  let mono = true;
+  let plot: PlotStyle | boolean = true;
   const layouts = app.doc.layouts;
   if (framed.length || layouts.length) {
     const opts = [
@@ -478,16 +500,17 @@ const exportPdf = cmd('EXPORTPDF', 'EXPORTPDF', ['PDF', 'PDFOUT', 'TRACER', 'PLO
       fields: [
         { key: 'sheet', label: 'Feuille', type: 'select', value: first, options: opts },
         { key: 'paper', label: 'Papier (étendue seulement)', type: 'select', value: 'A3', options: paperOptions() },
-        { key: 'color', label: 'Couleurs', type: 'select', value: 'mono', options: [{ value: 'mono', label: 'Noir et blanc (plan technique)' }, { value: 'color', label: 'Couleurs des calques' }] },
+        { key: 'style', label: 'Style de tracé', type: 'select', value: app.doc.layouts.find((l) => l.id === app.layoutOpen)?.plotStyle ?? 'Noir et blanc', options: plotStyleNames(app.doc.plotStyles).map((n) => ({ value: n, label: n })) },
       ],
       ok: 'Exporter',
     });
     if (!v) return;
-    mono = v.color === 'mono';
+    const chosen = findPlotStyle(app.doc.plotStyles, String(v.style));
+    plot = chosen;
     if (String(v.sheet).startsWith('L:')) {
       // présentation : mise en page complète (vues à l'échelle, cadre, cartouche)
       const id = String(v.sheet).slice(2);
-      const sel = id === '*' ? layouts : layouts.filter((l) => l.id === id).map((l) => ({ ...l, mono }));
+      const sel = id === '*' ? layouts : layouts.filter((l) => l.id === id).map((l) => ({ ...l, plotStyle: chosen.name }));
       const { exportLayoutsPdf } = await import('./layouts');
       const n = await exportLayoutsPdf(app, sel);
       if (n) ctx.print(`PDF de ${sel.length} page(s) enregistré : ${n}.`);
@@ -508,7 +531,7 @@ const exportPdf = cmd('EXPORTPDF', 'EXPORTPDF', ['PDF', 'PDFOUT', 'TRACER', 'PLO
     ({ o, k, W, H, name } = fitExtents(app, pool, r as PaperFormat));
   }
   if (!pool.length) return ctx.print('Rien à imprimer (les solides 3D ne sont pas imprimés : utilisez MISEENPLAN).');
-  const items = pdfItems(app, pool, o!, k!, mono);
+  const items = pdfItems(app, pool, o!, k!, plot);
   const data = writePdf([{ w: W!, h: H!, items }], name!);
   const t = await saveFile(data, { name: `${name!.replace(/[\\/:*?"<>|]/g, '_')}.pdf`, mime: 'application/pdf', description: 'Document PDF', extensions: ['.pdf'] });
   if (t) ctx.print(`PDF ${fmt(W!)} × ${fmt(H!)} mm à l’échelle ${scaleLabel(k!)} : ${pool.length} objet(s), ${t.name}.`);

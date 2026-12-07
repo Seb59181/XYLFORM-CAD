@@ -1367,6 +1367,16 @@ export const ICONS: Record<string, JSX.Element> = {
       <circle cx={24} cy={15} r={1.2} fill="#7ee787" />
     </>
   ),
+  'printer-off': (
+    <>
+      <rect x={9} y={4} width={14} height={8} fill="#f3f5f8" stroke="#9aa6b5" />
+      <rect x={4} y={11} width={24} height={11} rx={2} fill="#4a5363" stroke="#2b323c" />
+      <rect x={9} y={18} width={14} height={10} fill="#ffffff" stroke="#9aa6b5" />
+      <path d="M12 22h8M12 25h6" stroke="#4fa8e8" strokeWidth={1.2} />
+      <circle cx={24} cy={15} r={1.2} fill="#7ee787" />
+      <path d="M5 27L27 5" stroke="#e5484d" strokeWidth={1.8} />
+    </>
+  ),
   'drawing-sheet': (
     <>
       <rect x={2} y={5} width={28} height={22} rx={1} fill="#e8ecf1" stroke="#9aa6b5" />

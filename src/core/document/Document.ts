@@ -7,6 +7,7 @@
  * dans le worker du noyau, ne sont jamais dupliqués).
  */
 import { sanitizeFrame, type NamedUcs, type UcsFrame } from '../ucs';
+import type { PlotStyle } from '../plotStyles';
 import { planDrawOrder, type DrawOrderMove } from '../drawOrder';
 import type { Vec3 } from '../commands/types';
 import type { Affine, DisplayMesh, KernelOp } from '../../kernel/protocol';
@@ -26,6 +27,8 @@ export interface LayerDef {
   lineweight: number;
   /** Type de ligne (continu par défaut). */
   linetype?: Linetype;
+  /** Calque non imprimé (visible à l'écran, absent du PDF et de l'impression). */
+  noPlot?: boolean;
   visible: boolean;
   frozen: boolean;
   locked: boolean;
@@ -343,6 +346,8 @@ export interface PrintLayout {
   titleBlock?: string;
   /** Valeurs propres à cette feuille des attributs du cartouche (par étiquette). */
   fields?: Record<string, string>;
+  /** Style de tracé (STYLESTRACE) ; absent = noir et blanc ou couleurs selon `mono`. */
+  plotStyle?: string;
   /** Noir et blanc (sinon couleurs des calques). */
   mono: boolean;
   viewports: LayoutViewport[];
@@ -516,6 +521,8 @@ export class DrawingDocument {
   namedViews: NamedView[] = [];
   /** SCU nommés (SCU › Enregistrer) et SCU courant (null = SCU général), enregistrés avec le dessin. */
   namedUcs: NamedUcs[] = [];
+  /** Styles de tracé propres au dessin (STYLESTRACE), par nom. */
+  plotStyles: Record<string, PlotStyle> = {};
   ucs: UcsFrame | null = null;
   /** Plans de coupe enregistrés et plan actif (affiché dans la vue). */
   sectionPlanes: SectionPlaneDef[] = [];
@@ -1195,6 +1202,7 @@ export class DrawingDocument {
     namedViews?: NamedView[];
     namedUcs?: NamedUcs[];
     ucs?: UcsFrame | null;
+    plotStyles?: Record<string, PlotStyle>;
     sectionPlanes?: SectionPlaneDef[];
     activeSection?: string | null;
     dimStyles?: Record<string, DimStyleDef>;
@@ -1227,6 +1235,7 @@ export class DrawingDocument {
       return f && u.name ? [{ name: String(u.name), ...f }] : [];
     });
     this.ucs = sanitizeFrame(data.ucs);
+    this.plotStyles = data.plotStyles ?? {};
     this.sectionPlanes = data.sectionPlanes ?? [];
     this.activeSection = data.activeSection && this.sectionPlanes.some((p) => p.id === data.activeSection) ? data.activeSection : null;
     this.dimStyles = { Standard: { name: 'Standard' }, ...(data.dimStyles ?? {}) };

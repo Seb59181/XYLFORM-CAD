@@ -7,7 +7,7 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.10.0 — 7 décembre 2026
 
-Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides.
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides, styles de tracé.
 
 ### Plans 2D plus légers et plus rapides
 - **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
@@ -79,6 +79,12 @@ Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rend
 - **`DEPOUILLE`** : incline des faces d’un angle par rapport à la direction de démoulage, autour d’un plan neutre.
 - **`COPIERFACE`** : copie des faces en surface. **`EDITSOLIDE`** regroupe ces commandes ; onglet Solides › Faces, menu Modifier › Faces de solides.
 - Clic sur les faces d’un même solide (re-clic pour retirer), Entrée pour valider. Chaque édition entre dans l’historique du corps (distance et angles modifiables dans le Navigateur).
+
+### Styles de tracé et impression
+- **`STYLESTRACE`** : trois styles fournis (noir et blanc, couleurs, niveaux de gris) et vos propres styles, enregistrés avec le dessin : mode de couleur, facteur d’épaisseur, tramage général, et par calque « ne pas imprimer », noir, tramé 50 % ou 30 % (existant, fonds), épais, fin, rouge.
+- Chaque présentation choisit son style (éditeur de présentation › Style de tracé) ; l’export PDF le propose aussi.
+- Palette Calques : colonne **Impr.** pour un calque visible à l’écran mais jamais imprimé (aussi écrit et relu dans les DXF/DWG).
+- Correction : les copies de blocs et les fonds de plan DXF/DWG sont maintenant imprimés dans les présentations et le PDF (estompage compris).
 
 ## 1.9.1 — 30 novembre 2026
 

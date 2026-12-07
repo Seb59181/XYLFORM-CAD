@@ -686,6 +686,7 @@ const TABS: Tab[] = [
           { label: 'Cartouche', icon: 'titleblock', cmd: 'CARTOUCHE', tip: 'Cartouche à champs (bloc modifiable) pour les présentations, valeurs par feuille' },
           { label: 'Propriétés', icon: 'list', cmd: 'PROPSDESSIN', tip: 'Titre, projet, client, auteur, indice… qui remplissent le cartouche et les champs' },
           { label: 'Gabarits', icon: 'template', cmd: 'GABARITS', tip: 'Nouveau dessin à partir d’un gabarit ; ENREGGABARIT enregistre le dessin comme gabarit' },
+          { label: 'Styles de tracé', icon: 'printer', cmd: 'STYLESTRACE', tip: 'Noir et blanc, gris, couleurs, ou vos styles : par calque, ne pas imprimer, tramé, noir, épaisseur' },
         ],
       },
       {

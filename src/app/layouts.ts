@@ -11,6 +11,7 @@ import type { Vec3 } from '../core/commands/types';
 import type { DrawingDocument, Entity, LayoutViewport, PaperFormat, PrintLayout, UnderlayDef } from '../core/document/Document';
 import { chainResolvers, expandFields, fieldKey, fieldResolver, hasFields, type FieldResolver } from '../core/fields';
 import { attrDefs, underlayEntities } from '../core/entities/underlay';
+import { findPlotStyle, type PlotStyle } from '../core/plotStyles';
 import { entityBBox } from '../core/entities/geometry';
 import type { HlrCurve } from '../kernel/protocol';
 import { MM_PER_UNIT } from '../io/exporters/PrintPreparation';
@@ -221,21 +222,6 @@ function curvePts(c: HlrCurve): P2[] {
   });
 }
 
-/** Noir et blanc : traits et textes noirs, remplissages en gris selon leur clarté. */
-function toMono(it: PdfItem): PdfItem {
-  if (it.kind === 'text') return { ...it, color: BLACK };
-  if (it.kind === 'clip') return { ...it, items: it.items.map(toMono) };
-  const out = { ...it };
-  if (out.stroke !== undefined) out.stroke = BLACK;
-  if (out.fill !== undefined) {
-    const v = parseInt((out.fill.replace('#', '') + '000000').slice(0, 6), 16);
-    const lum = (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
-    const g = Math.round(255 * (0.55 + 0.4 * lum));
-    out.fill = `#${g.toString(16).padStart(2, '0').repeat(3)}`;
-  }
-  return out;
-}
-
 /** Éléments d'une fenêtre (découpés à son rectangle), en mm papier. */
 export function viewportItems(app: AppHost, layout: PrintLayout, vp: LayoutViewport, opts: { editor?: boolean } = {}): PdfItem[] {
   const { flat } = viewportEntities(app.doc, vp);
@@ -244,7 +230,6 @@ export function viewportItems(app: AppHost, layout: PrintLayout, vp: LayoutViewp
   const toPaper = (u: number, v: number): P2 => [pcx + (u - vp.cx) / k, pcy + (v - vp.cy) / k];
   const inner: PdfItem[] = [];
   const proj = cachedProjection(app.doc, vp);
-  const mono = layout.mono;
   if (proj) {
     // solides projetés : sous les objets 2D en plan, seuls en vue 3D
     const push = (cs: HlrCurve[], width: number, dash?: number[]) => {
@@ -261,8 +246,7 @@ export function viewportItems(app: AppHost, layout: PrintLayout, vp: LayoutViewp
       return !b || (b.max.x >= x0 && b.min.x <= x1 && b.max.y >= y0 && b.min.y <= y1);
     });
     const o = { x: vp.cx - pcx * k, y: vp.cy - pcy * k, z: 0 };
-    const items = pdfItems(app, shown, o, k, false);
-    inner.push(...(mono ? items.map(toMono) : items));
+    inner.push(...pdfItems(app, shown, o, k, layoutPlotStyle(app, layout)));
   }
   const rect: [number, number, number, number] = [vp.x, vp.y, vp.x + vp.w, vp.y + vp.h];
   const out: PdfItem[] = [{ kind: 'clip', rect, items: inner }];
@@ -273,6 +257,11 @@ export function viewportItems(app: AppHost, layout: PrintLayout, vp: LayoutViewp
     out.push({ kind: 'path', pts: [[vp.x, vp.y - 6], [vp.x + Math.min(vp.w, pdfTextWidth(t, 3.2) + 1), vp.y - 6]], stroke: BLACK, width: 0.25 });
   }
   return out;
+}
+
+/** Style de tracé d'une présentation (ancien réglage « noir et blanc » repris par défaut). */
+export function layoutPlotStyle(app: AppHost, l: PrintLayout): PlotStyle {
+  return findPlotStyle(app.doc.plotStyles, l.plotStyle ?? (l.mono ? 'Noir et blanc' : 'Couleurs'));
 }
 
 /** Champs d'une feuille : ceux de la présentation, puis les propriétés du dessin. */
@@ -368,7 +357,7 @@ export function frameItems(app: AppHost, l: PrintLayout, pageNo: string): PdfIte
   // cartouche du dessin (bloc à attributs et champs)
   const def = titleBlockDef(app, l);
   if (def) {
-    items.push(...pdfItems(app, titleBlockEntities(app, l, def, pageNo), { x: 0, y: 0, z: 0 }, 1, l.mono));
+    items.push(...pdfItems(app, titleBlockEntities(app, l, def, pageNo), { x: 0, y: 0, z: 0 }, 1, layoutPlotStyle(app, l)));
     return items;
   }
   // cartouche standard : titre / projet / dessiné par, date, échelle, format, feuille

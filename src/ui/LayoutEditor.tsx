@@ -10,6 +10,7 @@ import { exportLayoutsPdf, printLayouts } from '../app/commands/layouts';
 import { PAPER_GROUPS, paperLabel, paperSize } from '../app/drawing';
 import {
   clearTitleBlock,
+  layoutPlotStyle,
   ensureProjections,
   fitViewport,
   HlrCancelled,
@@ -28,6 +29,7 @@ import type { LayoutViewport, PaperFormat, PrintLayout } from '../core/document/
 import { blockDefs } from '../app/commands/blocks';
 import { createTitleBlock, editDrawingProps, editLayoutFields } from '../app/commands/templates';
 import { TITLE_BLOCK_MODELS } from '../app/titleBlocks';
+import { plotStyleNames } from '../core/plotStyles';
 import { useHost } from './context';
 import { Icon } from './icons';
 
@@ -355,9 +357,20 @@ function PageSettings({ app, layout, patch, remove }: { app: AppHost; layout: Pr
       <label className="le-check">
         <input type="checkbox" checked={layout.frame} onChange={(e) => patch({ frame: e.target.checked })} /> Cadre et cartouche
       </label>
-      <label className="le-check">
-        <input type="checkbox" checked={!layout.mono} onChange={(e) => patch({ mono: !e.target.checked })} /> Couleurs des calques (sinon noir et blanc)
-      </label>
+      <Field label="Style de tracé">
+        <div className="le-row2">
+          <select value={layoutPlotStyle(app, layout).name} onChange={(e) => patch({ plotStyle: e.target.value, mono: e.target.value === 'Noir et blanc' })} title="Couleurs, épaisseurs et tramages du papier ; calques non imprimés">
+            {plotStyleNames(app.doc.plotStyles).map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <button onClick={() => app.run('STYLESTRACE')} title="Créer ou modifier un style de tracé (par calque : couleur, épaisseur, tramage, ne pas imprimer)">
+            Styles…
+          </button>
+        </div>
+      </Field>
       {layout.frame && (
         <>
           <Field label="Cartouche">

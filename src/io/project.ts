@@ -7,6 +7,7 @@
  * même si le fichier source a été déplacé.
  */
 import type { NamedUcs, UcsFrame } from '../core/ucs';
+import type { PlotStyle } from '../core/plotStyles';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Entity, DimStyleDef, DrawingSheet, PrintLayout, Joint, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
 import type { Constraint } from '../core/constraints/types';
@@ -41,6 +42,8 @@ interface ProjectJson {
   /** SCU nommés et SCU courant (Xylform CAD ≥ 1.10). */
   namedUcs?: NamedUcs[];
   ucs?: UcsFrame | null;
+  /** Styles de tracé (Xylform CAD ≥ 1.10). */
+  plotStyles?: Record<string, PlotStyle>;
   sectionPlanes?: SectionPlaneDef[];
   activeSection?: string | null;
   dimStyles?: Record<string, DimStyleDef>;
@@ -107,6 +110,7 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
     ...(doc.namedViews.length ? { namedViews: doc.namedViews } : {}),
     ...(doc.namedUcs.length ? { namedUcs: doc.namedUcs } : {}),
     ...(doc.ucs ? { ucs: doc.ucs } : {}),
+    ...(Object.keys(doc.plotStyles).length ? { plotStyles: doc.plotStyles } : {}),
     ...(doc.sectionPlanes.length ? { sectionPlanes: doc.sectionPlanes, activeSection: doc.activeSection } : {}),
     dimStyles: doc.dimStyles,
     currentDimStyle: doc.currentDimStyle,
@@ -237,6 +241,7 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     namedViews: json.namedViews,
     namedUcs: json.namedUcs,
     ucs: json.ucs,
+    plotStyles: json.plotStyles,
     sectionPlanes: json.sectionPlanes,
     activeSection: json.activeSection,
     dimStyles: json.dimStyles,

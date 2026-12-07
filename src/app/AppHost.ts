@@ -347,7 +347,7 @@ export interface TaskState {
 }
 
 /** Commandes qui laissent l'éditeur de présentation ouvert. */
-const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS']);
+const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS', 'PLOTSTYLE']);
 
 /** Activité sans affichage (tests, scripts sans interface). */
 export const silentBusy = (): BusyHandle => Object.assign(() => undefined, { progress: () => undefined });

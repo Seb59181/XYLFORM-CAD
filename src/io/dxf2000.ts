@@ -298,6 +298,7 @@ export function writeDxf2000(input: Dxf2000Input): string {
     w.i(62, l.visible ? aci : -aci);
     if (aciToHex(aci).toLowerCase() !== l.color.toLowerCase()) w.i(420, trueColor(l.color));
     w.p(6, l.linetype && l.linetype !== 'CONTINUOUS' ? LINETYPES[l.linetype].dxf : 'Continuous');
+    if (l.noPlot) w.i(290, 0);
     w.i(370, lineweight(l.lineweight));
     w.p(390, H.psNormal);
   });
