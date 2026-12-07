@@ -1097,6 +1097,47 @@ export class OccKernel {
     throw new KernelError('Édition de faces inconnue.');
   }
 
+  /**
+   * Réparation de surfaces : couture des faces de plusieurs formes (tolérance `tol`), correction
+   * des défauts, puis solide si la coque est fermée. Les arêtes libres restantes sont comptées.
+   */
+  heal(ids: string[], tol: number): SolidResult {
+    const oc = this.oc;
+    const T = oc.TopAbs_ShapeEnum;
+    const sew = new oc.BRepBuilderAPI_Sewing(tol, true, true, true, false);
+    let faces = 0;
+    for (const id of ids) {
+      const exp = new oc.TopExp_Explorer_2(this.get(id), T.TopAbs_FACE, T.TopAbs_SHAPE);
+      for (; exp.More(); exp.Next()) sew.Add(exp.Current()), faces++;
+      exp.delete();
+    }
+    if (!faces) throw new KernelError('Aucune face à coudre.');
+    sew.Perform(this.progress());
+    let shape = sew.SewedShape();
+    const free = sew.NbFreeEdges();
+    sew.delete();
+    const fix = new oc.ShapeFix_Shape_2(shape);
+    fix.Perform(this.progress());
+    shape = fix.Shape();
+    fix.delete();
+    const warnings: string[] = [];
+    if (free === 0 && this.solidCount(shape) === 0) {
+      const builder = new oc.BRep_Builder();
+      const solid = new oc.TopoDS_Solid();
+      builder.MakeSolid(solid);
+      let shells = 0;
+      const exp = new oc.TopExp_Explorer_2(shape, T.TopAbs_SHELL, T.TopAbs_SHAPE);
+      for (; exp.More(); exp.Next()) builder.Add(solid, exp.Current()), shells++;
+      exp.delete();
+      if (shells) {
+        shape = solid;
+        if (this.volumeOf(shape) < 0) shape = shape.Reversed();
+        warnings.push('Coque fermée : solide créé.');
+      }
+    } else if (free > 0) warnings.push(`${free} arête(s) libre(s) : la surface reste ouverte (SURFRESEAU comble un trou).`);
+    return this.finish(shape, warnings);
+  }
+
   /** Copie de faces en surface (coque ouverte), déplacée de `vector`. */
   copyFaces(shapeId: string, ids: number[], vector: Vec3): SolidResult {
     const oc = this.oc;

@@ -469,6 +469,8 @@ const TABS: Tab[] = [
               { label: 'Enregistrer en GIF', icon: 'present', cmd: ['EXPORTPRESENTATION', 'G'] },
             ],
           },
+          { label: 'Caméra', icon: 'camera', cmd: 'CAMERA', tip: 'Position de l’œil et point visé, enregistrés comme scène en perspective' },
+          { label: 'Animation sur chemin', icon: 'anipath', cmd: 'ANIMCHEMIN', tip: 'Caméra le long d’un chemin : visite d’un bâtiment, tour d’un objet ; aperçu, vidéo ou GIF' },
         ],
       },
       {
@@ -576,6 +578,7 @@ const TABS: Tab[] = [
           { label: 'Balayage', icon: 'sweep', cmd: 'BALAYAGE' },
           { label: 'Lissage', icon: 'loft', cmd: 'LISSAGE' },
           { label: 'Hélice', icon: 'helix', cmd: 'HELICE' },
+          { label: 'Polyligne 3D', icon: 'poly3d', cmd: 'POLY3D', tip: 'Segments entre des points quelconques de l’espace (tuyauteries, chemins de balayage, trajectoires)' },
           { label: 'Texte 3D', icon: 'text3d', cmd: 'TEXTE3D', tip: 'Texte en relief : posé sur le plan de travail, gravé dans une face ou embossé (polices avec accents)' },
           { label: 'Texte flip', icon: 'text3d', cmd: 'TEXTEFLIP', tip: 'Texte 3D « flip » : un volume qui lit un mot de face et un autre vu de côté, police au choix parmi celles de l’ordinateur' },
         ],
@@ -609,6 +612,7 @@ const TABS: Tab[] = [
           { label: 'Coupe', icon: 'slice', cmd: 'COUPE' },
           { label: 'Épaissir', icon: 'thicken', cmd: 'EPAISSIR' },
           { label: 'Convertir en solide', icon: 'convsolid', cmd: 'CONVSOLIDE', tip: 'Corps maillé importé (STL/3MF) → vrai solide : raccords, coque, appuyer/tirer deviennent possibles' },
+          { label: 'Lisser le maillage', icon: 'meshsmooth', cmd: 'LISSERMAILLAGE', tip: 'Subdivision : arrondit un solide ou un corps maillé (formes organiques)' },
         ],
       },
       {
@@ -638,6 +642,8 @@ const TABS: Tab[] = [
         small: [
           { label: 'Extrusion', icon: 'surfextrude', cmd: 'SURFEXTRU' },
           { label: 'Révolution', icon: 'surfrevolve', cmd: 'SURFREVOL' },
+          { label: 'Raccord', icon: 'surfblend', cmd: 'SURFRACCORD', tip: 'Surface entre deux arêtes ou courbes' },
+          { label: 'Coudre / réparer', icon: 'surfheal', cmd: 'SURFREPARER', tip: 'Coud des surfaces voisines et ferme en solide si possible' },
           { label: 'Balayage', icon: 'surfsweep', cmd: 'SURFBALAYAGE' },
           { label: 'Lissage', icon: 'surfloft', cmd: 'SURFLISSAGE' },
         ],
@@ -688,7 +694,10 @@ const TABS: Tab[] = [
           { label: 'Liaison', icon: 'joint', cmd: 'LIAISON', tip: 'Pivot ou glissière entre des corps (charnière, couvercle, tiroir), avec bornes' },
           { label: 'Piloter', icon: 'drivejoint', cmd: 'PILOTER', tip: 'Fait bouger une liaison : valeur, bornes ou animation (aussi par les curseurs du Navigateur)' },
         ],
-        small: [{ label: 'Interférences', icon: 'interfere', cmd: 'INTERFERENCE', tip: 'Détecte les corps qui se chevauchent et crée les volumes communs en rouge' }],
+        small: [
+          { label: 'Contraintes', icon: 'mate', cmd: 'CONTRAINTE3D', tip: 'Plaquer, aligner, axes confondus ou insertion (vis dans un trou) : la première pièce désignée se déplace' },
+          { label: 'Interférences', icon: 'interfere', cmd: 'INTERFERENCE', tip: 'Détecte les corps qui se chevauchent et crée les volumes communs en rouge' },
+        ],
       },
       {
         title: 'Analyse',

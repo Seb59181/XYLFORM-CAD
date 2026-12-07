@@ -7,7 +7,7 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ## 1.10.0 — 7 décembre 2026
 
-Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides, styles de tracé, outils 2D (polylignes, longueurs, murs, contours, nuages), groupes nommés et cycle de sélection, tableaux, tolérances géométriques, échelles d’annotation, coupure et espacement des cotes.
+Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rendu par lancer de rayons lancé à la demande, peintures du mat au laqué, apparence personnalisable, palette de symboles personnelle, formats de papier jusqu'au rouleau de 1200 mm, et texte 3D « flip », enregistrement DWG, texte multiligne, attributs de blocs, gabarits et cartouche à champs, SCU nommés, édition des faces de solides, styles de tracé, outils 2D (polylignes, longueurs, murs, contours, nuages), groupes nommés et cycle de sélection, tableaux, tolérances géométriques, échelles d’annotation, coupure et espacement des cotes, contraintes d’assemblage, polyligne 3D, maillages de subdivision, surfaces de raccord et réparation, caméras et animation sur chemin.
 
 ### Plans 2D plus légers et plus rapides
 - **Textes dessinés par lots** : les textes et les cotes d'un plan ne créent plus une image et un objet chacun ; un plan de plusieurs milliers de textes s'ouvre et se déplace sans à-coups, avec beaucoup moins de mémoire graphique.
@@ -116,6 +116,20 @@ Xylform CAD 1.10.0 : plans 2D bien plus fluides et grille toujours visible, rend
 ### Cotes
 - **`COUPURECOTE`** : interrompt les lignes de cote et d’attache là où elles croisent d’autres objets (automatique, point par point, ou retrait des coupures).
 - **`ESPACECOTE`** : espace régulièrement des cotes parallèles depuis une cote de base, ou les aligne (espacement 0).
+
+### Assemblages
+- **`CONTRAINTE3D`** : place une pièce contre une autre en désignant leurs faces : **Plaquer** (faces l’une contre l’autre, jeu réglable), **Aligner** (même plan), **Axe** (deux cylindres coaxiaux), **Insérer** (vis dans un trou : axe + appui sous tête). La première pièce désignée bouge, avec son groupe. Après une insertion, une liaison pivot peut être créée sur l’axe.
+- Les axes et rayons des trous, alésages et tiges sont reconnus directement sur les faces cylindriques ; un avertissement signale une tige plus grosse que son logement.
+
+### Modélisation 3D
+- **`POLY3D`** : polyligne 3D, segments entre des points quelconques de l’espace (tuyauteries, chemins de balayage, trajectoires de caméra).
+- **`LISSERMAILLAGE`** : maillage de subdivision ; arrondit un solide ou un corps maillé en 1 à 4 niveaux (formes organiques, poignées), résultat en corps maillé léger ou en solide.
+- **`SURFRACCORD`** : surface lisse entre deux arêtes de solides ou deux courbes.
+- **`SURFREPARER`** : coud des surfaces voisines (tolérance réglable), corrige les défauts et ferme en solide quand plus aucun bord n’est ouvert ; sinon indique le nombre d’arêtes libres.
+
+### Caméras et vidéo
+- **`CAMERA`** : position de l’œil (hauteur réglable) et point visé, enregistrés comme scène en perspective (rappel par `VUESNOMMEES`, enchaînement par `PRESENTATION`).
+- **`ANIMCHEMIN`** : la caméra suit un chemin (ligne, polyligne, polyligne 3D, spline, arc, cercle) en regardant devant elle ou vers un point fixe ; aperçu, vidéo WebM ou GIF animé.
 
 ## 1.9.1 — 30 novembre 2026
 

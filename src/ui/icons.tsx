@@ -506,6 +506,57 @@ export const ICONS: Record<string, JSX.Element> = {
       <circle cx={16} cy={16} r={3} fill={A} stroke="none" />
     </>
   ),
+  mate: (
+    <>
+      <path d="M4 18h12v8H4z" fill="#e8f0fb" />
+      <path d="M16 6h12v8H16z" />
+      <path d="M16 14v4" stroke={A} strokeWidth={2} />
+      <path d="M10 15l3-3M22 18l-3 3" stroke={A} />
+    </>
+  ),
+  poly3d: (
+    <>
+      <path d="M4 26l8-6 4-12 12-2" />
+      <path d="M12 20l-3 6M16 8l3 5" strokeDasharray="2 2" />
+      {[[4, 26], [12, 20], [16, 8], [28, 6]].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r={1.6} fill={A} stroke="none" />
+      ))}
+    </>
+  ),
+  meshsmooth: (
+    <>
+      <path d="M5 9h10v10H5z" strokeDasharray="2 1.5" />
+      <path d="M17 18a8 8 0 1 0 0.1 0z" stroke={A} />
+      <path d="M13 14l4 2" />
+    </>
+  ),
+  surfblend: (
+    <>
+      <path d="M3 8l10 2M19 22l10 2" />
+      <path d="M13 10c4 1 4 11 6 12" stroke={A} />
+      <path d="M3 8c3 6 13 13 16 14M13 10c3 6 13 13 16 14" strokeDasharray="2 2" />
+    </>
+  ),
+  surfheal: (
+    <>
+      <path d="M4 22l10-14M18 8l10 14" />
+      <path d="M14 8h4M15 12h2M14 16h4M15 20h2" stroke={A} />
+    </>
+  ),
+  camera: (
+    <>
+      <rect x={4} y={10} width={16} height={12} rx={2} />
+      <path d="M20 14l8-4v12l-8-4z" stroke={A} />
+      <circle cx={10} cy={16} r={2.5} />
+    </>
+  ),
+  anipath: (
+    <>
+      <path d="M4 26c6-14 18-2 24-18" stroke={A} strokeDasharray="3 2" />
+      <rect x={13} y={13} width={8} height={6} rx={1} />
+      <path d="M21 15l3-2v6l-3-2" />
+    </>
+  ),
   table: (
     <>
       <rect x={4} y={6} width={24} height={20} />

@@ -64,6 +64,8 @@ export type KernelOp =
   | { op: 'faceEdit'; shapeId: string; faces: number[]; mode: 'delete' | 'move' | 'rotate' | 'offset' | 'taper'; vector?: Vec3; origin?: Vec3; dir?: Vec3; angleDeg?: number; distance?: number }
   /** Copie de faces : nouvelle surface (coque ouverte), déplacée de `vector`. */
   | { op: 'copyFaces'; shapeId: string; faces: number[]; vector: Vec3 }
+  /** Couture et réparation de surfaces (solide si la coque se ferme). */
+  | { op: 'heal'; shapeIds: string[]; tolerance: number }
   | { op: 'transform'; shapeId: string; matrix: Affine }
   | { op: 'display'; shapeId: string }
   | { op: 'exportMesh'; shapeIds: string[]; linearDeflection: number; angularDeflectionDeg: number }
