@@ -804,12 +804,83 @@ function parseEntities(raws: Raw[], blocks: Map<string, { base: Vec3; raws: Raw[
 
 export function readDxf(text: string, solids?: Map<string, SabMesh>): DxfImport {
   solidMeshes = solids ?? null;
+  const sc = scanDxf(text);
+  const skipped: Record<string, number> = {};
+  const hasModel = sc.model.some((r) => !['VIEWPORT', 'SEQEND', 'VERTEX', 'ATTRIB'].includes(r.type));
+  const entities = sc.found ? parseEntities(hasModel ? sc.model : sc.all.filter((r) => r.type !== 'VIEWPORT'), sc.blocks, skipped) : [];
+  if (sc.found && !hasModel && sc.all.length) skipped['(dessin pris dans l’espace papier)'] = 1;
+  return { entities, layers: sc.layers, skipped, insunits: sc.insunits };
+}
+
+/** Bloc d'une bibliothèque : contenu ramené au point de base, et ses poses dans l'espace objet. */
+export interface DxfLibraryBlock {
+  name: string;
+  /** Objets du bloc (repère du bloc, point de base à l'origine ; blocs imbriqués éclatés). */
+  entities: NewEntity[];
+  /** Calque le plus fréquent des insertions de ce bloc dans l'espace objet. */
+  layer: string;
+  /** Nombre d'insertions dans l'espace objet. */
+  uses: number;
+  /** Position de la première insertion (légende voisine : nom lisible du symbole). */
+  insertAt: Vec3;
+}
+
+export interface DxfLibrary {
+  blocks: DxfLibraryBlock[];
+  layers: LayerDef[];
+  /** Textes de l'espace objet (pour retrouver la légende d'un symbole). */
+  texts: { text: string; at: Vec3; layer: string }[];
+  insunits: number;
+  skipped: Record<string, number>;
+}
+
+/**
+ * Lecture d'un DWG/DXF « bibliothèque de blocs » : chaque bloc posé dans l'espace objet devient
+ * un symbole (son contenu, dans le repère du bloc), avec le calque de ses insertions.
+ */
+export function readDxfLibrary(text: string): DxfLibrary {
+  solidMeshes = null;
+  const sc = scanDxf(text);
+  const skipped: Record<string, number> = {};
+  const uses = new Map<string, { layers: Map<string, number>; n: number; at: Vec3 }>();
+  const texts: DxfLibrary['texts'] = [];
+  for (const r of sc.model) {
+    if (r.type === 'INSERT') {
+      const name = s(r, 2);
+      if (!name || name.startsWith('*')) continue;
+      const u = uses.get(name) ?? { layers: new Map(), n: 0, at: P(f(r, 10), f(r, 20), f(r, 30)) };
+      const l = s(r, 8, '0');
+      u.layers.set(l, (u.layers.get(l) ?? 0) + 1);
+      u.n++;
+      uses.set(name, u);
+    } else if (r.type === 'TEXT' || r.type === 'MTEXT') {
+      const t = String((r.type === 'MTEXT' ? mtextFromRaw(r, 0) : textFromRaw(r, 0)).text ?? '').replace(/\s+/g, ' ').trim();
+      if (t) texts.push({ text: t, at: P(f(r, 10), f(r, 20), f(r, 30)), layer: s(r, 8, '0') });
+    }
+  }
+  const blocks: DxfLibraryBlock[] = [];
+  for (const [name, u] of uses) {
+    const blk = sc.blocks.get(name) ?? sc.blocks.get(name.toUpperCase());
+    if (!blk) continue;
+    const b = blk.base;
+    const m: Affine = [1, 0, 0, -b.x, 0, 1, 0, -b.y, 0, 0, 1, -b.z];
+    const entities = parseEntities(blk.raws, sc.blocks, skipped, 1).map((e) => transformNew(e, m));
+    // calque dominant des poses (le calque 0 en dernier recours)
+    const layer = [...u.layers].sort((a, c) => (a[0] === '0' ? 1 : 0) - (c[0] === '0' ? 1 : 0) || c[1] - a[1])[0]![0];
+    blocks.push({ name, entities, layer, uses: u.n, insertAt: u.at });
+  }
+  return { blocks, layers: sc.layers, texts, insunits: sc.insunits, skipped };
+}
+
+/** Sections d'un DXF : en-tête (unités), calques, blocs, entités. */
+function scanDxf(text: string) {
   const pairs = pairsOf(text);
   const layers: LayerDef[] = [];
   const blocks = new Map<string, { base: Vec3; raws: Raw[] }>();
-  const skipped: Record<string, number> = {};
   let insunits = 4;
-  let entities: NewEntity[] = [];
+  let all: Raw[] = [];
+  let model: Raw[] = [];
+  let found = false;
   textStyles = new Map();
   for (let i = 0; i < pairs.length; i++) {
     const p = pairs[i]!;
@@ -851,16 +922,14 @@ export function readDxf(text: string, solids?: Map<string, SabMesh>): DxfImport 
         } else cur?.raws.push(r);
       }
     } else if (name === 'ENTITIES') {
-      const all = splitEntities(pairs, i + 2, end);
+      all = splitEntities(pairs, i + 2, end);
       // espace objet ; si le dessin n'est que dans l'espace papier (présentation), on prend celui-ci
-      const model = all.filter((r) => !s(r, 67) || s(r, 67) === '0');
-      const hasModel = model.some((r) => !['VIEWPORT', 'SEQEND', 'VERTEX', 'ATTRIB'].includes(r.type));
-      entities = parseEntities(hasModel ? model : all.filter((r) => r.type !== 'VIEWPORT'), blocks, skipped);
-      if (!hasModel && all.length) skipped['(dessin pris dans l’espace papier)'] = 1;
+      model = all.filter((r) => !s(r, 67) || s(r, 67) === '0');
+      found = true;
     }
     i = end;
   }
-  return { entities, layers, skipped, insunits };
+  return { layers, blocks, all, model, found, insunits };
 }
 
 // ===========================================================================

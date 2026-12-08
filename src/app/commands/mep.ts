@@ -16,7 +16,7 @@ import { fitColumns, tableToCsv, type TableData } from '../../core/tables';
 import { baseName, saveFile } from '../../io/fileAccess';
 import type { AppHost, FormField } from '../AppHost';
 import { getKeyword, getPointOrKeyword, kw, pickEntity, selectObjects } from './helpers';
-import { attachOpenings, fromMm, layer, LAYERS, mepCmd, mepObjects, mepOf, refreshWallJoins, toM, toMm, updateDeviceLabel, updateRoomLabel, type Poly } from './mepCommon';
+import { attachOpenings, fromMm, layer, LAYERS, mepCmd, mepObjects, mepOf, refreshWallJoins, toM, toMm, updateDeviceLabel, updateRoomLabel, type Insert, type Poly } from './mepCommon';
 import { placeTable } from './tables';
 
 const fr = (x: number, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toString().replace('.', ',');
@@ -499,6 +499,16 @@ export function mepFields(app: AppHost, e: Entity): FormField[] | null {
 /** Applique les valeurs du formulaire (géométrie redessinée si l'épaisseur, la largeur ou la pente change). */
 export function applyMepFields(app: AppHost, e: Entity, v: Record<string, unknown>): void {
   const m = e.mep;
+  if (m?.kind === 'device' && (e.type === 'POLYLINE' || e.type === 'UNDERLAY')) {
+    const use = String(v.use ?? '').trim();
+    const next = { ...m, device: v.device as typeof m.device, circuit: String(v.circuit ?? '').trim().toUpperCase(), power: Math.max(0, Number(v.power) || 0), ...(use ? { use } : {}) };
+    if (!use) delete next.use;
+    app.doc.transaction('Propriétés métier', () => {
+      app.doc.replaceEntity(e.handle, { mep: next } as Partial<NewEntity>);
+      updateDeviceLabel(app, app.doc.get(e.handle) as Poly | Insert);
+    });
+    return;
+  }
   if (!m || e.type !== 'POLYLINE') return;
   app.doc.transaction('Propriétés métier', () => {
     if (m.kind === 'wall') {
@@ -530,12 +540,6 @@ export function applyMepFields(app: AppHost, e: Entity, v: Record<string, unknow
       const ax = ribbonAxis(e.points);
       const w = fromMm(app, Number(v.width) || 0);
       app.doc.replaceEntity(e.handle, { mep: { ...m, height: fromMm(app, Number(v.height) || toMm(app, m.height)) }, ...(ax && w > 0 ? { points: ribbonOutline(ax.axis, w) } : {}) } as Partial<NewEntity>);
-    } else if (m.kind === 'device') {
-      const use = String(v.use ?? '').trim();
-      const next = { ...m, device: v.device as typeof m.device, circuit: String(v.circuit ?? '').trim().toUpperCase(), power: Math.max(0, Number(v.power) || 0), ...(use ? { use } : {}) };
-      if (!use) delete next.use;
-      app.doc.replaceEntity(e.handle, { mep: next } as Partial<NewEntity>);
-      updateDeviceLabel(app, app.doc.get(e.handle) as Poly);
     }
   });
 }

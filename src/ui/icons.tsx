@@ -2040,6 +2040,15 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M18 9h5M18 14h5M18 19h5M18 24h5" stroke={A} />
     </>
   ),
+  'mep-library': (
+    <>
+      <rect x={4} y={5} width={7} height={22} rx={1} fill={F3} />
+      <rect x={13} y={5} width={7} height={22} rx={1} fill={F2} />
+      <path d="M22 7l5 1.5-5 18.5" fill={F3} />
+      <path d="M6 10h3M15 10h3" stroke={Y} strokeWidth={2} />
+      <path d="M6 22h3M15 22h3" stroke={A} />
+    </>
+  ),
   'mep-props': (
     <>
       <path d="M5 5h22v22H5z" fill={F3} />

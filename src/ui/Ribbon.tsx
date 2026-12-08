@@ -873,6 +873,14 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Bibliothèques',
+        large: [{ label: 'Bibliothèques', icon: 'mep-library', cmd: 'BIBLIO', tip: 'Palette des symboles métier (électricité, CVC) classés par métier puis par type : variantes, favoris, pose libre avec accrochages, hauteur Z, Tab = 90° (BIBLIO)' }],
+        small: [
+          { label: 'Ajouter une bibliothèque', icon: 'import', cmd: 'BIBLIOIMPORT', tip: 'Lit les blocs d’un DWG/DXF (ou un fichier .xlib), les classe par métier et par type, et garde la bibliothèque sur cet ordinateur' },
+          { label: 'Partager une bibliothèque', icon: 'export', cmd: 'BIBLIOEXPORT', tip: 'Enregistre une bibliothèque en fichier .xlib pour un autre poste' },
+        ],
+      },
+      {
         title: 'Maquette et métrés',
         large: [
           { label: 'Maquette 3D', icon: 'mep-model3d', cmd: 'MAQUETTE3D', tip: 'Volumes 3D des murs (avec leurs ouvertures), des tuyaux et des chemins de câbles, régénérés à la demande (MAQUETTE3D)' },

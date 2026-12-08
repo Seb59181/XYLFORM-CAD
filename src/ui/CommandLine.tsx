@@ -2,6 +2,7 @@
  * Ligne de commande flottante : historique, invite avec options cliquables,
  * autocomplétion des commandes et des options, historique des saisies (↑ ↓).
  */
+import { biblioTab } from '../app/commands/biblio';
 import { dynLayout, tabDyn } from '../core/commands/dynInput';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Keyword } from '../core/commands/types';
@@ -90,6 +91,8 @@ export function CommandLine() {
       submit(value);
     } else if (e.key === 'Tab') {
       e.preventDefault();
+      // module métier : Tab tourne de 90° le symbole en cours de pose ou les symboles sélectionnés
+      if (!value.trim() && !e.shiftKey && biblioTab(app)) return;
       // saisie dynamique à deux cases : Tab passe de la longueur à l'angle (ou de X à Y)
       const layout = app.settings.dyn ? dynLayout(spec, app.settings.dynRelative) : null;
       if (layout && (!suggestions.length || /^[\d.\-+(]/.test(value.trim()))) {

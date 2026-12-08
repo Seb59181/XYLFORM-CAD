@@ -17,6 +17,8 @@ import { cmd } from './helpers';
 
 export type Poly = Extract<Entity, { type: 'POLYLINE' }>;
 type Text = Extract<Entity, { type: 'TEXT' }>;
+/** Copie de bloc (symbole de bibliothèque posé). */
+export type Insert = Extract<Entity, { type: 'UNDERLAY' }>;
 
 /** Commande du module métier (masquée tant que le module est désactivé). */
 export const mepCmd = (...args: Parameters<typeof cmd>): CommandDefinition => ({ ...cmd(...args), module: MEP_MODULE });
@@ -56,9 +58,13 @@ export function mepObjects(app: AppHost, all = app.visible()) {
   const openings: { e: Poly; info: OpeningInfo }[] = [];
   const rooms: (RoomInput & { e: Poly })[] = [];
   const pipes: (PipeInput & { e: Poly })[] = [];
-  const devices: (DeviceInput & { e: Poly })[] = [];
+  const devices: (DeviceInput & { e: Poly | Insert })[] = [];
   const trays: { e: Poly; info: TrayInfo }[] = [];
   for (const e of all) {
+    if (e.type === 'UNDERLAY' && e.mep?.kind === 'device') {
+      devices.push({ handle: e.handle, at: e.position, info: e.mep, e });
+      continue;
+    }
     if (e.type !== 'POLYLINE' || !e.mep) continue;
     const m = e.mep;
     if (m.kind === 'wall') {
@@ -154,7 +160,7 @@ export function updateRoomLabel(app: AppHost, room: { handle: string; points: Ve
 export const deviceLabelText = (d: DeviceInfo): string => [d.use, d.circuit].filter(Boolean).join(' ');
 
 /** Crée, met à jour ou supprime l'étiquette d'un appareil (à côté du symbole). */
-export function updateDeviceLabel(app: AppHost, e: Poly): void {
+export function updateDeviceLabel(app: AppHost, e: Poly | Insert): void {
   const d = mepOf(e, 'device');
   if (!d) return;
   const text = deviceLabelText(d);
@@ -162,11 +168,19 @@ export function updateDeviceLabel(app: AppHost, e: Poly): void {
   if (prev && !text) return app.doc.removeEntity(prev.handle);
   if (prev) return app.doc.replaceEntity(prev.handle, { text } as Partial<NewEntity>);
   if (!text) return;
-  const c = symbolCenter(e.points);
+  const pts = e.type === 'POLYLINE' ? e.points : insertCorners(app, e);
+  const c = e.type === 'POLYLINE' ? symbolCenter(pts) : e.position;
   let x1 = -Infinity;
-  for (const p of e.points) x1 = Math.max(x1, p.x);
+  for (const p of pts) x1 = Math.max(x1, p.x);
   const h = labelHeight(app) * 0.8;
   app.addEntity({ type: 'TEXT', position: { x: x1 + h * 0.4, y: c.y, z: c.z }, height: h, text, rotation: 0, align: 'left', valign: 'middle', layer: e.layer, mep: { kind: 'label', of: e.handle } });
+}
+
+/** Coins (dans le dessin) de l'encombrement d'une copie de bloc. */
+function insertCorners(app: AppHost, e: Insert): Vec3[] {
+  const b = app.doc.underlays[e.ref]?.bounds ?? e.bounds;
+  const k = e.scale || 1, c = Math.cos(e.rotation), s = Math.sin(e.rotation);
+  return [[b.min.x, b.min.y], [b.max.x, b.min.y], [b.max.x, b.max.y], [b.min.x, b.max.y]].map(([x, y]) => ({ x: e.position.x + k * (x! * c - y! * s), y: e.position.y + k * (x! * s + y! * c), z: e.position.z }));
 }
 
 export type { WallInfo };
