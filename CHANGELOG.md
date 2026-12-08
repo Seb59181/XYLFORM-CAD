@@ -5,6 +5,26 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.12.0 — 8 décembre 2026
+
+Xylform CAD 1.12.0 : bibliothèques de symboles métier (électricité, CVC) dans une palette classée par métier puis par type, avec variantes, favoris et pose libre. Visibles seulement avec le module métier actif.
+
+### Bibliothèques
+- **Palette Bibliothèques (`BIBLIO`)** : onglets ★ Favoris, Électricité, CVC (chauffage, ventilation, plomberie sanitaire, gaz), Commun ; symboles groupés par type, recherche sur tous les métiers, vignettes dessinées depuis le bloc d'origine (traits, textes, remplissages).
+- **Ajouter une bibliothèque (`BIBLIOIMPORT`)** depuis un DWG ou un DXF de blocs : classement d'après le calque de pose puis le nom, copies d'export d'un même bloc fusionnées, débris et éléments d'exemple écartés, métier modifiable avant l'import. Gardée sur l'ordinateur ; réimporter la met à jour sans perdre les favoris.
+- **Partager (`BIBLIOEXPORT`)** : fichier `.xlib`, relu par `BIBLIOIMPORT`.
+- **Variantes** : les équipements déclinés (puissance, évacuation 3CE ou ventouse, alimentation, diamètre, angle, pose…) forment une seule entrée avec des listes ; la vignette suit la variante choisie.
+
+### Pose
+- **Symboles identiques au fichier** : le bloc d'origine est posé sous son nom, sur son calque (ou sur le calque choisi), aux unités du dessin.
+- **Pose libre** avec les accrochages aux objets, plusieurs poses à la suite (Entrée pour terminer) ; options Rotation, HauteurZ, Échelle.
+- **Hauteur Z** proposée selon l'équipement (prise 300 mm, interrupteur 1 100 mm, applique 2 000 mm, plafonnier 2 500 mm, chaudière 1 500 mm…), modifiable.
+- **Tab = +90°** à chaque appui : pendant la pose, et sur les symboles sélectionnés (annulable).
+- **Favoris** : symbole et réglages (variante, hauteur, échelle, rotation), renommables et rangés ; **derniers posés** repris en un clic.
+- Les prises, points lumineux, interrupteurs et tableaux posés depuis une bibliothèque sont des appareils pour `CIRCUIT`, `CIRCUITS`, `METRES` et la section Métier des Propriétés.
+
+---
+
 ## 1.11.0 — 7 décembre 2026
 
 Xylform CAD 1.11.0 : module métier optionnel pour le génie climatique, la plomberie et l'électricité du bâtiment. Il s'active dans les Options ; désactivé, rien n'en est visible.

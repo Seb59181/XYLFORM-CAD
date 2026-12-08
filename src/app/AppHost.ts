@@ -55,7 +55,7 @@ export interface DocTab {
   /** Désabonnement du document. */
   off(): void;
 }
-export type PanelName = 'properties' | 'layers' | 'params' | 'underlays' | 'browser' | 'parts' | 'symbols';
+export type PanelName = 'properties' | 'layers' | 'params' | 'underlays' | 'browser' | 'parts' | 'symbols' | 'biblio';
 
 export interface Settings {
   grid: boolean;

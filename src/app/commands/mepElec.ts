@@ -10,7 +10,7 @@ import type { DeviceInfo, DeviceType } from '../../core/mep/types';
 import type { NewEntity } from '../../core/document/Document';
 import { getAngle, getDistance, getKeyword, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
 import type { AppHost } from '../AppHost';
-import { fromMm, labelHeight, layer, LAYERS, mepCmd, mepObjects, mepOf, toM, updateDeviceLabel, type Poly } from './mepCommon';
+import { fromMm, labelHeight, layer, LAYERS, mepCmd, mepObjects, mepOf, toM, updateDeviceLabel, type Insert, type Poly } from './mepCommon';
 import { makeTable, outputTable } from './mep';
 
 const fr = (x: number, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toString().replace('.', ',');
@@ -75,7 +75,7 @@ const device = mepCmd('MEPDEVICE', 'APPAREIL', ['APPAREILELEC', 'ELEC'], 'Appare
     const info: DeviceInfo = { kind: 'device', device: t, circuit: meta.circuit ? (devSet.circuit[ck] ?? '') : '', power: devSet.power[t] ?? meta.power, ...(devSet.use[t] && (t === 'socket20' || t === 'waterHeater') ? { use: devSet.use[t] } : {}) };
     app.doc.transaction('Appareil', () => {
       const h = app.addEntity({ type: 'POLYLINE', points: s.points, bulges: s.bulges, closed: s.closed, layer: layer(app, LAYERS.elec), mep: info });
-      updateDeviceLabel(app, app.doc.get(h) as Poly);
+      updateDeviceLabel(app, app.doc.get(h) as Poly | Insert);
     });
     n++;
   }
@@ -92,7 +92,7 @@ const circuit = mepCmd('MEPCIRCUIT', 'CIRCUIT', ['AFFECTERCIRCUIT'], 'Range des 
       for (const [h, name] of map) {
         const d = all.devices.find((x) => x.handle === h)!;
         app.doc.replaceEntity(h, { mep: { ...d.info, circuit: name } } as Partial<NewEntity>);
-        updateDeviceLabel(app, app.doc.get(h) as Poly);
+        updateDeviceLabel(app, app.doc.get(h) as Poly | Insert);
       }
     });
     ctx.print(`${map.size} appareil(s) affecté(s) sur ${new Set(map.values()).size} circuit(s).`);
@@ -105,7 +105,7 @@ const circuit = mepCmd('MEPCIRCUIT', 'CIRCUIT', ['AFFECTERCIRCUIT'], 'Range des 
     for (const h of hs) {
       const d = mepOf(app.doc.get(h), 'device')!;
       app.doc.replaceEntity(h, { mep: { ...d, circuit: name } } as Partial<NewEntity>);
-      updateDeviceLabel(app, app.doc.get(h) as Poly);
+      updateDeviceLabel(app, app.doc.get(h) as Poly | Insert);
     }
   });
   ctx.print(`${hs.length} appareil(s) sur ${name || 'aucun circuit'}.`);

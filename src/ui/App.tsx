@@ -16,6 +16,8 @@ import { PropertiesPanel } from './panels/Properties';
 import { UnderlaysPanel } from './panels/Underlays';
 import { PartsPanel } from './panels/Parts';
 import { SymbolsPanel } from './panels/Symbols';
+import { BiblioPanel } from './panels/Biblio';
+import { biblioTab } from '../app/commands/biblio';
 import { Ribbon } from './Ribbon';
 import { MenuBar } from './MenuBar';
 import { DocTabs, StartPage, closeFromUi, switchTo } from './DocTabs';
@@ -158,6 +160,7 @@ function TitleBar() {
         {panel('browser', 'browser', 'Navigateur : corps, esquisses, fonds de plan')}
         {panel('parts', 'parts', 'Bibliothèque de pièces (vis, écrous, tubes, profilés, boîtes)')}
         {panel('symbols', 'block', 'Symboles : votre bibliothèque de blocs rangés en groupes')}
+        {!!app.settings.metier && panel('biblio', 'mep-library', 'Bibliothèques métier : symboles électricité et CVC, favoris (BIBLIO)')}
         <button className="tb-btn" title={app.settings.uiTheme === 'light' ? 'Barres en thème sombre' : 'Barres en thème clair'} onClick={() => app.set('uiTheme', app.settings.uiTheme === 'light' ? 'dark' : 'light')}>
           <Icon name={app.settings.uiTheme === 'light' ? 'moon' : 'sun'} size={18} />
         </button>
@@ -179,6 +182,7 @@ const PANELS: { id: PanelName; label: string }[] = [
   { id: 'browser', label: 'Navigateur' },
   { id: 'parts', label: 'Pièces' },
   { id: 'symbols', label: 'Symboles' },
+  { id: 'biblio', label: 'Bibliothèques' },
 ];
 
 interface PaletteLayout {
@@ -315,7 +319,7 @@ function Palette() {
         title={layout.floating ? 'Glisser pour déplacer — double-clic pour ancrer à droite' : 'Double-clic pour détacher la palette'}
       >
         {layout.floating && <span className="pal-grip" aria-hidden />}
-        {PANELS.filter((p) => !(p.id === 'properties' && app.settings.propsFloating)).map((p) => (
+        {PANELS.filter((p) => !(p.id === 'properties' && app.settings.propsFloating) && (p.id !== 'biblio' || !!app.settings.metier)).map((p) => (
           <button key={p.id} className={panel === p.id ? 'on' : ''} title={p.label} onClick={() => app.set('panel', p.id)}>
             {p.label}
           </button>
@@ -341,6 +345,7 @@ function Palette() {
         {panel === 'browser' && <BrowserPanel />}
         {panel === 'parts' && <PartsPanel />}
         {panel === 'symbols' && <SymbolsPanel />}
+        {panel === 'biblio' && !!app.settings.metier && <BiblioPanel />}
       </div>
     </aside>
   );
@@ -566,6 +571,11 @@ function useGlobalKeys(app: AppHost, holder: { current: { escape(): boolean } | 
         return;
       }
       if (cmd) return; // la ligne de commande gère Entrée, Espace, flèches…
+      // Tab : rotation de 90° du symbole en cours de pose ou des symboles sélectionnés (module métier)
+      if (e.key === 'Tab' && !e.altKey && !e.shiftKey && biblioTab(app)) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'Delete' && app.selection.size && proc.isIdle) {
         e.preventDefault();
         app.run('EFFACER');

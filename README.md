@@ -268,6 +268,27 @@ apparaissent ; décoché, rien n'en est visible.
 Les valeurs climatiques et les règles électriques sont des valeurs usuelles résumées : elles ne
 remplacent pas les textes des normes pour un dossier réel.
 
+### Bibliothèques de symboles métier (1.12.0)
+
+Avec le module métier actif, la palette **Bibliothèques** (`BIBLIO`, bouton de la barre de titre ou
+onglet Métier du ruban) range vos symboles d'électricité et de CVC par métier puis par type.
+
+1. **Ajouter une bibliothèque** (`BIBLIOIMPORT`) : choisissez un DWG ou un DXF qui contient vos blocs
+   posés dans l'espace objet. Les blocs sont classés d'après le calque où ils sont posés (codes
+   chauffage, ventilation, sanitaire, gaz, électricité courants forts et faibles…) puis d'après leur
+   nom ; les copies d'export d'un même bloc sont fusionnées et les débris écartés. Vous pouvez
+   changer le métier proposé avant d'importer. La bibliothèque est gardée sur l'ordinateur, pas dans
+   le dépôt ni dans les dessins ; `BIBLIOEXPORT` la partage en fichier `.xlib`.
+2. Les variantes d'un même équipement (puissance, évacuation, alimentation, diamètre, pose…) forment
+   une seule entrée avec des listes ; le symbole posé est le bloc d'origine, identique au fichier
+   (traits, textes, remplissages).
+3. **Pose libre** avec les accrochages aux objets ; **Hauteur Z** au-dessus du point cliqué pour la
+   3D ; **Tab** tourne de 90° à chaque appui, pendant la pose ou sur les symboles sélectionnés.
+4. **★** garde un symbole avec ses réglages (variante, hauteur, échelle, rotation) dans les
+   **Favoris** ; les derniers symboles posés sont repris en un clic.
+5. Les prises, points lumineux, interrupteurs et tableaux posés depuis une bibliothèque comptent
+   dans `CIRCUITS`, `CIRCUIT` et `METRES`.
+
 ### Menu du clic droit long
 
 Répéter, Commandes récentes ›, Effacer / Déplacer / Copier / Échelle / Pivoter /
