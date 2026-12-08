@@ -11,6 +11,7 @@ Xylform CAD 1.11.1 : correctif de la grille.
 
 ### Correction
 - **La grille ne s'affichait plus** sur certains plans importés (DWG/DXF) dont des objets ne sont pas à Z = 0 : après un zoom étendu, la vue était centrée à l'altitude moyenne du dessin et la grille, restée dans le plan XY, était estompée ou coupée. Son fondu et les plans de découpe de la vue se calculent maintenant par rapport au plan de la grille.
+- **Grille sur fond noir** : une couleur de grille trop proche du fond (grille noire sur fond noir…) est remplacée par la teinte automatique, et la teinte automatique est plus claire sur un fond noir.
 
 ---
 

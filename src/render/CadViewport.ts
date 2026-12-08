@@ -416,8 +416,11 @@ export class CadViewport {
     const bg = new THREE.Color(this.technical ? TECH_BACKGROUND : this.look.background);
     const light = bg.getHSL({ h: 0, s: 0, l: 0 }).l > 0.55;
     let minor: THREE.Color, major: THREE.Color;
-    if (this.look.grid && !this.technical) {
-      major = new THREE.Color(this.look.grid);
+    // couleur choisie trop proche du fond (grille noire sur fond noir…) : teinte automatique
+    const chosen = this.look.grid && !this.technical ? new THREE.Color(this.look.grid) : null;
+    const lum = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    if (chosen && Math.abs(lum(chosen) - lum(bg)) >= 0.02) {
+      major = chosen;
       minor = major.clone().lerp(bg, 0.35);
     } else if (light) {
       minor = new THREE.Color(0xd3d7dc);
@@ -425,8 +428,8 @@ export class CadViewport {
     } else {
       // fond sombre (noir compris) : lignes assez claires pour rester visibles
       const l = bg.getHSL({ h: 0, s: 0, l: 0 }).l;
-      minor = new THREE.Color(0x3a4350).offsetHSL(0, 0, l < 0.08 ? 0.04 : 0);
-      major = new THREE.Color(0x56616f).offsetHSL(0, 0, l < 0.08 ? 0.06 : 0);
+      minor = new THREE.Color(0x3a4350).offsetHSL(0, 0, l < 0.08 ? 0.08 : 0);
+      major = new THREE.Color(0x56616f).offsetHSL(0, 0, l < 0.08 ? 0.1 : 0);
     }
     this.grid.setAppearance(minor, major, this.look.intensity / 100);
   }
