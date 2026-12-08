@@ -54,3 +54,23 @@ describe('lecture DXF', () => {
     expect(last.start.x).toBe(19999);
   });
 });
+
+describe('grille', () => {
+  it('fondu mesuré jusqu’au plan de la grille, même si la cible est à une autre altitude', async () => {
+    const THREE = await import('three');
+    const { AdaptiveGrid } = await import('../src/render/AdaptiveGrid');
+    const frame = new THREE.Group();
+    const grid = new AdaptiveGrid();
+    frame.add(grid);
+    const cam = new THREE.OrthographicCamera(-150, 150, 150, -150, -1e7, 1e7);
+    for (const tz of [0, 1e5, -2e5]) {
+      cam.position.set(10, 20, tz + 500);
+      cam.lookAt(10, 20, tz);
+      cam.updateMatrixWorld();
+      grid.update(cam, new THREE.Vector3(10, 20, tz));
+      expect(grid.planeDepth).toBeCloseTo(tz + 500, 6);
+      // vue de 300 de haut : la grille est vue à cette distance, quelle que soit l'altitude de la cible
+      expect(grid.material.uniforms.uShift!.value + 0).toBeCloseTo(tz + 500 - 300, 6);
+    }
+  });
+});
