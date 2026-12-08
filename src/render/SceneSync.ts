@@ -219,7 +219,7 @@ export class SceneSync {
       }),
     );
     vp.setTechnical(app.settings.visualStyle === 'technical');
-    vp.setRenderMode(isRenderStyle(app.settings.visualStyle), app.settings.visualStyle === 'photo');
+    this.applyRenderMode();
     this.sync();
   }
 
@@ -422,11 +422,22 @@ export class SceneSync {
   }
 
   /** Lumières et ambiance du dessin vers la vue (+ repères des lampes dans l'espace 3D). */
+  /**
+   * Styles Rendu et Photoréaliste (ombres, éclairage, sans grille) : réservés à l'espace 3D. Un
+   * plan 2D reste dessiné à plat, avec sa grille, même si l'un d'eux a été choisi en 3D.
+   */
+  private applyRenderMode(): void {
+    const style = this.app.settings.visualStyle;
+    const on = isRenderStyle(style) && this.app.settings.workspace !== '2d';
+    this.vp.setRenderMode(on, on && style === 'photo');
+  }
+
   private syncRenderSetup(): void {
     const doc = this.app.doc;
     const key = [doc, doc.lights, doc.renderEnv, this.app.settings.workspace, this.app.settings.visualStyle];
     if (key.length === this.renderKey.length && key.every((k, i) => k === this.renderKey[i])) return;
     this.renderKey = key;
+    this.applyRenderMode();
     this.vp.setRenderSetup(doc.lights, doc.renderEnv);
     this.drawLightMarkers(doc.lights);
   }
@@ -504,7 +515,7 @@ export class SceneSync {
     this.style++;
     this.syncedDoc = null;
     this.vp.setTechnical(this.app.settings.visualStyle === 'technical');
-    this.vp.setRenderMode(isRenderStyle(this.app.settings.visualStyle), this.app.settings.visualStyle === 'photo');
+    this.applyRenderMode();
     this.renderKey = [];
     for (const m of this.meshMats.values()) m.dispose();
     this.meshMats.clear();

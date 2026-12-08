@@ -5,6 +5,15 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.12.1 — 8 décembre 2026
+
+Xylform CAD 1.12.1 : correctif de la vue 2D.
+
+### Correction
+- **Grille absente en 2D** : quand le style Rendu ou Photoréaliste avait été choisi dans l'espace 3D, il restait appliqué au plan 2D (éclairage, ombres et pas de grille). L'espace 2D dessine maintenant toujours à plat, avec sa grille ; le style choisi revient en passant en 3D.
+
+---
+
 ## 1.12.0 — 8 décembre 2026
 
 Xylform CAD 1.12.0 : bibliothèques de symboles métier (électricité, CVC) dans une palette classée par métier puis par type, avec variantes, favoris et pose libre. Visibles seulement avec le module métier actif.
