@@ -579,6 +579,7 @@ export const MENUS: MenuDef[] = [
     label: 'Aide',
     items: [
       { label: 'Aide et liste des commandes', action: (app) => app.ui.showHelp(), shortcut: 'F1', icon: 'help' },
+      { label: 'Poser une question…', action: (app) => app.ui.showHelp('') },
       { label: 'Quoi de neuf', cmd: 'QUOIDENEUF' },
       { label: 'Rechercher les mises à jour', cmd: 'MISEAJOUR' },
       '-',

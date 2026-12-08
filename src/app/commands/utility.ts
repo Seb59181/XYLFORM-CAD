@@ -227,6 +227,11 @@ const customize = cmd('CUSTOMIZE', 'PERSONNALISER', ['CUI', 'RACCOURCIS', 'PERSO
 
 const help = cmd('HELP', 'AIDE', ['?'], 'Aide et liste des commandes', async (_ctx, app) => app.ui.showHelp(), { transparent: true });
 
+const question = cmd('ASKHELP', 'QUESTION', ['QUESTIONS', 'DEMANDER', 'AIDEQ'], 'Aide par questions : tapez votre question en français (ex. « comment faire un trou »), la réponse s’affiche avec les commandes à lancer', async (ctx, app) => {
+  const q = (await getString(ctx, 'Votre question (ex. : comment exporter en STL)'))?.trim();
+  app.ui.showHelp(q ?? '');
+}, { transparent: true });
+
 const layerCurrent = cmd('LAYMCUR', 'CALCOURANT', ['LAYMCUR'], 'Rend courant le calque de l’objet désigné', async (ctx, app) => {
   const { e } = await pickRequired(ctx, 'Choisissez un objet dont le calque deviendra courant');
   app.doc.setCurrentLayer(e.layer);
@@ -648,6 +653,7 @@ export const utilityCommands: CommandDefinition[] = [
   layer,
   properties,
   help,
+  question,
   layerCurrent,
   purge,
   osnap,

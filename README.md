@@ -121,6 +121,7 @@ Version autonome (sans serveur de développement) : `npm.cmd run build` puis `np
 | Mettre un plan en fond | `ATTACHER` (ou onglet **Insertion › Attacher**) : DWG, DXF, PDF ou image, puis point d'insertion, échelle, rotation |
 | Gérer les fonds de plan | `REFEXT` ou l'icône en haut à droite : charger/décharger, recharger, estomper, calques du fond, lier, détacher |
 | Trouver une commande | `F1` (liste filtrable de toutes les commandes et raccourcis) |
+| Poser une question | `F1` puis tapez votre question (« comment faire un trou ? »), ou `QUESTION` : la réponse s'affiche avec les commandes à lancer et où les trouver (hors ligne, 1.13) |
 
 Navigation : molette = zoom au curseur, bouton du milieu = panoramique, Maj + bouton du milieu = orbite,
 double-clic molette = zoom étendu, cube de vue en haut à droite (clic sur une face, une arête ou un coin,

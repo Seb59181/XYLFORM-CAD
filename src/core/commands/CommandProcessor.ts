@@ -31,6 +31,8 @@ export interface CommandProcessorEvents {
   print?(line: string): void;
   /** Plus aucune commande active : affichage de "Commande:". */
   idle?(): void;
+  /** Saisie qui n'est pas une commande (suggestions de l'aide). */
+  unknown?(text: string): void;
   commandStart?(def: CommandDefinition): void;
   commandEnd?(def: CommandDefinition, status: 'done' | 'cancelled' | 'error'): void;
 }
@@ -117,6 +119,7 @@ export class CommandProcessor {
       const resolved = this.registry.resolve(trimmed);
       if (!resolved) {
         const r = refuse(`Commande inconnue "${trimmed.toUpperCase()}". Appuyez sur F1 pour obtenir de l'aide.`);
+        this.events.unknown?.(trimmed);
         this.events.idle?.();
         return r;
       }
