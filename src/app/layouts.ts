@@ -12,7 +12,7 @@ import type { DrawingDocument, Entity, LayoutViewport, PaperFormat, PrintLayout,
 import { chainResolvers, expandFields, fieldKey, fieldResolver, hasFields, type FieldResolver } from '../core/fields';
 import { attrDefs, underlayEntities } from '../core/entities/underlay';
 import { findPlotStyle, type PlotStyle } from '../core/plotStyles';
-import { entityBBox } from '../core/entities/geometry';
+import { curvePoints, entityBBox } from '../core/entities/geometry';
 import type { HlrCurve } from '../kernel/protocol';
 import { MM_PER_UNIT } from '../io/exporters/PrintPreparation';
 import type { PdfItem, PdfPage } from '../io/pdf';
@@ -64,6 +64,7 @@ export const VIEW_LABEL: Record<LayoutViewport['view'], string> = {
   top: 'Dessus (3D)',
   bottom: 'Dessous',
   iso: 'Isométrique',
+  custom: 'Vue de l’écran',
 };
 
 /** mm réels par unité du dessin ($INSUNITS). */
@@ -95,7 +96,14 @@ export function layoutArea(l: Pick<PrintLayout, 'format' | 'landscape' | 'frame'
 // Contenu d'une fenêtre
 // ---------------------------------------------------------------------------------------------
 
-const dirOf = (v: LayoutViewport['view']) => VIEWS[(v === 'plan' ? 'top' : v) as ViewKind];
+/** Direction (vers l'observateur) et axe horizontal d'une fenêtre. */
+export function dirOf(vp: Pick<LayoutViewport, 'view' | 'dir' | 'xDir'>): { dir: Vec3; xDir: Vec3 } {
+  if (vp.view === 'custom' && vp.dir && vp.xDir) return { dir: vp.dir, xDir: vp.xDir };
+  return VIEWS[(vp.view === 'plan' || vp.view === 'custom' ? 'top' : vp.view) as ViewKind];
+}
+
+/** Lignes cachées calculées pour cette fenêtre (jamais en plan ni en isométrique). */
+const wantsHidden = (vp: LayoutViewport) => vp.view !== 'plan' && vp.view !== 'iso' && !!vp.hidden;
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
 const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 
@@ -112,18 +120,40 @@ export function viewportEntities(doc: DrawingDocument, vp: LayoutViewport): { fl
   return { flat, solids };
 }
 
+/** Objets 2D tracés en vue 3D : courbes projetées sur le plan de la vue (textes et cotes exclus). */
+const PROJECTED = new Set<Entity['type']>(['LINE', 'CIRCLE', 'ARC', 'POLYLINE', 'ELLIPSE', 'SPLINE', 'HELIX']);
+
+/**
+ * Objets 2D d'une fenêtre en vue 3D (isométrique, façade, vue de l'écran), projetés en
+ * polylignes dans le repère de la vue (u, v) : ils gardent calque, couleur et type de ligne.
+ */
+export function projectedFlat(flat: Entity[], vp: Pick<LayoutViewport, 'view' | 'dir' | 'xDir'>): Entity[] {
+  const { dir, xDir } = dirOf(vp);
+  const yDir = cross(dir, xDir);
+  const out: Entity[] = [];
+  for (const e of flat) {
+    if (!PROJECTED.has(e.type)) continue;
+    for (const pts of curvePoints(e)) {
+      if (pts.length < 2) continue;
+      const { type: _t, handle, ...style } = e as Entity & Record<string, unknown>;
+      const keep = Object.fromEntries(Object.entries(style).filter(([k]) => ['layer', 'color', 'linetype', 'linetypeScale', 'lineweight', 'order'].includes(k)));
+      out.push({ ...keep, type: 'POLYLINE', handle, points: pts.map((p) => ({ x: dot(p, xDir), y: dot(p, yDir), z: 0 })), closed: false } as unknown as Entity);
+    }
+  }
+  return out;
+}
+
 /** Emprise du contenu d'une fenêtre dans le repère de sa vue (pour le cadrage). */
 export function contentExtent(doc: DrawingDocument, vp: LayoutViewport): { x0: number; y0: number; x1: number; y1: number } | null {
   const { flat, solids } = viewportEntities(doc, vp);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (u: number, v: number) => ((x0 = Math.min(x0, u)), (y0 = Math.min(y0, v)), (x1 = Math.max(x1, u)), (y1 = Math.max(y1, v)));
-  const { dir, xDir } = dirOf(vp.view);
+  const { dir, xDir } = dirOf(vp);
   const yDir = cross(dir, xDir);
-  if (vp.view === 'plan')
-    for (const e of flat) {
-      const b = entityBBox(e);
-      if (b) add(b.min.x, b.min.y), add(b.max.x, b.max.y);
-    }
+  for (const e of vp.view === 'plan' ? flat : projectedFlat(flat, vp)) {
+    const b = entityBBox(e);
+    if (b) add(b.min.x, b.min.y), add(b.max.x, b.max.y);
+  }
   if (vp.view !== 'plan' || vp.solids !== false)
     for (const s of solids) {
       const b = s.display.bbox;
@@ -154,7 +184,9 @@ export function fitViewport(app: AppHost, vp: LayoutViewport): LayoutViewport {
 const cache = new WeakMap<DrawingDocument, Map<string, ViewGeometry>>();
 
 function projectionKey(vp: LayoutViewport, solids: Solid3D[]): string {
-  return `${vp.view}|${vp.view === 'plan' ? 'v' : vp.hidden ? 'h' : 'v'}|${solids.map((s) => `${s.handle}:${s.shapeId}:${s.display.positions.length}`).join(',')}`;
+  const d = vp.view === 'custom' ? dirOf(vp) : null;
+  const dk = d ? `${[d.dir.x, d.dir.y, d.dir.z, d.xDir.x, d.xDir.y, d.xDir.z].map((v) => v.toFixed(6)).join(',')}` : '';
+  return `${vp.view}${dk}|${wantsHidden(vp) ? 'h' : 'v'}|${solids.map((s) => `${s.handle}:${s.shapeId}:${s.display.positions.length}`).join(',')}`;
 }
 
 function needsProjection(vp: LayoutViewport, solids: Solid3D[]): boolean {
@@ -183,7 +215,7 @@ export async function ensureProjections(app: AppHost, vps: LayoutViewport[], opt
   const unique = [...new Map(todo.map((t) => [projectionKey(t.vp, t.solids), t])).values()];
   for (const [i, { vp, solids }] of unique.entries()) {
     if (opts.signal?.aborted) throw new HlrCancelled();
-    const { dir, xDir } = dirOf(vp.view);
+    const { dir, xDir } = dirOf(vp);
     const msg = `Présentation : vue ${VIEW_LABEL[vp.view].toLowerCase()} (${i + 1}/${unique.length})…`;
     opts.progress?.(i / unique.length, msg);
     const g = await computeView(
@@ -191,7 +223,7 @@ export async function ensureProjections(app: AppHost, vps: LayoutViewport[], opt
       solids.map((s) => s.handle),
       dir,
       xDir,
-      { hidden: vp.view !== 'plan' && vp.view !== 'iso' && !!vp.hidden, smooth: false, axes: false, ext: 0, signal: opts.signal, progress: (f) => opts.progress?.((i + f) / unique.length) },
+      { hidden: wantsHidden(vp), smooth: false, axes: false, ext: 0, signal: opts.signal, progress: (f) => opts.progress?.((i + f) / unique.length) },
     );
     map.set(projectionKey(vp, solids), g);
   }
@@ -240,10 +272,11 @@ export function viewportItems(app: AppHost, layout: PrintLayout, vp: LayoutViewp
     push(proj.hidden, 0.18, [2, 1]);
     push(proj.visible, vp.view === 'plan' ? 0.25 : 0.35);
   }
-  if (vp.view === 'plan' && flat.length) {
+  const flat2d = vp.view === 'plan' ? flat : projectedFlat(flat, vp);
+  if (flat2d.length) {
     // objets 2D : seuls ceux qui touchent la fenêtre (gros plans)
     const x0 = vp.cx - (vp.w / 2) * k, x1 = vp.cx + (vp.w / 2) * k, y0 = vp.cy - (vp.h / 2) * k, y1 = vp.cy + (vp.h / 2) * k;
-    const shown = flat.filter((e) => {
+    const shown = flat2d.filter((e) => {
       const b = entityBBox(e);
       return !b || (b.max.x >= x0 && b.min.x <= x1 && b.max.y >= y0 && b.min.y <= y1);
     });
@@ -458,6 +491,178 @@ export function newLayout(app: AppHost, opts: { format?: PaperFormat; landscape?
     for (const v of ortho) v.k = k;
   }
   return l;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Création depuis une zone du dessin : vue de l'écran, fenêtre désignée ou tout le dessin
+// ---------------------------------------------------------------------------------------------
+
+/** Zone du dessin à mettre en page : direction de vue, centre et taille dans le repère de la vue. */
+export interface LayoutRegion {
+  view: LayoutViewport['view'];
+  dir?: Vec3;
+  xDir?: Vec3;
+  cx: number;
+  cy: number;
+  /** Largeur et hauteur en unités du dessin (dans le repère de la vue). */
+  w: number;
+  h: number;
+}
+
+const norm = (v: Vec3): Vec3 => {
+  const l = Math.hypot(v.x, v.y, v.z) || 1;
+  return { x: v.x / l, y: v.y / l, z: v.z / l };
+};
+
+/**
+ * Direction de vue rangée sur une vue normalisée quand elle y correspond (dessus = plan) ;
+ * sinon vue 'custom' (orbite libre).
+ */
+export function classifyView(dir: Vec3, xDir: Vec3): Pick<LayoutRegion, 'view' | 'dir' | 'xDir'> {
+  for (const [k, v] of Object.entries(VIEWS) as [ViewKind, (typeof VIEWS)[ViewKind]][]) {
+    if (dot(dir, v.dir) > 0.99995 && dot(xDir, v.xDir) > 0.99995) return { view: k === 'top' ? 'plan' : k };
+  }
+  return { view: 'custom', dir, xDir };
+}
+
+/** Repère (direction, axe horizontal) d'une caméra : position, cible et haut. */
+export function cameraAxes(position: Vec3, target: Vec3, up: Vec3): { dir: Vec3; xDir: Vec3 } {
+  const dir = norm({ x: position.x - target.x, y: position.y - target.y, z: position.z - target.z });
+  let xDir = cross(up, dir);
+  if (Math.hypot(xDir.x, xDir.y, xDir.z) < 1e-9) xDir = Math.abs(dir.z) > 0.9 ? { x: 1, y: 0, z: 0 } : cross({ x: 0, y: 0, z: 1 }, dir);
+  return { dir, xDir: norm(xDir) };
+}
+
+/** Ce que montre l'écran (vue principale) : direction, centre et taille visibles. */
+export function screenRegion(app: Pick<AppHost, 'viewport'>): LayoutRegion | null {
+  const vpt = app.viewport;
+  if (!vpt) return null;
+  const s = vpt.getViewState();
+  const { dir, xDir } = cameraAxes(s.position, s.target, s.up);
+  const yDir = cross(dir, xDir);
+  const el = vpt.container;
+  const aspect = el && el.clientWidth > 0 && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 1.5;
+  const h = 2 * s.halfHeight;
+  return { ...classifyView(dir, xDir), cx: dot(s.target, xDir), cy: dot(s.target, yDir), w: h * aspect, h };
+}
+
+/** Rectangle désigné par deux coins (projetés dans le repère de la vue donnée). */
+export function windowRegion(base: Pick<LayoutRegion, 'view' | 'dir' | 'xDir'>, a: Vec3, b: Vec3): LayoutRegion {
+  const { dir, xDir } = dirOf(base);
+  const yDir = cross(dir, xDir);
+  const u0 = dot(a, xDir), u1 = dot(b, xDir), v0 = dot(a, yDir), v1 = dot(b, yDir);
+  return { view: base.view, dir: base.dir, xDir: base.xDir, cx: (u0 + u1) / 2, cy: (v0 + v1) / 2, w: Math.abs(u1 - u0), h: Math.abs(v1 - v0) };
+}
+
+/** Tout le contenu visible d'une vue (étendue). */
+export function extentRegion(doc: DrawingDocument, base: Pick<LayoutRegion, 'view' | 'dir' | 'xDir'>): LayoutRegion | null {
+  const ext = contentExtent(doc, { id: '', x: 0, y: 0, w: 1, h: 1, k: 1, cx: 0, cy: 0, solids: true, ...base });
+  if (!ext) return null;
+  return { ...base, cx: (ext.x0 + ext.x1) / 2, cy: (ext.y0 + ext.y1) / 2, w: ext.x1 - ext.x0, h: ext.y1 - ext.y0 };
+}
+
+/** Formats essayés dans l'ordre en mode « format automatique ». */
+export const AUTO_FORMATS: PaperFormat[] = ['A4', 'A3', 'A2', 'A1', 'A0', 'A0x2', 'A0x3'];
+
+/** Zone d'une feuille où poser une fenêtre (6 mm sous la fenêtre pour son titre). */
+function viewportArea(l: Pick<PrintLayout, 'format' | 'landscape' | 'frame'>, withTitle: boolean): { x0: number; y0: number; x1: number; y1: number } {
+  const a = layoutArea(l);
+  return withTitle ? { ...a, y0: a.y0 + 6 } : a;
+}
+
+export interface RegionLayoutOptions {
+  /** Format, ou 'auto' : le plus petit format où la zone tient à l'échelle demandée. */
+  format?: PaperFormat | 'auto';
+  /** Orientation, ou 'auto' : celle de la zone. */
+  landscape?: boolean | 'auto';
+  /** Échelle 1:r (mm réels par mm papier), ou null : la plus grande échelle normalisée qui tient. */
+  ratio?: number | null;
+  /** 'page' : la fenêtre occupe toute la feuille ; 'content' : juste la zone demandée. */
+  fill?: 'page' | 'content';
+  title?: string;
+  name?: string;
+  frame?: boolean;
+}
+
+/**
+ * Présentation d'une zone du dessin (vue de l'écran, fenêtre, étendue) sur une feuille, à une
+ * échelle donnée ou ajustée à la page. `warning` : la zone ne tient pas, elle est rognée.
+ */
+export function layoutFromRegion(app: AppHost, region: LayoutRegion, opts: RegionLayoutOptions = {}): { layout: PrintLayout; warning?: string } {
+  const mpu = mmPerUnit(app);
+  const frame = opts.frame ?? true;
+  const fill = opts.fill ?? 'page';
+  const ratio = opts.ratio ?? null;
+  const w = Math.max(region.w, 1e-9), h = Math.max(region.h, 1e-9);
+  const orient = opts.landscape ?? 'auto';
+  const landscape = orient === 'auto' ? w >= h : orient;
+  const auto = (opts.format ?? 'auto') === 'auto';
+  const formats: PaperFormat[] = auto ? (ratio === null ? ['A3'] : AUTO_FORMATS) : [opts.format as PaperFormat];
+  const ext = { x0: region.cx - w / 2, x1: region.cx + w / 2, y0: region.cy - h / 2, y1: region.cy + h / 2 };
+  let pick: { format: PaperFormat; k: number; a: ReturnType<typeof viewportArea> } | null = null;
+  for (const format of formats) {
+    const a = viewportArea({ format, landscape, frame }, true);
+    const aw = a.x1 - a.x0, ah = a.y1 - a.y0;
+    const k = ratio === null ? fitScale(app, ext, aw, ah) : ratio / mpu;
+    pick = { format, k, a };
+    if (w / k <= aw + 1e-6 && h / k <= ah + 1e-6) break;
+  }
+  const { format, k, a } = pick!;
+  const aw = a.x1 - a.x0, ah = a.y1 - a.y0;
+  const vw = fill === 'page' ? aw : Math.min(aw, Math.max(10, w / k)), vh = fill === 'page' ? ah : Math.min(ah, Math.max(10, h / k));
+  const id = app.doc.nextLayoutId();
+  const vp: LayoutViewport = {
+    id: newViewportId(),
+    x: a.x0 + (aw - vw) / 2,
+    y: a.y0 + (ah - vh) / 2,
+    w: vw,
+    h: vh,
+    view: region.view,
+    ...(region.view === 'custom' ? { dir: region.dir, xDir: region.xDir } : {}),
+    k,
+    cx: region.cx,
+    cy: region.cy,
+    hidden: false,
+    solids: true,
+  };
+  const layout: PrintLayout = {
+    id,
+    name: opts.name || `Présentation ${id.slice(1)}`,
+    format,
+    landscape,
+    frame,
+    title: opts.title ?? app.doc.fileName.replace(/\.[^.]+$/, ''),
+    date: new Date().toLocaleDateString('fr-FR'),
+    mono: true,
+    viewports: [vp],
+  };
+  const cut = w / k > aw + 1e-6 || h / k > ah + 1e-6;
+  const warning = cut
+    ? `À l’échelle ${ratioLabel(ratioOf(k, mpu))}, la zone (${Math.round((w * mpu) / ratioOf(k, mpu))} × ${Math.round((h * mpu) / ratioOf(k, mpu))} mm de papier) dépasse la feuille ${paperShort(format)} : elle est rognée. Choisissez un format plus grand, « Automatique » ou une échelle plus petite.`
+    : undefined;
+  return { layout, warning };
+}
+
+/** Recadre une fenêtre existante sur une zone (direction, centre et échelle qui la fait tenir). */
+export function frameRegion(app: AppHost, vp: LayoutViewport, region: LayoutRegion, ratio: number | null = null): LayoutViewport {
+  const ext = { x0: region.cx - region.w / 2, x1: region.cx + region.w / 2, y0: region.cy - region.h / 2, y1: region.cy + region.h / 2 };
+  const k = ratio === null ? fitScale(app, ext, vp.w, vp.h) : ratio / mmPerUnit(app);
+  const { dir: _d, xDir: _x, ...rest } = vp;
+  return { ...rest, view: region.view, ...(region.view === 'custom' ? { dir: region.dir, xDir: region.xDir } : {}), k, cx: region.cx, cy: region.cy };
+}
+
+/** Fenêtre étendue à toute la zone utile de la feuille (même centre de dessin et même échelle). */
+export function fillPage(l: PrintLayout, vp: LayoutViewport): LayoutViewport {
+  const a = viewportArea(l, vp.title !== null);
+  return { ...vp, x: a.x0, y: a.y0, w: a.x1 - a.x0, h: a.y1 - a.y0 };
+}
+
+/** Copie d'une présentation (nouvel identifiant, fenêtres comprises). */
+export function duplicateLayout(doc: DrawingDocument, l: PrintLayout): PrintLayout {
+  const id = doc.nextLayoutId();
+  let name = `${l.name} (copie)`;
+  for (let i = 2; doc.layouts.some((x) => x.name === name); i++) name = `${l.name} (copie ${i})`;
+  return { ...structuredClone(l), id, name, viewports: l.viewports.map((v) => ({ ...structuredClone(v), id: newViewportId() })) };
 }
 
 // ---------------------------------------------------------------------------------------------

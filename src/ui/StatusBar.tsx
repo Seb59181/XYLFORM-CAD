@@ -10,6 +10,8 @@ import { curvePoints, SNAP_LABEL, type SnapKind } from '../core/entities/geometr
 import type { DrawingSheet } from '../core/document/Document';
 import { useHost, useInteraction } from './context';
 import { Icon } from './icons';
+import { duplicateLayout } from '../app/layouts';
+import { exportLayoutsPdf, printLayouts } from '../app/commands/layouts';
 
 /** Éléments de la barre d'état que l'on peut masquer (menu ☰ « Personnalisation »). */
 export const STATUS_ITEMS: { id: string; label: string }[] = [
@@ -83,18 +85,81 @@ function LayoutTabs() {
         </button>
       ))}
       {app.doc.layouts.map((l) => (
-        <button key={l.id} className={`sb-tab sb-tab-layout ${app.layoutOpen === l.id ? 'on' : ''}`} title={`Présentation « ${l.name} » (${l.format} ${l.landscape ? 'paysage' : 'portrait'}, ${l.viewports.length} vue(s)) : mise en page à imprimer`} onClick={() => app.openLayout(l.id)}>
+        <button
+          key={l.id}
+          className={`sb-tab sb-tab-layout ${app.layoutOpen === l.id ? 'on' : ''}`}
+          title={`Présentation « ${l.name} » (${l.format} ${l.landscape ? 'paysage' : 'portrait'}, ${l.viewports.length} vue(s)) : mise en page à imprimer. Double-clic : renommer ; clic droit : menu.`}
+          onClick={() => app.openLayout(l.id)}
+          onDoubleClick={() => void renameLayout(app, l.id)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            layoutTabMenu(app, l.id, e.clientX, e.clientY);
+          }}
+        >
           <Icon name="layout-page" size={12} /> {l.name}
         </button>
       ))}
       <button className="sb-tab sb-tab-add" title="Nouvelle mise en plan depuis la 3D (MISEENPLAN)" onClick={() => app.run('MISEENPLAN')}>
         <Icon name="plus" size={12} />
       </button>
-      <button className="sb-tab sb-tab-add" title="Nouvelle présentation : feuille à imprimer avec cadre, cartouche et vues à l’échelle (MISEENPAGE)" onClick={() => app.run('MISEENPAGE')}>
+      <button className="sb-tab sb-tab-add" title="Nouvelle présentation : feuille à imprimer (vue de l’écran, tout le dessin ou fenêtre ; échelle, format, page entière), conservée dans le dessin (MISEENPAGE)" onClick={() => app.run('MISEENPAGE')}>
         <Icon name="layout-page" size={13} />
       </button>
     </div>
   );
+}
+
+async function renameLayout(app: AppHost, id: string) {
+  const l = app.doc.printLayout(id);
+  if (!l) return;
+  const name = (await app.ui.prompt('Renommer la présentation', l.name, 'Nom de l’onglet'))?.trim();
+  const cur = app.doc.printLayout(id);
+  if (name && cur && name !== cur.name) app.doc.putLayout({ ...cur, name }, 'Renommer la présentation');
+}
+
+/** Menu d'un onglet de présentation : ouvrir, renommer, dupliquer, déplacer, imprimer, supprimer. */
+function layoutTabMenu(app: AppHost, id: string, x: number, y: number) {
+  const ls = app.doc.layouts;
+  const i = ls.findIndex((l) => l.id === id);
+  const l = ls[i];
+  if (!l) return;
+  app.ui.contextMenu(x, y, [
+    { label: 'Ouvrir', icon: 'layout-page', action: () => app.openLayout(id) },
+    { label: 'Renommer…', action: () => void renameLayout(app, id) },
+    {
+      label: 'Dupliquer',
+      action: () => {
+        const c = duplicateLayout(app.doc, l);
+        app.doc.putLayout(c, 'Dupliquer la présentation');
+        app.openLayout(c.id);
+      },
+    },
+    { separator: true, label: '' },
+    { label: 'Déplacer à gauche', disabled: i <= 0, action: () => app.doc.moveLayout(id, i - 1) },
+    { label: 'Déplacer à droite', disabled: i >= ls.length - 1, action: () => app.doc.moveLayout(id, i + 1) },
+    { separator: true, label: '' },
+    { label: 'Imprimer…', icon: 'printer', action: () => void printLayouts(app, [l]).catch((e) => app.ui.toast((e as Error).message, 'error')) },
+    {
+      label: 'Exporter en PDF…',
+      icon: 'pdf',
+      action: () =>
+        void exportLayoutsPdf(app, [l])
+          .then((n) => n && app.ui.toast(`PDF enregistré : ${n}`, 'success'))
+          .catch((e) => app.ui.toast((e as Error).message, 'error')),
+    },
+    { label: 'Nouvelle présentation…', icon: 'plus', action: () => app.run('MISEENPAGE') },
+    { separator: true, label: '' },
+    {
+      label: 'Supprimer',
+      icon: 'trash',
+      action: async () => {
+        if (!(await app.ui.confirm(`Supprimer la présentation « ${l.name} » ? (Ctrl+Z pour revenir)`, 'Présentation', { ok: 'Supprimer', cancel: 'Annuler' }))) return;
+        if (app.layoutOpen === id) app.openLayout(null);
+        app.doc.removeLayout(id);
+      },
+    },
+  ]);
 }
 
 const MODES: SnapKind[] = ['END', 'MID', 'CEN', 'QUA', 'INT', 'NOD', 'INS', 'PER', 'TAN', 'EXT', 'PAR', 'NEA'];

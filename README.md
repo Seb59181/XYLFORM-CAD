@@ -386,6 +386,9 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   chacune à son échelle et avec ses calques ; éditeur à la souris, impression et PDF vectoriel
   (`IMPRIMERPRES`). Ordre de tracé complet (premier plan, avancer, reculer, arrière-plan),
   bulle d'aperçu des calques au survol, récents avec miniatures sur la page de garde.
+  Depuis 1.14.0 : présentation créée depuis la vue de l'écran (même en 3D orbitale), tout le
+  dessin ou une fenêtre à deux coins, à une échelle donnée ou ajustée, format automatique, vue en
+  page entière ; onglets en bas de l'écran avec renommer, dupliquer, déplacer, imprimer, PDF.
 - **Saisie dynamique à deux cases** (1.1.0) : longueur Tab angle, largeur Tab hauteur (`RECTANGLE`,
   `BOITE`), coordonnées relatives au point précédent (`#` = absolu, `COORDSDYN`). Pas fixe de la grille
   et de la résolution (`GRILLE 10`, `RESOL 5`). Vues nommées (`VUESNOMMEES`). Style visuel

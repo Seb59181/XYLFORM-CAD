@@ -263,6 +263,13 @@ export const FAQ: FaqEntry[] = [
     cmds: ['EXPORTPDF', 'MISEENPAGE', 'IMPRIMERPRES', 'STYLESTRACE'],
   },
   {
+    id: 'presentations',
+    title: 'Faire une présentation (feuille à imprimer) depuis la vue de l’écran',
+    q: ['faire une presentation', 'onglet presentation en bas', 'mettre en page la vue de l ecran', 'imprimer a une echelle', 'page entiere', 'espace papier', 'fenetre de presentation'],
+    a: '`MISEENPAGE` (ou le bouton feuille à droite des onglets en bas de l’écran) crée une présentation à partir de la **vue actuelle de l’écran**, de **tout le dessin** ou d’une **fenêtre** désignée par deux coins, à l’échelle choisie (ou ajustée à la page), sur un format fixe ou **automatique**, la vue occupant la **page entière** ou juste la zone. Elle est enregistrée avec le dessin et garde son onglet en bas : clic pour l’ouvrir, double-clic pour la renommer, clic droit pour dupliquer, déplacer, imprimer, PDF ou supprimer ; « Objet » revient au dessin. Dans l’éditeur, une vue se recadre sur **Vue de l’écran** ou s’étend en **Page entière**.',
+    cmds: ['MISEENPAGE', 'IMPRIMERPRES'],
+  },
+  {
     id: 'mise-a-jour',
     title: 'Mettre à jour Xylform CAD et voir la version',
     q: ['quelle version j ai', 'mettre a jour le logiciel', 'nouvelle version disponible', 'quoi de neuf'],

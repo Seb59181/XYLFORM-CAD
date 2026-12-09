@@ -5,6 +5,34 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.14.0 — 9 décembre 2026
+
+Xylform CAD 1.14.0 : des présentations à partir de ce que vous voyez à l'écran.
+
+### Nouveautés
+
+- **Présentation depuis la vue de l'écran** : `MISEENPAGE` (ou le bouton feuille à droite des
+  onglets en bas de l'écran) met en page exactement ce que montre l'écran, y compris une vue 3D
+  tournée librement : même direction de vue, même cadrage. Autres choix : **tout le dessin**, ou
+  une **fenêtre** désignée par deux coins à l'écran, ou les jeux de vues 3D existants.
+- **Échelle** : ajustée à la page (la plus grande échelle normalisée qui tient) ou imposée
+  (1:1 à 1:5000, ou échelle libre comme 1:30).
+- **Format automatique** : à échelle imposée, la feuille prend le plus petit format qui contient la
+  zone (A4, A3… A0, formats allongés) ; orientation automatique selon la zone. Si la zone ne tient
+  pas sur le format choisi, un message prévient qu'elle est rognée.
+- **Page entière** : la vue occupe toute la feuille dans le cadre, ou seulement la zone choisie,
+  centrée. Dans l'éditeur, deux nouveaux boutons pour la vue sélectionnée : **Vue de l'écran**
+  (reprend le cadrage de l'onglet Objet) et **Page entière**. « Ajouter une vue » propose aussi
+  « Vue de l'écran ».
+- **Onglets des présentations** en bas de l'écran : double-clic pour renommer, clic droit pour
+  ouvrir, renommer, dupliquer, déplacer à gauche ou à droite, imprimer, exporter en PDF ou
+  supprimer. Les présentations restent enregistrées dans le fichier `.xcad`.
+- **Plans 2D dans les vues 3D** : lignes, cercles, arcs, polylignes, ellipses et splines
+  apparaissent maintenant aussi dans les vues isométriques, façades et vues de l'écran d'une
+  présentation (projetés dans la vue). Les textes et cotes restent réservés aux vues en plan.
+
+---
+
 ## 1.13.0 — 8 décembre 2026
 
 Xylform CAD 1.13.0 : l'aide répond à vos questions.

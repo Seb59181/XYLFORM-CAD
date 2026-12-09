@@ -321,8 +321,14 @@ export interface LayoutViewport {
   y: number;
   w: number;
   h: number;
-  /** 'plan' : vue de dessus du dessin ; sinon vue projetée (front, top, left, right, back, bottom, iso). */
-  view: 'plan' | 'front' | 'top' | 'left' | 'right' | 'bottom' | 'back' | 'iso';
+  /**
+   * 'plan' : vue de dessus du dessin ; sinon vue projetée (front, top, left, right, back, bottom,
+   * iso) ; 'custom' : direction quelconque (vue de l'écran), donnée par `dir` et `xDir`.
+   */
+  view: 'plan' | 'front' | 'top' | 'left' | 'right' | 'bottom' | 'back' | 'iso' | 'custom';
+  /** Vue 'custom' : direction vers l'observateur et axe horizontal de la vue (unitaires). */
+  dir?: Vec3;
+  xDir?: Vec3;
   /** Échelle : unités du dessin par mm de papier. */
   k: number;
   /** Point du dessin (repère de la vue) au centre de la fenêtre. */
@@ -968,6 +974,20 @@ export class DrawingDocument {
     this.touch(label);
     const i = this.layouts.findIndex((l) => l.id === layout.id);
     this.layouts = i < 0 ? [...this.layouts, layout] : this.layouts.map((l, k) => (k === i ? layout : l));
+    if (!this.openTx) this.emit();
+  }
+
+  /** Déplace une présentation dans l'ordre des onglets (annulable). */
+  moveLayout(id: string, to: number): void {
+    const i = this.layouts.findIndex((l) => l.id === id);
+    if (i < 0) return;
+    const j = Math.max(0, Math.min(this.layouts.length - 1, to));
+    if (i === j) return;
+    this.touch('Déplacer la présentation');
+    const ls = [...this.layouts];
+    const [l] = ls.splice(i, 1);
+    ls.splice(j, 0, l!);
+    this.layouts = ls;
     if (!this.openTx) this.emit();
   }
 

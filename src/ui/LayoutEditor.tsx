@@ -10,6 +10,9 @@ import { exportLayoutsPdf, printLayouts } from '../app/commands/layouts';
 import { PAPER_GROUPS, paperLabel, paperSize } from '../app/drawing';
 import {
   clearTitleBlock,
+  fillPage,
+  frameRegion,
+  screenRegion,
   layoutPlotStyle,
   ensureProjections,
   fitViewport,
@@ -141,7 +144,8 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
       const x = Math.min(d.px, d.ex), y = Math.min(d.py, d.ey), w = Math.abs(d.ex - d.px), h = Math.abs(d.ey - d.py);
       setMode('edit');
       if (w < 10 || h < 10) return app.ui.toast('Tracez un rectangle d’au moins 1 cm sur la feuille pour la nouvelle vue.', 'info');
-      const vp = newViewport(app, { x, y, w, h }, addView);
+      const screen = addView === 'custom' ? screenRegion(app) : null;
+      const vp = screen ? frameRegion(app, newViewport(app, { x, y, w, h }, 'plan'), screen) : newViewport(app, { x, y, w, h }, addView === 'custom' ? 'plan' : addView);
       put({ ...layout, viewports: [...layout.viewports, vp] }, 'Ajouter une vue');
       setSelId(vp.id);
       return;
@@ -200,9 +204,9 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
         </button>
         <span className="le-sep" />
         <select value={addView} onChange={(e) => setAddView(e.target.value as LayoutViewport['view'])} title="Type de la vue à ajouter">
-          {(Object.keys(VIEW_LABEL) as LayoutViewport['view'][]).filter((v) => has3d || v === 'plan').map((v) => (
+          {(Object.keys(VIEW_LABEL) as LayoutViewport['view'][]).filter((v) => has3d || v === 'plan' || v === 'custom').map((v) => (
             <option key={v} value={v}>
-              {VIEW_LABEL[v]}
+              {v === 'custom' ? 'Vue de l’écran (telle qu’affichée)' : VIEW_LABEL[v]}
             </option>
           ))}
         </select>
@@ -290,6 +294,7 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
           {sel ? (
             <ViewportSettings
               app={app}
+              layout={layout}
               vp={sel}
               put={putVp}
               remove={() => {
@@ -444,7 +449,7 @@ function PageSettings({ app, layout, patch, remove }: { app: AppHost; layout: Pr
   );
 }
 
-function ViewportSettings({ app, vp, put, remove }: { app: AppHost; vp: LayoutViewport; put: (v: LayoutViewport) => void; remove: () => void }) {
+function ViewportSettings({ app, layout, vp, put, remove }: { app: AppHost; layout: PrintLayout; vp: LayoutViewport; put: (v: LayoutViewport) => void; remove: () => void }) {
   const mpu = mmPerUnit(app);
   const r = vp.k * mpu;
   const std = LAYOUT_SCALES.find((s) => Math.abs(s.r - r) < 1e-9 * Math.max(1, r));
@@ -456,8 +461,14 @@ function ViewportSettings({ app, vp, put, remove }: { app: AppHost; vp: LayoutVi
     <section className="le-section">
       <h4>Vue sélectionnée</h4>
       <Field label="Type de vue">
-        <select value={vp.view} onChange={(e) => put(fitViewport(app, { ...vp, view: e.target.value as LayoutViewport['view'] }))}>
-          {(Object.keys(VIEW_LABEL) as LayoutViewport['view'][]).filter((v) => has3d || v === 'plan' || v === vp.view).map((v) => (
+        <select
+          value={vp.view}
+          onChange={(e) => {
+            const { dir: _d, xDir: _x, ...rest } = vp;
+            put(fitViewport(app, { ...rest, view: e.target.value as LayoutViewport['view'] }));
+          }}
+        >
+          {(Object.keys(VIEW_LABEL) as LayoutViewport['view'][]).filter((v) => (has3d || v === 'plan' || v === vp.view) && (v !== 'custom' || v === vp.view)).map((v) => (
             <option key={v} value={v}>
               {VIEW_LABEL[v]}
             </option>
@@ -487,8 +498,22 @@ function ViewportSettings({ app, vp, put, remove }: { app: AppHost; vp: LayoutVi
           />
         </Field>
       </div>
-      <button onClick={() => put(fitViewport(app, vp))} title="Échelle normalisée la plus grande qui montre tout, centrée">
-        Cadrer tout le dessin
+      <div className="le-row2">
+        <button onClick={() => put(fitViewport(app, vp))} title="Échelle normalisée la plus grande qui montre tout, centrée">
+          Cadrer tout le dessin
+        </button>
+        <button
+          onClick={() => {
+            const r = screenRegion(app);
+            if (r) put(frameRegion(app, vp, r));
+          }}
+          title="Reprend ce que montre l’écran (direction de vue, centre) à l’échelle normalisée qui le fait tenir dans la fenêtre. Réglez la vue dans l’onglet Objet, puis revenez ici."
+        >
+          Vue de l’écran
+        </button>
+      </div>
+      <button onClick={() => put(fillPage(layout, vp))} title="La fenêtre occupe toute la zone dans le cadre de la feuille (même centre, même échelle)">
+        Page entière
       </button>
       <Field label="Titre sous la vue">
         <Text value={vp.title ?? ''} placeholder={vp.title === null ? '(aucun)' : VIEW_LABEL[vp.view]} onCommit={(v) => put({ ...vp, title: v })} />
