@@ -27,6 +27,10 @@ import { StatusBar } from './StatusBar';
 import { desktop } from '../io/desktop';
 import { confirmQuit } from '../app/commands/files';
 import { Viewport } from './Viewport';
+import { installHelpLocator } from './helpLocate';
+
+// l'aide par questions indique où trouver chaque commande (menus, ruban)
+installHelpLocator();
 
 /** La fermeture de la fenêtre (version bureau) n'est branchée qu'une fois. */
 let closeHooked = false;

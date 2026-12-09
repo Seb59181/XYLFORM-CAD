@@ -15,6 +15,7 @@ import { CustomizeDialog } from './Customize';
 import { useApp } from './context';
 import { desktop } from '../io/desktop';
 import { APP_VERSION } from '../app/changelog';
+import { askHelp, SHORTCUTS, SYNTAX, type HelpAnswer } from '../app/help';
 
 let modalOpen = false;
 /** Vrai quand une boîte de dialogue ou un menu capte le clavier. */
@@ -26,7 +27,7 @@ type Dialog =
   | { id: number; kind: 'prompt'; title: string; label?: string; initial: string; resolve: (v: string | null) => void }
   | { id: number; kind: 'confirm'; title: string; message: string; labels?: { ok: string; cancel: string }; resolve: (v: boolean) => void }
   | { id: number; kind: 'mesh'; format: 'stl' | '3mf'; solids: number; unit?: MeshExportSettings['unit']; resolve: (v: MeshExportSettings | null) => void }
-  | { id: number; kind: 'help' }
+  | { id: number; kind: 'help'; question?: string }
   | { id: number; kind: 'news'; notes: NewsNotes[]; previous: string | null; resolve: () => void }
   | { id: number; kind: 'customize' }
   | { id: number; kind: 'form'; spec: FormSpec; resolve: (v: FormValues | null) => void }
@@ -110,7 +111,7 @@ export function UiRoot() {
       prompt: (title, initial = '', label) => new Promise((resolve) => push({ id: nextId++, kind: 'prompt', title, initial, label, resolve })),
       confirm: (message, title = 'Xylform CAD', labels) => new Promise((resolve) => push({ id: nextId++, kind: 'confirm', title, message, labels, resolve })),
       meshExport: (format, solids, unit) => new Promise((resolve) => push({ id: nextId++, kind: 'mesh', format, solids, unit, resolve })),
-      showHelp: () => push({ id: nextId++, kind: 'help' }),
+      showHelp: (question) => push({ id: nextId++, kind: 'help', question }),
       showNews: (notes, previous) => new Promise((resolve) => push({ id: nextId++, kind: 'news', notes, previous, resolve })),
       customize: () => push({ id: nextId++, kind: 'customize' }),
       contextMenu: (x, y, items) => setMenu({ x, y, items }),
@@ -180,7 +181,7 @@ export function UiRoot() {
               }}
             />
           )}
-          {top.kind === 'help' && <HelpDialog key={top.id} onClose={() => close(top.id)} />}
+          {top.kind === 'help' && <HelpDialog key={top.id} question={top.question} onClose={() => close(top.id)} />}
           {top.kind === 'mcp' && <McpDialog key={top.id} onClose={() => close(top.id)} />}
           {top.kind === 'render' && (
             <RenderDialog
@@ -737,75 +738,135 @@ function MeshExportDialog({ format, solids, drawingUnit, onDone }: { format: 'st
 // Aide
 // ---------------------------------------------------------------------------
 
-const SHORTCUTS: [string, string][] = [
-  ['F1', 'Aide'],
-  ['F2', 'Historique de la ligne de commande'],
-  ['F3', 'Accrochage aux objets'],
-  ['F7', 'Grille'],
-  ['F8', 'Ortho'],
-  ['F9', 'Résolution (accrochage à la grille)'],
-  ['F10', 'Repérage polaire'],
-  ['F12', 'Saisie dynamique'],
-  ['Entrée / Espace', 'Valider, ou répéter la dernière commande'],
-  ['Échap', 'Annuler la commande, puis vider la sélection'],
-  ['Suppr', 'Effacer la sélection'],
-  ['Ctrl+Z / Ctrl+Y', 'Annuler / Rétablir'],
-  ['Ctrl+N / Ctrl+O', 'Nouveau / Ouvrir'],
-  ['Ctrl+S / Ctrl+Maj+S', 'Enregistrer / Enregistrer sous'],
-  ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copier / Couper / Coller'],
-  ['Ctrl+A', 'Tout sélectionner'],
-  ['Ctrl+1', 'Palette Propriétés'],
-  ['Molette', 'Zoom centré sur le curseur'],
-  ['Clic milieu (glisser)', 'Panoramique'],
-  ['Maj + clic milieu', 'Orbite (espace 3D)'],
-  ['Double-clic milieu', 'Zoom étendu'],
-  ['Clic droit court', 'Entrée (valider, terminer, répéter la commande)'],
-  ['Clic droit maintenu ≥ 0,5 s', 'Menu contextuel (durée réglable : CLICDROIT)'],
-  ['Cube de vue (3D)', 'Clic : face, arête ou coin ; glisser : orbite ; maison : vue d’accueil'],
-];
-
-const SYNTAX: [string, string][] = [
-  ['10,20', 'Point absolu (X,Y)'],
-  ['10,20,5', 'Point absolu (X,Y,Z)'],
-  ['@30,0', 'Relatif au dernier point'],
-  ['@50<30', 'Polaire relatif : distance < angle'],
-  ['50', 'Distance dans la direction du curseur'],
-  ['largeur/2+5', 'Expression (paramètres utilisateur acceptés)'],
-  ['_LINE', 'Nom de commande international'],
-  ["'ZOOM", 'Commande transparente pendant une autre'],
-];
-
-function HelpDialog({ onClose }: { onClose: () => void }) {
+/** Texte d'une réponse : **gras** et `COMMANDE` (bouton qui lance la commande). */
+function RichText({ text, onRun }: { text: string; onRun: (cmd: string) => void }) {
   const app = useApp();
-  const [filter, setFilter] = useState('');
+  return (
+    <>
+      {text.split('\n').map((line, li) => (
+        <p key={li}>
+          {line.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) => {
+            if (part.startsWith('**') && part.endsWith('**')) return <b key={i}>{part.slice(2, -2)}</b>;
+            if (part.startsWith('`') && part.endsWith('`')) {
+              const name = part.slice(1, -1);
+              const def = /^[A-Z0-9_-]+$/.test(name) ? app.registry.resolve(name)?.def : undefined;
+              return def ? (
+                <button key={i} className="help-chip" title={`${def.description ?? ''} — cliquer pour lancer`} onClick={() => onRun(def.localName)}>
+                  {name}
+                </button>
+              ) : (
+                <code key={i}>{name}</code>
+              );
+            }
+            return <Fragment key={i}>{part}</Fragment>;
+          })}
+        </p>
+      ))}
+    </>
+  );
+}
+
+/** Réponse affichée en grand : texte, commandes à lancer et où les trouver. */
+function AnswerCard({ a, onRun }: { a: HelpAnswer; onRun: (cmd: string) => void }) {
+  const app = useApp();
+  return (
+    <div className="help-answer-card">
+      <div className="help-answer-title">{a.kind === 'command' ? a.cmds[0] : a.title}</div>
+      <div className="help-answer-source">{a.source}</div>
+      <div className="help-answer-text">
+        <RichText text={a.text} onRun={onRun} />
+      </div>
+      {a.cmds.length > 0 && (
+        <div className="help-answer-actions">
+          {a.cmds.slice(0, 5).map((c, i) => {
+            const def = app.registry.resolve(c)?.def;
+            return (
+              <button key={c} className={`btn${i === 0 ? ' primary' : ''}`} title={def?.description} onClick={() => onRun(c)}>
+                ▶ {c}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HelpDialog({ question, onClose }: { question?: string; onClose: () => void }) {
+  const app = useApp();
+  const [filter, setFilter] = useState(question ?? '');
+  const [query, setQuery] = useState(question ?? '');
+  const [pick, setPick] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
   useKeys(null, onClose);
+  // la réponse suit la frappe (petite pause pour ne pas recalculer à chaque lettre)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQuery(filter);
+      setPick(0);
+    }, 160);
+    return () => clearTimeout(t);
+  }, [filter]);
   const commands = useMemo(() => [...app.registry.all()].sort((a, b) => a.localName.localeCompare(b.localName, 'fr')), [app]);
-  const f = filter
-    .trim()
-    .toUpperCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
+  const result = useMemo(() => (query.trim() ? askHelp(app.registry, query) : null), [app, query]);
   const fold = (s: string) => s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const shown = f ? commands.filter((c) => [c.name, c.localName, ...(c.aliases ?? []), c.description ?? ''].some((s) => fold(s).includes(f))) : commands;
+  const f = fold(filter.trim());
+  const related = new Set(result?.answers.flatMap((a) => a.cmds) ?? []);
+  const shown = f ? commands.filter((c) => related.has(c.localName) || [c.name, c.localName, ...(c.aliases ?? []), c.description ?? ''].some((s) => fold(s).includes(f))) : commands;
+  const run = (cmd: string) => {
+    onClose();
+    app.run(cmd);
+  };
+  const answers = result?.answers ?? [];
+  const main = answers[pick];
   return (
     <Frame title={`Aide de Xylform CAD ${APP_VERSION}, by Seb.`} onClose={onClose} wide>
       <div className="help">
         <div className="help-commands">
-          <input ref={ref} className="modal-input" placeholder={`Rechercher parmi ${commands.length} commandes…`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input
+            ref={ref}
+            className="modal-input help-ask"
+            placeholder="Posez votre question (ex. : comment faire un trou ?) ou cherchez une commande…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setQuery(filter);
+                setPick(0);
+              }
+            }}
+          />
+          {result && (
+            <div className="help-answer">
+              {main ? (
+                <>
+                  {!result.confident && <div className="help-answer-unsure">Pas de réponse sûre : voici ce qui s’en rapproche le plus. Essayez d’autres mots (le nom d’un outil, d’un format…).</div>}
+                  <AnswerCard a={main} onRun={run} />
+                  {answers.length > 1 && (
+                    <div className="help-answer-more">
+                      <span className="modal-label">Autres réponses</span>
+                      {answers.map((a, i) =>
+                        i === pick ? null : (
+                          <button key={i} className="help-answer-link" onClick={() => setPick(i)} title={a.source}>
+                            {a.title}
+                            <span className="help-answer-kind">{a.kind === 'faq' ? 'question' : a.kind === 'command' ? 'commande' : a.kind === 'guide' ? 'guide' : a.kind === 'news' ? 'nouveauté' : 'raccourci'}</span>
+                          </button>
+                        ),
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="help-answer-unsure">Aucune réponse trouvée. Essayez d’autres mots, par exemple « exporter STL », « percer », « calque ».</div>
+              )}
+            </div>
+          )}
           <div className="help-list">
             <table>
               <tbody>
                 {shown.map((c) => (
-                  <tr
-                    key={c.name}
-                    onClick={() => {
-                      onClose();
-                      app.run(c.localName);
-                    }}
-                    title="Cliquer pour lancer la commande"
-                  >
+                  <tr key={c.name} onClick={() => run(c.localName)} title="Cliquer pour lancer la commande">
                     <td className="help-name">{c.localName}</td>
                     <td className="help-alias">{[...(c.aliases ?? []), c.name !== c.localName ? `_${c.name}` : ''].filter(Boolean).join(', ')}</td>
                     <td>{c.description}</td>

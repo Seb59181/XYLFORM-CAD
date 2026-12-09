@@ -3,6 +3,7 @@
  * sélection, les réglages (barre d'état) et l'interface. C'est l'objet reçu par chaque commande
  * dans `ctx.document`. Il ne dépend pas de React : l'interface s'abonne à ses événements.
  */
+import { suggestCommands } from './help';
 import { ScriptRunner, type ScriptReport } from './script/ScriptRunner';
 import { CommandCancelled, CommandProcessor, CommandRegistry, ask, type CommandContext, type CommandDefinition, type PromptSpec } from '../core/commands';
 import type { Vec3 } from '../core/commands/types';
@@ -375,7 +376,8 @@ export interface UiApi {
   confirm(message: string, title?: string, labels?: { ok: string; cancel: string }): Promise<boolean>;
   /** `unit` : unité proposée (celle du dessin). */
   meshExport(format: 'stl' | '3mf', solids: number, unit?: MeshExportSettings['unit']): Promise<MeshExportSettings | null>;
-  showHelp(): void;
+  /** Aide ; `question` : question posée d'avance (aide par questions). */
+  showHelp(question?: string): void;
   /** Écran « Quoi de neuf » : notes des versions données (Markdown du CHANGELOG). */
   showNews(notes: { version: string; date: string; body: string }[], previous: string | null): Promise<void>;
   /** Personnalisation : raccourcis clavier et onglet du ruban sur mesure. */
@@ -665,6 +667,10 @@ export class AppHost {
         this.emit('prompt');
       },
       print: (line) => this.log(line),
+      unknown: (text) => {
+        const s = suggestCommands(this.registry, text);
+        if (s.length) this.log(`Commandes proches : ${s.join(', ')}. Une question ? Tapez QUESTION ou appuyez sur F1.`);
+      },
       idle: () => {
         this.activeSpec = null;
         this.promptText = 'Commande: ';

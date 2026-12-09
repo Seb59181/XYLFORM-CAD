@@ -5,6 +5,25 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.13.0 — 8 décembre 2026
+
+Xylform CAD 1.13.0 : l'aide répond à vos questions.
+
+### Nouveautés
+
+- **Aide par questions** : dans l'Aide (F1), tapez une question en français, par exemple
+  « comment faire un trou », « exporter en STL » ou « la grille ne s'affiche pas » : la réponse
+  s'affiche pendant la frappe, avec les commandes à lancer d'un clic et l'endroit où les trouver
+  (menu, onglet du ruban). Les autres réponses proches restent à portée de clic. La recherche
+  tolère les accents oubliés, les fautes de frappe et les synonymes (effacer ou supprimer,
+  arrondir ou congé…). Elle fonctionne hors ligne, sans compte ni connexion.
+- **Commande QUESTION** (`QUESTION`) : posez votre question depuis la ligne de commande, l'aide
+  s'ouvre directement sur la réponse. Aussi dans le menu Aide › Poser une question.
+- **Commande inconnue** : quand un mot tapé n'est pas une commande, la ligne de commande propose
+  les commandes les plus proches (« arrondir » → RACCORDBORD, RACCORD…).
+
+---
+
 ## 1.12.2 — 8 décembre 2026
 
 Xylform CAD 1.12.2 : correctif de la vue 3D.
