@@ -5,6 +5,25 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.14.2 — 9 décembre 2026
+
+Xylform CAD 1.14.2 : déplacer un objet en le glissant.
+
+### Nouveautés
+
+- **Glisser-déplacer** : clic gauche maintenu sur un objet, glissez la souris, relâchez au point
+  d'arrivée. L'objet suit le curseur avec son aperçu ; le point saisi et le point de lâcher
+  s'accrochent aux objets (extrémité, milieu, centre…) et suivent le repérage polaire, pour une
+  pose précise. Si l'objet fait partie de la sélection, toute la sélection se déplace.
+  Ctrl maintenu au lâcher : une copie est posée. Échap pendant le glisser : rien ne bouge.
+  Ctrl+Z annule le déplacement.
+- La fenêtre de sélection (glisser depuis le vide) et l'étirement par poignées (glisser depuis
+  un carré bleu) gardent leur comportement.
+- Réglage dans les Options : « Glisser un objet (clic gauche maintenu) le déplace » (activé par
+  défaut).
+
+---
+
 ## 1.14.0 — 9 décembre 2026
 
 Xylform CAD 1.14.0 : des présentations à partir de ce que vous voyez à l'écran.

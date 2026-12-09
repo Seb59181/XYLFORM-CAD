@@ -209,8 +209,8 @@ export const FAQ: FaqEntry[] = [
   {
     id: 'modifier-2d',
     title: 'Déplacer, copier, tourner, symétrie',
-    q: ['deplacer un objet', 'copier un objet', 'tourner un dessin', 'faire une symetrie', 'retourner une piece'],
-    a: '`DEPLACER`, `COPIER`, `ROTATION`, `MIROIR` et `ECHELLE` demandent les objets puis un point de base. En 3D : `DEPLACER3D`, `ROTATION3D`, `MIROIR3D`, ou les flèches et anneaux du manipulateur sur la sélection (un clic sur une poignée demande une valeur exacte).',
+    q: ['deplacer un objet', 'copier un objet', 'tourner un dessin', 'faire une symetrie', 'retourner une piece', 'glisser un objet a la souris', 'deplacer en glissant'],
+    a: 'Le plus rapide : clic gauche maintenu sur un objet, glissez, relâchez au point d’arrivée (accrochages actifs, Ctrl au lâcher = copie, Échap = annuler, Ctrl+Z = défaire ; réglage dans `OPTIONS`). `DEPLACER`, `COPIER`, `ROTATION`, `MIROIR` et `ECHELLE` demandent les objets puis un point de base. En 3D : `DEPLACER3D`, `ROTATION3D`, `MIROIR3D`, ou les flèches et anneaux du manipulateur sur la sélection (un clic sur une poignée demande une valeur exacte).',
     cmds: ['DEPLACER', 'COPIER', 'ROTATION', 'MIROIR', 'ROTATION3D'],
   },
   {

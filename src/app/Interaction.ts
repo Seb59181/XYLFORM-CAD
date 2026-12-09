@@ -106,7 +106,9 @@ export class Interaction {
   private H = 1;
   private last: { x: number; y: number; shift: boolean } | null = null;
   private frame = 0;
-  private down: { x: number; y: number; button: number; time: number } | null = null;
+  private down: { x: number; y: number; button: number; time: number; grip?: boolean } | null = null;
+  /** Glisser-déplacer en cours (clic gauche maintenu sur un objet) : le lâcher pose les objets. */
+  private dragMoving = false;
   /** Fenêtre de sélection commencée par un clic (clic-clic). */
   private boxStart: { x: number; y: number } | null = null;
   private dragging = false;
@@ -977,8 +979,18 @@ export class Interaction {
       return;
     }
     this.last = { ...p, shift: e.shiftKey };
-    if (this.down && this.down.button === 0 && !this.navMode && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 5) {
+    if (this.down && this.down.button === 0 && !this.navMode && !this.dragMoving && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 5) {
       const spec = this.app.activeSpec;
+      if (this.app.processor.isIdle && !this.boxStart && !this.down.grip && this.app.settings.dragMove !== false && this.startDragMove(this.down.x, this.down.y)) {
+        // le lâcher hors de la vue reste reçu
+        try {
+          this.el.setPointerCapture?.(e.pointerId);
+        } catch {
+          /* pointeur déjà relâché */
+        }
+        this.schedule();
+        return;
+      }
       if (this.app.processor.isIdle || spec?.kind === 'selection') {
         if (!this.boxStart && this.hitTest(this.down.x, this.down.y) === null) this.boxStart = { x: this.down.x, y: this.down.y }, (this.dragging = true);
       }
@@ -1103,6 +1115,29 @@ export class Interaction {
     return best;
   }
 
+  /**
+   * Début d'un glisser-déplacer : l'objet sous le point d'appui (avec le reste de la sélection
+   * s'il en fait partie) suit le curseur ; le point de base est accroché aux objets.
+   */
+  private startDragMove(x: number, y: number): boolean {
+    const hit = this.hitTest(x, y);
+    if (!hit) return false;
+    const app = this.app;
+    const doc = app.doc;
+    const ok = (h: string) => {
+      const e = doc.get(h);
+      return !!e && doc.isPickable(e);
+    };
+    const handles = (app.selection.has(hit) ? app.selection.list() : doc.expandGroups([hit])).filter(ok);
+    if (!handles.length) return false;
+    const base = this.resolvePoint(x, y, { kind: 'point', message: '' } as PromptSpec).point;
+    app.selection.set(handles);
+    this.dragMoving = true;
+    this.cycle = null;
+    app.startDragMove(handles, base, outlines(app, handles));
+    return true;
+  }
+
   /** Objet sous le point écran (pour décider clic sur objet / début de fenêtre). */
   private hitTest(x: number, y: number): string | null {
     this.updateMatrix();
@@ -1147,7 +1182,8 @@ export class Interaction {
         return;
       }
     }
-    this.down = { x: p.x, y: p.y, button: 0, time: performance.now() };
+    const grip = this.app.processor.isIdle && this.scene.grips.length > 0 && (this.updateMatrix(), this.gripAt(p.x, p.y) >= 0);
+    this.down = { x: p.x, y: p.y, button: 0, time: performance.now(), grip };
     this.last = { ...p, shift: e.shiftKey };
   }
 
@@ -1163,6 +1199,18 @@ export class Interaction {
     }
     const down = this.down;
     this.down = null;
+    if (e.button === 0 && this.dragMoving) {
+      // lâcher du glisser-déplacer : point d'arrivée (accrochages compris), Ctrl = copie
+      this.dragMoving = false;
+      this.dragging = false;
+      const p = this.local(e);
+      this.updateMatrix();
+      if (this.app.processor.activeCommand?.name === 'DRAG_MOVE' && this.app.activeSpec?.kind === 'point') {
+        this.app.dragCopy = e.ctrlKey;
+        this.click(p.x, p.y, e.shiftKey);
+      }
+      return;
+    }
     if (e.button !== 0 || !down || this.navMode) return;
     const p = this.local(e);
     this.updateMatrix();
