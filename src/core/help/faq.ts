@@ -231,8 +231,15 @@ export const FAQ: FaqEntry[] = [
     id: 'texte3d',
     title: 'Écrire du texte en relief ou gravé',
     q: ['graver un texte', 'texte en relief', 'ecrire sur une face', 'embosser un nom', 'lettres 3d'],
-    a: '`TEXTE3D` pose un texte en volume sur le plan de travail, le grave dans une face ou l’embosse dessus. `TEXTEFLIP` fait un volume qui lit un mot de face et un autre de côté. Pour du texte 2D : `TEXTE` ou `TEXTEM`.',
+    a: '`TEXTE3D` pose un texte en volume sur le plan de travail, le grave dans une face ou l’embosse dessus. `TEXTEFLIP` fait un volume qui lit un mot de face et un autre de côté (90°), ou, en mode diagonale ±45° (ou directement la commande `DIGRAPHE`), deux mots lisibles depuis l’avant gauche et l’avant droit, avec socle, lissage et découpe pour le plateau de l’imprimante. Pour du texte 2D : `TEXTE` ou `TEXTEM`.',
     cmds: ['TEXTE3D', 'TEXTEFLIP', 'TEXTE'],
+  },
+  {
+    id: 'digraphe',
+    title: 'Faire un digraphe : deux prénoms lisibles à ±45°',
+    q: ['digraphe', 'ambigramme', 'deux prenoms dans un volume', 'lire deux mots en diagonale', 'prenoms 3d a imprimer', 'lettres decoupees pour le plateau', 'exporter les lettres une par une en stl'],
+    a: '`TEXTEFLIP` puis « Diagonale ±45° (digraphe) » (ou directement la commande `DIGRAPHE`) : le premier mot se lit depuis l’avant gauche, le second depuis l’avant droit. Si les mots n’ont pas la même longueur, le plus court est complété par des ♥. Choisissez le socle, le lissage, puis « Découpé pour le plateau » ou « Lettre par lettre » ; cochez l’enregistrement des STL pour obtenir un fichier par pièce.',
+    cmds: ['TEXTEFLIP', 'DIGRAPHE', 'EXPORTSTL'],
   },
   {
     id: 'esquisse',
