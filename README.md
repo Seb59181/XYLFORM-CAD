@@ -362,7 +362,10 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   d'arêtes (rayon constant ou variable), coque, coupe, épaissir, appuyer/tirer (faces planes et contours),
   esquisse sur une face, déplacer/rotation/miroir 3D,
   vérification de solide, propriétés de masse, **texte 3D** (`TEXTE3D` : posé, gravé ou embossé sur une
-  face, polices Droid avec accents).
+  face, polices Droid avec accents), **texte flip** (`TEXTEFLIP` : un volume qui lit un mot de face et un autre
+  de côté, ou, en mode diagonale ±45°, un **digraphe** : deux prénoms lisibles depuis l'avant gauche et l'avant droit,
+  lissé, avec socle, ♥ pour égaliser les longueurs, découpe pour le plateau de l'imprimante ou lettre par lettre,
+  export STL ; `DIGRAPHE` ouvre directement ce mode).
 - **Historique paramétrique** (une chronologie des opérations) : chaque corps garde ses étapes
   (primitive, extrusion, révolution, congé, chanfrein, coque, appuyer/tirer, perçage, booléens avec
   l'historique des corps soustraits, texte gravé, déplacements). Dans Propriétés › Historique, modifier

@@ -5,6 +5,41 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.16.0 — 9 décembre 2026
+
+Xylform CAD 1.16.0 : le digraphe, deux prénoms lisibles à ±45° dans un même volume à imprimer.
+
+### Nouveautés
+
+- **Digraphe ±45°** : dans `TEXTEFLIP`, nouveau choix « Lecture des deux mots » : *Face et côté (90°)*
+  (comme avant) ou *Diagonale ±45° (digraphe)*. Le premier mot se lit depuis l'avant gauche, le second
+  depuis l'avant droit. La commande `DIGRAPHE` ouvre directement ce mode.
+- **Lettres lissées** : chaque lettre est l'intersection des deux lettres, construite en voxels puis lissée.
+  Réglages : hauteur, renfort des traits fins (0 à 3), lissage (équilibré, très arrondi, subtil, brut).
+  Police au choix, comme pour le texte flip (polices intégrées, polices installées, fichier .ttf / .otf) ;
+  ♥ ★ ∞ ♦ + sont dessinés par le logiciel.
+- **Espacement automatique** : l'entraxe est calculé sur la forme réelle des lettres pour laisser 3 mm de jeu.
+- **Mots de longueurs différentes** : le mot le plus court est complété par des ♥ (à la fin, au début ou
+  des deux côtés). Un espace aux mêmes places dans les deux mots laisse un vide.
+- **Socle** : coins arrondis, rectangulaire, barre de liaison fine ou aucun ; épaisseur et marge réglables.
+  Les lettres s'enfoncent légèrement dans le socle et sont fondues avec lui en un seul solide.
+- **Découpe pour l'impression** : un seul volume, découpé pour le plateau de l'imprimante (coupes placées
+  entre les lettres, à travers une lettre seulement si le plateau est trop petit, sections rebouchées
+  étanches), ou lettre par lettre (avec ou sans sa portion de socle). Écart réglable entre les pièces
+  dans le dessin.
+- **Export STL** : case « Enregistrer aussi les STL » : un fichier par pièce, dans une archive .zip,
+  chaque pièce centrée et posée à plat.
+- Aide (F1) : question « faire un digraphe ».
+
+### Détails
+
+- Les pièces sont des corps maillés étanches : déplacer, pivoter, booléens, coupe, mesure et export
+  fonctionnent comme pour un STL importé (`CONVSOLIDE` en fait un solide B-rep).
+- Les cases de voxels qui ne se touchent que par une arête ou un sommet sont comblées pour garder une
+  surface étanche (le nombre de cases ajoutées est indiqué).
+
+---
+
 ## 1.15.0 — 9 décembre 2026
 
 Xylform CAD 1.15.0 réunit en une seule mise à jour les nouveautés des versions 1.14.0, 1.14.1 et
