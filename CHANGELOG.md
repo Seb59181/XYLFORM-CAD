@@ -5,6 +5,19 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.12.2 — 8 décembre 2026
+
+Xylform CAD 1.12.2 : correctif de la vue 3D.
+
+### Correction
+
+- **Page blanche en 3D avec le style Photoréaliste** : la grille était masquée dans ce style, si bien
+  qu'un dessin vide n'affichait qu'un fond clair uni. La grille reste maintenant affichée en
+  Photoréaliste, avec une teinte lisible sur le fond d'ambiance ; elle n'apparaît toujours pas dans
+  les images rendues (RAYONS, export d'image).
+
+---
+
 ## 1.12.1 — 8 décembre 2026
 
 Xylform CAD 1.12.1 : correctif de la vue 2D.

@@ -349,6 +349,7 @@ export class CadViewport {
       if (!this.technical) this.scene.background = new THREE.Color(this.background);
     }
     this.userLights.visible = on;
+    this.applyGridColors();
     this.requestRender();
   }
 
@@ -413,7 +414,9 @@ export class CadViewport {
   }
 
   private applyGridColors(): void {
-    const bg = new THREE.Color(this.technical ? TECH_BACKGROUND : this.look.background);
+    // Photoréaliste sur fond d'ambiance (studio clair…) : teinte de grille d'un fond clair
+    const envBg = this.photo && !this.technical && this.renderEnv.background === 'environment' && this.renderEnv.environment !== 'night';
+    const bg = new THREE.Color(this.technical ? TECH_BACKGROUND : envBg ? 0xd6d6d6 : this.look.background);
     const light = bg.getHSL({ h: 0, s: 0, l: 0 }).l > 0.55;
     let minor: THREE.Color, major: THREE.Color;
     // couleur choisie trop proche du fond (grille noire sur fond noir…) : teinte automatique
@@ -914,14 +917,9 @@ export class CadViewport {
 
   /** Image de la scène : directe, ou avec occlusion ambiante (style Photoréaliste). */
   private drawScene(cam: THREE.Camera): void {
-    // style Photoréaliste : pas de grille (le sol reçoit les ombres)
-    const grid = this.grid.visible;
-    if (this.photo) this.grid.visible = false;
-    try {
-      this.drawSceneInner(cam);
-    } finally {
-      this.grid.visible = grid;
-    }
+    // la grille reste affichée en Photoréaliste (repère du dessin, page vide lisible) ; elle n'entre
+    // ni dans l'occlusion ambiante (AoPass.keep) ni dans les images rendues (renderImage, RAYONS)
+    this.drawSceneInner(cam);
   }
 
   private drawSceneInner(cam: THREE.Camera): void {
