@@ -14,22 +14,28 @@ import type { BiblioFamily, BiblioLibrary, BiblioSymbol } from '../core/biblio/l
 
 const DB_NAME = 'xylform-biblio';
 const STORE = 'libraries';
+/** Sauvegardes datées : une copie à chaque suppression ou remplacement d'une bibliothèque. */
+const BACKUPS = 'backups';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('Stockage local indisponible.'));
-    const rq = indexedDB.open(DB_NAME, 1);
-    rq.onupgradeneeded = () => rq.result.createObjectStore(STORE, { keyPath: 'id' });
+    const rq = indexedDB.open(DB_NAME, 2);
+    rq.onupgradeneeded = () => {
+      const db = rq.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(BACKUPS)) db.createObjectStore(BACKUPS, { keyPath: 'id' });
+    };
     rq.onsuccess = () => resolve(rq.result);
     rq.onerror = () => reject(rq.error ?? new Error('Stockage local indisponible.'));
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
   const db = await openDb();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const r = run(db.transaction(STORE, mode).objectStore(STORE));
+      const r = run(db.transaction(store, mode).objectStore(store));
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error ?? new Error('Stockage local indisponible.'));
     });
@@ -38,11 +44,28 @@ async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   }
 }
 
+/** Plusieurs écritures sur les deux magasins en une seule transaction (tout ou rien). */
+async function txBoth(run: (libs: IDBObjectStore, backups: IDBObjectStore) => void): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = db.transaction([STORE, BACKUPS], 'readwrite');
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error ?? new Error('Stockage local indisponible.'));
+      t.onabort = () => reject(t.error ?? new Error('Enregistrement annulé (disque plein ?).'));
+      run(t.objectStore(STORE), t.objectStore(BACKUPS));
+    });
+  } finally {
+    db.close();
+  }
+}
+
 let cache: BiblioLibrary[] | null = null;
 let loading: Promise<BiblioLibrary[]> | null = null;
+let backupCache: BiblioBackupInfo[] | null = null;
 const listeners = new Set<() => void>();
 
-/** Abonnement aux changements (bibliothèques, favoris, récents). */
+/** Abonnement aux changements (bibliothèques, favoris, récents, sauvegardes). */
 export function onBiblioChange(fn: () => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -58,6 +81,13 @@ export function primeLibraries(libs: BiblioLibrary[]): void {
   changed();
 }
 
+/** Oublie ce qui est en mémoire (la prochaine lecture repart du stockage ; tests). */
+export function resetBiblioCache(): void {
+  cache = null;
+  loading = null;
+  backupCache = null;
+}
+
 export function loadLibraries(): Promise<BiblioLibrary[]> {
   if (cache) return Promise.resolve(cache);
   loading ??= tx<BiblioLibrary[]>('readonly', (s) => s.getAll() as IDBRequest<BiblioLibrary[]>)
@@ -71,17 +101,133 @@ export function loadLibraries(): Promise<BiblioLibrary[]> {
   return loading;
 }
 
-export async function saveLibrary(lib: BiblioLibrary): Promise<void> {
-  await tx('readwrite', (s) => s.put(lib));
-  cache = [...(cache ?? []).filter((l) => l.id !== lib.id), lib].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  changed();
+/** Pourquoi une sauvegarde a été faite. */
+export type BackupReason = 'suppression' | 'remplacement' | 'restauration';
+
+/** Sauvegarde datée d'une bibliothèque (avec ses favoris), gardée jusqu'à ce qu'on l'efface soi-même. */
+export interface BiblioBackup {
+  id: string;
+  /** Date de la sauvegarde (ms). */
+  at: number;
+  reason: BackupReason;
+  library: BiblioLibrary;
+  favorites: BiblioFavorite[];
 }
 
-export async function deleteLibrary(id: string): Promise<void> {
-  await tx('readwrite', (s) => s.delete(id));
+/** Ce que la palette affiche d'une sauvegarde (sans les symboles, qui pèsent lourd). */
+export interface BiblioBackupInfo {
+  id: string;
+  at: number;
+  reason: BackupReason;
+  libId: string;
+  name: string;
+  families: number;
+  symbols: number;
+  favorites: number;
+}
+
+const backupInfo = (b: BiblioBackup): BiblioBackupInfo => ({
+  id: b.id,
+  at: b.at,
+  reason: b.reason,
+  libId: b.library.id,
+  name: b.library.name,
+  families: b.library.families.length,
+  symbols: b.library.families.reduce((n, f) => n + f.symbols.length, 0),
+  favorites: b.favorites.length,
+});
+
+let lastStamp = 0;
+function makeBackup(lib: BiblioLibrary, reason: BackupReason): BiblioBackup {
+  // horodatage strictement croissant : deux sauvegardes de la même milliseconde ne s'écrasent pas
+  const at = Math.max(Date.now(), lastStamp + 1);
+  lastStamp = at;
+  return { id: `${lib.id}@${new Date(at).toISOString()}`, at, reason, library: lib, favorites: readFavorites().filter((f) => f.lib === lib.id) };
+}
+
+/** Sauvegardes, les plus récentes d'abord (null tant que la lecture n'est pas finie). */
+export const backups = (): BiblioBackupInfo[] | null => backupCache;
+
+export async function loadBackups(): Promise<BiblioBackupInfo[]> {
+  if (backupCache) return backupCache;
+  const all = await tx<BiblioBackup[]>('readonly', (s) => s.getAll() as IDBRequest<BiblioBackup[]>, BACKUPS).catch(() => [] as BiblioBackup[]);
+  backupCache = all.map(backupInfo).sort((a, b) => b.at - a.at);
+  changed();
+  return backupCache;
+}
+
+export async function getBackup(id: string): Promise<BiblioBackup | null> {
+  return (await tx<BiblioBackup | undefined>('readonly', (s) => s.get(id) as IDBRequest<BiblioBackup | undefined>, BACKUPS)) ?? null;
+}
+
+function noteBackup(b: BiblioBackup): void {
+  if (backupCache) backupCache = [backupInfo(b), ...backupCache.filter((x) => x.id !== b.id)].sort((x, y) => y.at - x.at);
+}
+
+/**
+ * Enregistre une bibliothèque. Si elle en remplace une (même nom), l'ancienne version est d'abord
+ * sauvegardée avec la date : un réimport ne fait rien perdre.
+ */
+export async function saveLibrary(lib: BiblioLibrary, opts: { backupReason?: BackupReason } = {}): Promise<BiblioBackup | null> {
+  const old = await tx<BiblioLibrary | undefined>('readonly', (s) => s.get(lib.id) as IDBRequest<BiblioLibrary | undefined>).catch(() => undefined);
+  const bak = old ? makeBackup(old, opts.backupReason ?? 'remplacement') : null;
+  await txBoth((libs, baks) => {
+    if (bak) baks.put(bak);
+    libs.put(lib);
+  });
+  if (bak) noteBackup(bak);
+  cache = [...(cache ?? []).filter((l) => l.id !== lib.id), lib].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  changed();
+  return bak;
+}
+
+/**
+ * Retire une bibliothèque de l'ordinateur. Une sauvegarde datée (bibliothèque + favoris) est écrite
+ * dans la même opération : si elle ne peut pas l'être, rien n'est supprimé.
+ */
+export async function deleteLibrary(id: string): Promise<BiblioBackup | null> {
+  const lib = (await tx<BiblioLibrary | undefined>('readonly', (s) => s.get(id) as IDBRequest<BiblioLibrary | undefined>).catch(() => undefined)) ?? cache?.find((l) => l.id === id);
+  const bak = lib ? makeBackup(lib, 'suppression') : null;
+  await txBoth((libs, baks) => {
+    if (bak) baks.put(bak);
+    libs.delete(id);
+  });
+  if (bak) noteBackup(bak);
   cache = (cache ?? []).filter((l) => l.id !== id);
   writeFavorites(readFavorites().filter((f) => f.lib !== id));
   changed();
+  return bak;
+}
+
+/**
+ * Remet une sauvegarde en place, avec ses favoris. Si une bibliothèque du même nom est installée,
+ * elle est d'abord sauvegardée à son tour (rien ne se perd). La sauvegarde restaurée est gardée.
+ */
+export async function restoreBackup(id: string): Promise<BiblioLibrary> {
+  const b = await getBackup(id);
+  if (!b) throw new Error('Sauvegarde introuvable.');
+  await loadLibraries();
+  await saveLibrary(b.library, { backupReason: 'restauration' });
+  mergeFavorites(b.favorites);
+  return b.library;
+}
+
+/** Efface une sauvegarde pour de bon. */
+export async function deleteBackup(id: string): Promise<void> {
+  await tx('readwrite', (s) => s.delete(id), BACKUPS);
+  if (backupCache) backupCache = backupCache.filter((b) => b.id !== id);
+  changed();
+}
+
+/** Libellé d'une sauvegarde : « 09/12/2026 11:42:05 ». */
+export const backupDate = (at: number): string =>
+  new Date(at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+/** Nom de fichier daté d'une sauvegarde : « CVC (sauvegarde 2026-12-09 11h42).xlib ». */
+export function backupFileName(b: Pick<BiblioBackupInfo, 'name' | 'at'>): string {
+  const d = new Date(b.at);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${b.name} (sauvegarde ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}h${p(d.getMinutes())}).xlib`;
 }
 
 /** Identifiant d'une bibliothèque d'après son nom (réimporter remplace, favoris gardés). */
@@ -94,29 +240,62 @@ export const libraryId = (name: string): string =>
     .replace(/^-|-$/g, '') || 'bibliotheque';
 
 // ---------------------------------------------------------------------------
-// Fichier .xlib (partage)
+// Fichier .xlib (partage, sauvegarde)
 // ---------------------------------------------------------------------------
 
 const XLIB_FORMAT = 'xylform-biblio';
 
-export async function exportXlib(lib: BiblioLibrary): Promise<Uint8Array> {
-  const json = JSON.stringify({ format: XLIB_FORMAT, version: 1, library: lib });
+/** Contenu d'un fichier .xlib : une ou plusieurs bibliothèques, avec leurs favoris. */
+export interface XlibContent {
+  libraries: BiblioLibrary[];
+  favorites: BiblioFavorite[];
+}
+
+async function gzip(json: string): Promise<Uint8Array> {
   const bytes = new TextEncoder().encode(json);
   if (typeof CompressionStream === 'undefined') return bytes;
   const out = new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('gzip'));
   return new Uint8Array(await new Response(out).arrayBuffer());
 }
 
-export async function importXlib(bytes: Uint8Array): Promise<BiblioLibrary> {
+/**
+ * Fichier .xlib d'une ou plusieurs bibliothèques. Les favoris de ces bibliothèques sont joints
+ * (ceux du poste, ou ceux donnés : sauvegarde).
+ */
+export async function exportXlib(libs: BiblioLibrary | BiblioLibrary[], favorites?: BiblioFavorite[]): Promise<Uint8Array> {
+  const list = Array.isArray(libs) ? libs : [libs];
+  const ids = new Set(list.map((l) => l.id));
+  const favs = (favorites ?? readFavorites()).filter((f) => ids.has(f.lib));
+  const body = list.length === 1 ? { library: list[0] } : { libraries: list };
+  return gzip(JSON.stringify({ format: XLIB_FORMAT, version: 2, ...body, favorites: favs }));
+}
+
+export async function importXlib(bytes: Uint8Array): Promise<XlibContent> {
   let data = bytes;
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     if (typeof DecompressionStream === 'undefined') throw new Error('Décompression indisponible.');
     const out = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
     data = new Uint8Array(await new Response(out).arrayBuffer());
   }
-  const o = JSON.parse(new TextDecoder().decode(data)) as { format?: string; library?: BiblioLibrary };
-  if (o.format !== XLIB_FORMAT || !o.library?.families) throw new Error('Ce fichier n’est pas une bibliothèque Xylform (.xlib).');
-  return o.library;
+  const bad = new Error('Ce fichier n’est pas une bibliothèque Xylform (.xlib).');
+  let o: { format?: string; library?: BiblioLibrary; libraries?: BiblioLibrary[]; favorites?: BiblioFavorite[] };
+  try {
+    o = JSON.parse(new TextDecoder().decode(data)) as typeof o;
+  } catch {
+    throw bad;
+  }
+  const libs = o.libraries ?? (o.library ? [o.library] : []);
+  if (o.format !== XLIB_FORMAT || !libs.length || libs.some((l) => !l?.families)) throw bad;
+  const ids = new Set(libs.map((l) => l.id));
+  return { libraries: libs, favorites: (o.favorites ?? []).filter((f) => f && ids.has(f.lib)) };
+}
+
+/** Ajoute les favoris d'un fichier .xlib qui ne sont pas déjà là. */
+export function mergeFavorites(add: BiblioFavorite[]): number {
+  const favs = readFavorites();
+  const fresh = add.filter((f) => !favs.some((x) => x.id === f.id || sameSettings(x, f)));
+  if (fresh.length) writeFavorites([...favs, ...fresh]);
+  return fresh.length;
 }
 
 // ---------------------------------------------------------------------------

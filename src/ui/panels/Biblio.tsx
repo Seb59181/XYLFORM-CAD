@@ -3,10 +3,12 @@
  * métier (Électricité, CVC, Commun) puis par type. Un symbole se choisit dans sa famille par ses
  * variantes (gamme, puissance, alimentation…), avec ses réglages de pose (hauteur Z, échelle,
  * rotation, calque). ★ garde le symbole et ses réglages en favori. Double-clic : pose directe.
+ * ⚙ : bibliothèques installées (exporter une ou toutes, supprimer après confirmation) et
+ * sauvegardes datées faites à chaque suppression ou remplacement, à restaurer ou exporter.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { exportBiblio, requestPlacement } from '../../app/commands/biblio';
-import { addFavorite, deleteLibrary, libraries, loadLibraries, moveFavorite, onBiblioChange, readFavorites, readRecents, removeFavorite, renameFavorite, resolveFavorite, settingsLabel, symbolThumb, type BiblioFavorite, type PlacementSettings } from '../../app/biblio';
+import { backupReasonLabel, exportBackup, exportBiblio, removeLibraryConfirmed, requestPlacement, restoreBackupConfirmed } from '../../app/commands/biblio';
+import { addFavorite, backupDate, backups, deleteBackup, libraries, loadBackups, loadLibraries, moveFavorite, onBiblioChange, readFavorites, readRecents, removeFavorite, renameFavorite, resolveFavorite, settingsLabel, symbolThumb, type BiblioBackupInfo, type BiblioFavorite, type PlacementSettings } from '../../app/biblio';
 import { CVC_TRADES, fold, tradeLabel, type TradeId } from '../../core/biblio/classify';
 import { symbolCount, symbolFor, type BiblioFamily, type BiblioLibrary, type BiblioSymbol } from '../../core/biblio/library';
 import { useHost } from '../context';
@@ -90,6 +92,11 @@ export function BiblioPanel() {
   const [settings, setSettings] = useState<PlacementSettings | null>(null);
   const [layer, setLayer] = useState('');
   const [showLibs, setShowLibs] = useState(false);
+  const [showBackups, setShowBackups] = useState(false);
+  useEffect(() => {
+    if (showLibs) void loadBackups();
+  }, [showLibs]);
+  const baks = backups();
 
   const items: Item[] = useMemo(() => (libs ?? []).flatMap((lib) => lib.families.map((family) => ({ lib, family, key: `${lib.id}::${family.id}` }))), [libs]);
   const sel = items.find((i) => i.key === selKey) ?? null;
@@ -106,6 +113,7 @@ export function BiblioPanel() {
             Ajouter une bibliothèque…
           </button>
         </div>
+        <EmptyBackups />
       </div>
     );
 
@@ -176,15 +184,10 @@ export function BiblioPanel() {
                 {l.name} <em>({l.families.length} familles, {symbolCount(l)} symboles)</em>
               </span>
               <span className="sy-tools">
-                <button title="Partager : enregistrer en fichier .xlib" onClick={() => void exportBiblio(app, l)}>
+                <button title="Exporter : enregistrer cette bibliothèque et ses favoris en fichier .xlib" onClick={() => void exportBiblio(app, l)}>
                   ⤓
                 </button>
-                <button
-                  title="Retirer cette bibliothèque de l’ordinateur (les symboles déjà posés restent dans les dessins)"
-                  onClick={async () => {
-                    if (await app.ui.confirm?.(`Retirer la bibliothèque « ${l.name} » et ses favoris ? Les symboles déjà posés restent dans les dessins.`)) await deleteLibrary(l.id);
-                  }}
-                >
+                <button title="Supprimer cette bibliothèque de l’ordinateur (après confirmation ; une sauvegarde datée est gardée pour la restaurer)" onClick={() => void removeLibraryConfirmed(app, l)}>
                   ✕
                 </button>
               </span>
@@ -192,7 +195,13 @@ export function BiblioPanel() {
           ))}
           <div className="pt-actions">
             <button onClick={() => app.run('BIBLIOIMPORT')}>Ajouter une bibliothèque…</button>
+            {libs.length > 1 && (
+              <button title="Enregistre toutes les bibliothèques et leurs favoris dans un seul fichier .xlib" onClick={() => void exportBiblio(app, libs)}>
+                Tout exporter…
+              </button>
+            )}
           </div>
+          <BackupList open={showBackups} toggle={() => setShowBackups(!showBackups)} list={baks} />
         </div>
       )}
 
@@ -383,6 +392,65 @@ export function BiblioPanel() {
         </div>
       )}
       <p className="pt-hint bb-pad">Pose libre avec les accrochages aux objets. Pendant la pose : Tab = +90°, H = hauteur Z. Symbole posé sélectionné : Tab le tourne de 90°.</p>
+    </div>
+  );
+}
+
+/** Sauvegardes datées (une à chaque suppression ou remplacement) : restaurer, exporter, effacer. */
+function BackupList({ open, toggle, list }: { open: boolean; toggle: () => void; list: BiblioBackupInfo[] | null }) {
+  const app = useHost([]);
+  const n = list?.length ?? 0;
+  return (
+    <div className="bb-backups">
+      <button className="sy-fold" title="Copies datées faites à chaque suppression ou remplacement d’une bibliothèque" onClick={toggle}>
+        {open ? '▾' : '▸'} Sauvegardes {list ? `(${n})` : ''}
+      </button>
+      {open &&
+        (!n ? (
+          <p className="pt-hint">Aucune sauvegarde : une copie datée est faite à chaque suppression ou remplacement d’une bibliothèque.</p>
+        ) : (
+          list!.map((b) => (
+            <div key={b.id} className="bb-lib">
+              <span title={`${b.families} familles, ${b.symbols} symboles, ${b.favorites} favori(s)`}>
+                {b.name} <em>— {backupDate(b.at)} ({backupReasonLabel(b.reason)})</em>
+              </span>
+              <span className="sy-tools">
+                <button title="Restaurer cette sauvegarde (avec ses favoris)" onClick={() => void restoreBackupConfirmed(app, b.id).catch((e: Error) => app.ui.toast(e.message, 'error'))}>
+                  ↺
+                </button>
+                <button title="Exporter cette sauvegarde en fichier .xlib" onClick={() => void exportBackup(b.id).catch((e: Error) => app.ui.toast(e.message, 'error'))}>
+                  ⤓
+                </button>
+                <button
+                  title="Effacer définitivement cette sauvegarde"
+                  onClick={async () => {
+                    if (await app.ui.confirm(`Effacer définitivement la sauvegarde de « ${b.name} » du ${backupDate(b.at)} ?\n\nElle ne pourra plus être restaurée (exportez-la d’abord pour en garder une copie).`, 'Effacer une sauvegarde', { ok: 'Effacer', cancel: 'Annuler' })) await deleteBackup(b.id);
+                  }}
+                >
+                  ✕
+                </button>
+              </span>
+            </div>
+          ))
+        ))}
+    </div>
+  );
+}
+
+/** Palette vide : les sauvegardes restent accessibles (après la suppression de la dernière bibliothèque). */
+function EmptyBackups() {
+  const [open, setOpen] = useState(true);
+  const [, setRev] = useState(0);
+  useEffect(() => {
+    const off = onBiblioChange(() => setRev((r) => r + 1));
+    void loadBackups();
+    return off;
+  }, []);
+  const list = backups();
+  if (!list?.length) return null;
+  return (
+    <div className="bb-libs">
+      <BackupList open={open} toggle={() => setOpen(!open)} list={list} />
     </div>
   );
 }
