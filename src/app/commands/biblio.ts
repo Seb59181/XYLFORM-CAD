@@ -3,6 +3,8 @@
  * de blocs DWG/DXF (ou un fichier .xlib) et la garde sur l'ordinateur, BIBLIOEXPORT la partage,
  * BIBLIOPOSER pose le symbole choisi dans la palette : pose libre avec les accrochages aux objets,
  * hauteur Z, Tab = rotation de 90° (pendant la pose, ou sur les symboles sélectionnés).
+ * BIBLIORETIRER retire une bibliothèque après confirmation ; chaque suppression (et chaque
+ * remplacement) laisse une sauvegarde datée que BIBLIORESTAURER remet en place.
  */
 import type { CommandContext, Vec3 } from '../../core/commands';
 import type { Entity, NewEntity, UnderlayDef } from '../../core/document/Document';
@@ -15,7 +17,7 @@ import { DEVICES } from '../../core/mep/elec';
 import { readDxfLibrary } from '../../io/dxf';
 import { cadText } from '../../io/underlays';
 import { saveFile } from '../../io/fileAccess';
-import { exportXlib, importXlib, libraries, libraryId, loadLibraries, pushRecent, saveLibrary, type PlacementSettings } from '../biblio';
+import { backupDate, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, pushRecent, restoreBackup, saveLibrary, type BackupReason, type PlacementSettings } from '../biblio';
 import type { AppHost } from '../AppHost';
 import { blockDefs, defineBlock } from './blocks';
 import { getNumber, getPointOrKeyword, getString, kw } from './helpers';
@@ -176,10 +178,14 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = ext(file.name);
   if (kind === 'xlib') {
-    const lib = await importXlib(bytes);
-    await saveLibrary(lib);
-    ctx.print(`Bibliothèque « ${lib.name} » ajoutée : ${lib.families.length} familles, ${symbolCount(lib)} symboles.`);
-    return lib;
+    const { libraries: libs, favorites } = await importXlib(bytes);
+    for (const lib of libs) {
+      const bak = await saveLibrary(lib);
+      ctx.print(`Bibliothèque « ${lib.name} » ${bak ? 'mise à jour (ancienne version sauvegardée)' : 'ajoutée'} : ${lib.families.length} familles, ${symbolCount(lib)} symboles.`);
+    }
+    const n = mergeFavorites(favorites);
+    if (n) ctx.print(`${n} favori(s) ajouté(s).`);
+    return libs[0] ?? null;
   }
   if (kind !== 'dwg' && kind !== 'dxf') {
     ctx.print('Choisissez un fichier DWG, DXF ou .xlib.');
@@ -224,9 +230,8 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
     return to === 'skip' ? null : { ...cls, trade: to as TradeId };
   };
   const { library, report } = buildLibrary(input, { id: libraryId(name), name, source: file.name }, (_l, cls) => remap(cls));
-  const replaced = !!libraries()?.some((l) => l.id === library.id);
-  await saveLibrary(library);
-  ctx.print(`Bibliothèque « ${name} » ${replaced ? 'mise à jour' : 'ajoutée'} : ${library.families.length} familles, ${report.kept} symboles (${[...new Set(library.families.map((f) => tradeLabel(f.trade)))].join(', ')}).`);
+  const replaced = !!(await saveLibrary(library));
+  ctx.print(`Bibliothèque « ${name} » ${replaced ? 'mise à jour (ancienne version sauvegardée)' : 'ajoutée'} : ${library.families.length} familles, ${report.kept} symboles (${[...new Set(library.families.map((f) => tradeLabel(f.trade)))].join(', ')}).`);
   return library;
 }
 
@@ -238,23 +243,92 @@ const importCmd = mepCmd('LIBRARYIMPORT', 'BIBLIOIMPORT', ['IMPORTBIBLIO'], 'Ajo
   if (lib && app.settings.panel !== 'biblio') app.showPanel('biblio');
 });
 
-const exportCmd = mepCmd('LIBRARYEXPORT', 'BIBLIOEXPORT', ['EXPORTBIBLIO'], 'Enregistre une bibliothèque de la palette en fichier .xlib (pour la partager avec un autre poste)', async (ctx, app) => {
+/** Choix d'une bibliothèque installée par son nom (ou une partie), au clavier. */
+async function pickLibrary(ctx: CommandContext, libs: BiblioLibrary[], prompt: string, extra?: string): Promise<BiblioLibrary | 'extra' | null> {
+  if (libs.length === 1 && !extra) return libs[0]!;
+  const names = [...(extra ? [extra] : []), ...libs.map((l) => l.name)].join(', ');
+  const name = (await getString(ctx, `${prompt} (${names})`, extra ?? libs[0]!.name))?.trim().toLowerCase();
+  if (!name) return null;
+  if (extra && extra.toLowerCase().startsWith(name)) return 'extra';
+  const found = libs.find((l) => l.name.toLowerCase() === name) ?? libs.find((l) => l.name.toLowerCase().includes(name));
+  if (!found) ctx.print('Bibliothèque introuvable.');
+  return found ?? null;
+}
+
+const exportCmd = mepCmd('LIBRARYEXPORT', 'BIBLIOEXPORT', ['EXPORTBIBLIO'], 'Enregistre une bibliothèque, ou toutes, en fichier .xlib avec leurs favoris (copie de sécurité, partage avec un autre poste)', async (ctx, app) => {
   const libs = await loadLibraries();
   if (!libs.length) return ctx.print('Aucune bibliothèque : ajoutez-en une avec BIBLIOIMPORT.');
-  let lib = libs[0]!;
-  if (libs.length > 1) {
-    const name = (await getString(ctx, `Bibliothèque (${libs.map((l) => l.name).join(', ')})`, lib.name))?.trim().toLowerCase();
-    const found = libs.find((l) => l.name.toLowerCase() === name) ?? libs.find((l) => name && l.name.toLowerCase().includes(name));
-    if (!found) return ctx.print('Bibliothèque introuvable.');
-    lib = found;
-  }
-  await exportBiblio(app, lib);
+  const lib = libs.length > 1 ? await pickLibrary(ctx, libs, 'Bibliothèque à exporter', 'Toutes') : libs[0]!;
+  if (!lib) return;
+  await exportBiblio(app, lib === 'extra' ? libs : lib);
 });
 
-export async function exportBiblio(app: AppHost, lib: BiblioLibrary): Promise<void> {
-  const data = await exportXlib(lib);
-  await saveFile(data, { name: `${lib.name}.xlib`, mime: 'application/octet-stream', description: 'Bibliothèque Xylform', extensions: ['.xlib'] });
+/** Enregistre une ou plusieurs bibliothèques (avec leurs favoris) en fichier .xlib. */
+export async function exportBiblio(app: AppHost, lib: BiblioLibrary | BiblioLibrary[]): Promise<void> {
+  const list = Array.isArray(lib) ? lib : [lib];
+  const data = await exportXlib(list);
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  const name = list.length === 1 ? `${list[0]!.name}.xlib` : `Bibliothèques Xylform ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlib`;
+  await saveFile(data, { name, mime: 'application/octet-stream', description: 'Bibliothèque Xylform', extensions: ['.xlib'] });
 }
+
+/** Enregistre une sauvegarde datée en fichier .xlib. */
+export async function exportBackup(id: string): Promise<void> {
+  const b = await getBackup(id);
+  if (!b) throw new Error('Sauvegarde introuvable.');
+  const data = await exportXlib(b.library, b.favorites);
+  await saveFile(data, { name: backupFileName({ name: b.library.name, at: b.at }), mime: 'application/octet-stream', description: 'Bibliothèque Xylform', extensions: ['.xlib'] });
+}
+
+const REASON: Record<BackupReason, string> = { suppression: 'supprimée', remplacement: 'remplacée', restauration: 'remplacée par une restauration' };
+export const backupReasonLabel = (r: BackupReason): string => REASON[r];
+
+/** Demande confirmation, puis retire la bibliothèque en gardant une sauvegarde datée. */
+export async function removeLibraryConfirmed(app: AppHost, lib: BiblioLibrary): Promise<boolean> {
+  const ok = await app.ui.confirm(
+    `Supprimer la bibliothèque « ${lib.name} » et ses favoris de cet ordinateur ?\n\nUne sauvegarde datée est gardée : vous pourrez la restaurer à tout moment (palette Bibliothèques › ⚙ › Sauvegardes, ou BIBLIORESTAURER). Les symboles déjà posés restent dans les dessins.`,
+    'Supprimer une bibliothèque',
+    { ok: 'Supprimer', cancel: 'Annuler' },
+  );
+  if (!ok) return false;
+  const bak = await deleteLibrary(lib.id);
+  app.log(`Bibliothèque « ${lib.name} » supprimée${bak ? ` — sauvegarde du ${backupDate(bak.at)} gardée (BIBLIORESTAURER)` : ''}.`);
+  return true;
+}
+
+const removeCmd = mepCmd('LIBRARYREMOVE', 'BIBLIORETIRER', ['BIBLIOSUPPRIMER'], 'Supprime une bibliothèque de cet ordinateur, après confirmation ; une sauvegarde datée est gardée pour la restaurer', async (ctx, app) => {
+  const libs = await loadLibraries();
+  if (!libs.length) return ctx.print('Aucune bibliothèque installée.');
+  const lib = await pickLibrary(ctx, libs, 'Bibliothèque à supprimer');
+  if (lib && lib !== 'extra') await removeLibraryConfirmed(app, lib);
+});
+
+/** Remet une sauvegarde en place (après confirmation si elle remplace une bibliothèque installée). */
+export async function restoreBackupConfirmed(app: AppHost, id: string): Promise<boolean> {
+  const all = await loadBackups();
+  const b = all.find((x) => x.id === id);
+  if (!b) return false;
+  const libs = await loadLibraries();
+  const current = libs.find((l) => l.id === b.libId);
+  if (current && !(await app.ui.confirm(`La bibliothèque « ${current.name} » est installée. La remplacer par la sauvegarde du ${backupDate(b.at)} ?\n\nLa version installée est sauvegardée d’abord : rien n’est perdu.`, 'Restaurer une bibliothèque', { ok: 'Restaurer', cancel: 'Annuler' })))
+    return false;
+  const lib = await restoreBackup(id);
+  app.log(`Bibliothèque « ${lib.name} » restaurée (sauvegarde du ${backupDate(b.at)}).`);
+  return true;
+}
+
+const restoreCmd = mepCmd('LIBRARYRESTORE', 'BIBLIORESTAURER', ['BIBLIOSAUVEGARDES'], 'Liste les sauvegardes datées des bibliothèques (faites à chaque suppression ou remplacement) et en restaure une', async (ctx, app) => {
+  const all = await loadBackups();
+  if (!all.length) return ctx.print('Aucune sauvegarde : elles sont faites à chaque suppression ou remplacement d’une bibliothèque.');
+  all.slice(0, 30).forEach((b, i) => ctx.print(`${i + 1}. ${b.name} — ${backupDate(b.at)} (${backupReasonLabel(b.reason)}) : ${b.families} familles, ${b.symbols} symboles, ${b.favorites} favori(s)`));
+  if (all.length > 30) ctx.print(`… ${all.length - 30} plus anciennes : voir la palette Bibliothèques › ⚙ › Sauvegardes.`);
+  const n = await getNumber(ctx, 'Numéro de la sauvegarde à restaurer', { defaultValue: 1 });
+  if (typeof n !== 'number') return;
+  const b = all[Math.round(n) - 1];
+  if (!b) return ctx.print('Numéro inconnu.');
+  await restoreBackupConfirmed(app, b.id);
+});
 
 /** Famille et réglages d'un symbole posé (pour la palette : « Reprendre ce symbole »). */
 export function familyOfInsert(app: AppHost, e: Entity): { lib: BiblioLibrary; family: BiblioFamily } | null {
@@ -264,4 +338,4 @@ export function familyOfInsert(app: AppHost, e: Entity): { lib: BiblioLibrary; f
   return null;
 }
 
-export const biblioCommands = [biblio, importCmd, exportCmd, placeCmd];
+export const biblioCommands = [biblio, importCmd, exportCmd, removeCmd, restoreCmd, placeCmd];

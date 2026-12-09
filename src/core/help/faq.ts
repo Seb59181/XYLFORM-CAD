@@ -263,6 +263,13 @@ export const FAQ: FaqEntry[] = [
     cmds: ['EXPORTPDF', 'MISEENPAGE', 'IMPRIMERPRES', 'STYLESTRACE'],
   },
   {
+    id: 'presentations',
+    title: 'Faire une présentation (feuille à imprimer) depuis la vue de l’écran',
+    q: ['faire une presentation', 'onglet presentation en bas', 'mettre en page la vue de l ecran', 'imprimer a une echelle', 'page entiere', 'espace papier', 'fenetre de presentation'],
+    a: '`MISEENPAGE` (ou le bouton feuille à droite des onglets en bas de l’écran) crée une présentation à partir de la **vue actuelle de l’écran**, de **tout le dessin** ou d’une **fenêtre** désignée par deux coins, à l’échelle choisie (ou ajustée à la page), sur un format fixe ou **automatique**, la vue occupant la **page entière** ou juste la zone. Elle est enregistrée avec le dessin et garde son onglet en bas : clic pour l’ouvrir, double-clic pour la renommer, clic droit pour dupliquer, déplacer, imprimer, PDF ou supprimer ; « Objet » revient au dessin. Dans l’éditeur, une vue se recadre sur **Vue de l’écran** ou s’étend en **Page entière**.',
+    cmds: ['MISEENPAGE', 'IMPRIMERPRES'],
+  },
+  {
     id: 'mise-a-jour',
     title: 'Mettre à jour Xylform CAD et voir la version',
     q: ['quelle version j ai', 'mettre a jour le logiciel', 'nouvelle version disponible', 'quoi de neuf'],
@@ -352,6 +359,13 @@ export const FAQ: FaqEntry[] = [
     q: ['poser une prise electrique', 'symboles cvc', 'bibliotheque de symboles metier', 'importer ma bibliotheque dwg'],
     a: 'Avec le module métier actif, la palette Bibliothèques (`BIBLIO`) range les symboles par métier puis par type, avec favoris. `BIBLIOIMPORT` ajoute les blocs d’un DWG/DXF. Pendant la pose, Tab tourne le symbole de 90°.',
     cmds: ['BIBLIO', 'BIBLIOIMPORT', 'OPTIONS'],
+  },
+  {
+    id: 'biblio-sauvegardes',
+    title: 'Exporter, supprimer et restaurer une bibliothèque',
+    q: ['exporter mes bibliotheques', 'sauvegarder une bibliotheque', 'restaurer une bibliotheque supprimee', 'recuperer une bibliotheque effacee', 'supprimer une bibliotheque'],
+    a: '`BIBLIOEXPORT` enregistre une bibliothèque, ou toutes, avec leurs favoris dans un fichier .xlib (relu par `BIBLIOIMPORT`). La suppression (✕ dans la palette › ⚙, ou `BIBLIORETIRER`) demande confirmation et garde toujours une sauvegarde datée, comme chaque remplacement par un réimport. `BIBLIORESTAURER` ou palette › ⚙ › Sauvegardes la remet en place avec ses favoris.',
+    cmds: ['BIBLIOEXPORT', 'BIBLIORETIRER', 'BIBLIORESTAURER'],
   },
   {
     id: 'tolerie',

@@ -279,7 +279,10 @@ onglet Métier du ruban) range vos symboles d'électricité et de CVC par métie
    chauffage, ventilation, sanitaire, gaz, électricité courants forts et faibles…) puis d'après leur
    nom ; les copies d'export d'un même bloc sont fusionnées et les débris écartés. Vous pouvez
    changer le métier proposé avant d'importer. La bibliothèque est gardée sur l'ordinateur, pas dans
-   le dépôt ni dans les dessins ; `BIBLIOEXPORT` la partage en fichier `.xlib`.
+   le dépôt ni dans les dessins ; `BIBLIOEXPORT` l'enregistre (ou toutes d'un coup), avec ses
+   favoris, en fichier `.xlib`. Supprimer une bibliothèque (`BIBLIORETIRER` ou ✕ dans la palette)
+   demande confirmation et garde toujours une **sauvegarde datée**, comme chaque remplacement par
+   un réimport ; `BIBLIORESTAURER` (ou palette › ⚙ › Sauvegardes) la remet en place.
 2. Les variantes d'un même équipement (puissance, évacuation, alimentation, diamètre, pose…) forment
    une seule entrée avec des listes ; le symbole posé est le bloc d'origine, identique au fichier
    (traits, textes, remplissages).
@@ -386,6 +389,9 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   chacune à son échelle et avec ses calques ; éditeur à la souris, impression et PDF vectoriel
   (`IMPRIMERPRES`). Ordre de tracé complet (premier plan, avancer, reculer, arrière-plan),
   bulle d'aperçu des calques au survol, récents avec miniatures sur la page de garde.
+  Depuis 1.14.0 : présentation créée depuis la vue de l'écran (même en 3D orbitale), tout le
+  dessin ou une fenêtre à deux coins, à une échelle donnée ou ajustée, format automatique, vue en
+  page entière ; onglets en bas de l'écran avec renommer, dupliquer, déplacer, imprimer, PDF.
 - **Saisie dynamique à deux cases** (1.1.0) : longueur Tab angle, largeur Tab hauteur (`RECTANGLE`,
   `BOITE`), coordonnées relatives au point précédent (`#` = absolu, `COORDSDYN`). Pas fixe de la grille
   et de la résolution (`GRILLE 10`, `RESOL 5`). Vues nommées (`VUESNOMMEES`). Style visuel

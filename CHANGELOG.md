@@ -5,6 +5,21 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.15.0 — 9 décembre 2026
+
+Xylform CAD 1.15.0 réunit en une seule mise à jour les nouveautés des versions 1.14.0, 1.14.1 et
+1.14.2 détaillées ci-dessous :
+
+- **Présentations depuis la vue de l'écran** (1.14.0) : `MISEENPAGE` met en page la vue actuelle,
+  tout le dessin ou une fenêtre, à l'échelle voulue ou ajustée, format automatique, page entière ;
+  onglets en bas de l'écran avec renommer, dupliquer, déplacer, imprimer, PDF.
+- **Bibliothèques exportées et jamais perdues** (1.14.1) : export en .xlib avec favoris,
+  suppression confirmée, sauvegarde datée à chaque suppression, restauration.
+- **Glisser-déplacer** (1.14.2) : clic gauche maintenu sur un objet pour le déplacer, Ctrl pour
+  poser une copie.
+
+---
+
 ## 1.14.2 — 9 décembre 2026
 
 Xylform CAD 1.14.2 : déplacer un objet en le glissant.
@@ -21,6 +36,58 @@ Xylform CAD 1.14.2 : déplacer un objet en le glissant.
   un carré bleu) gardent leur comportement.
 - Réglage dans les Options : « Glisser un objet (clic gauche maintenu) le déplace » (activé par
   défaut).
+
+---
+
+## 1.14.1 — 9 décembre 2026
+
+Xylform CAD 1.14.1 : bibliothèques exportées, et jamais perdues.
+
+### Nouveautés
+
+- **Exporter les bibliothèques** (`BIBLIOEXPORT`, palette Bibliothèques › ⚙) : une bibliothèque
+  ou **toutes d'un coup** dans un seul fichier .xlib, **avec leurs favoris** (symbole et réglages
+  de pose). Le fichier se relit avec `BIBLIOIMPORT` sur ce poste ou un autre ; les anciens .xlib
+  restent lisibles.
+- **Suppression confirmée** (✕ dans la palette › ⚙, ou `BIBLIORETIRER`) : une confirmation est
+  toujours demandée.
+- **Sauvegarde datée à chaque suppression** : la bibliothèque et ses favoris sont copiés avec la
+  date et l'heure avant d'être retirés, dans la même opération (si la copie échoue, rien n'est
+  supprimé). Un réimport qui remplace une bibliothèque du même nom sauvegarde aussi l'ancienne
+  version.
+- **Restaurer** (`BIBLIORESTAURER`, ou palette › ⚙ › Sauvegardes) : la liste des sauvegardes,
+  les plus récentes d'abord ; ↺ remet la bibliothèque et ses favoris en place. Si une version
+  est installée, elle est elle-même sauvegardée avant d'être remplacée : rien ne se perd. Chaque
+  sauvegarde peut aussi être exportée en .xlib ; elle n'est effacée que sur demande, après
+  confirmation.
+
+---
+
+## 1.14.0 — 9 décembre 2026
+
+Xylform CAD 1.14.0 : des présentations à partir de ce que vous voyez à l'écran.
+
+### Nouveautés
+
+- **Présentation depuis la vue de l'écran** : `MISEENPAGE` (ou le bouton feuille à droite des
+  onglets en bas de l'écran) met en page exactement ce que montre l'écran, y compris une vue 3D
+  tournée librement : même direction de vue, même cadrage. Autres choix : **tout le dessin**, ou
+  une **fenêtre** désignée par deux coins à l'écran, ou les jeux de vues 3D existants.
+- **Échelle** : ajustée à la page (la plus grande échelle normalisée qui tient) ou imposée
+  (1:1 à 1:5000, ou échelle libre comme 1:30).
+- **Format automatique** : à échelle imposée, la feuille prend le plus petit format qui contient la
+  zone (A4, A3… A0, formats allongés) ; orientation automatique selon la zone. Si la zone ne tient
+  pas sur le format choisi, un message prévient qu'elle est rognée.
+- **Page entière** : la vue occupe toute la feuille dans le cadre, ou seulement la zone choisie,
+  centrée. Dans l'éditeur, deux nouveaux boutons pour la vue sélectionnée : **Vue de l'écran**
+  (reprend le cadrage de l'onglet Objet) et **Page entière**. « Ajouter une vue » propose aussi
+  « Vue de l'écran ».
+- **Onglets des présentations** en bas de l'écran : double-clic pour renommer, clic droit pour
+  ouvrir, renommer, dupliquer, déplacer à gauche ou à droite, imprimer, exporter en PDF ou
+  supprimer. Les présentations restent enregistrées dans le fichier `.xcad`.
+- **Plans 2D dans les vues 3D** : lignes, cercles, arcs, polylignes, ellipses et splines
+  apparaissent maintenant aussi dans les vues isométriques, façades et vues de l'écran d'une
+  présentation (projetés dans la vue). Les textes et cotes restent réservés aux vues en plan.
 
 ---
 
