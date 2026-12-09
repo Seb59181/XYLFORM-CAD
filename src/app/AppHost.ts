@@ -121,6 +121,8 @@ export interface Settings {
   propsWindow: boolean;
   /** Un clic sur un objet (hors commande) affiche ses Propriétés. */
   propsOnClick: boolean;
+  /** Clic gauche maintenu sur un objet puis glisser : déplacement direct (Ctrl au lâcher : copie). */
+  dragMove: boolean;
   /** Cycle de sélection : un nouveau clic au même endroit désigne l’objet superposé suivant. */
   selectionCycling: boolean;
   /**
@@ -203,6 +205,7 @@ const DEFAULT_SETTINGS: Settings = {
   propsFloating: false,
   propsWindow: false,
   propsOnClick: true,
+  dragMove: true,
   selectionCycling: true,
   holeComp: 0,
   threadMode: 'export',
@@ -524,7 +527,7 @@ export class SelectionSet {
 }
 
 /** Commandes qui laissent la sélection en place à la fin. */
-const KEEP_SELECTION = new Set(['GRIP_EDIT', 'PROPERTIES', 'LIST', 'MASSPROP', 'ZOOM', 'VIEW', 'VSCURRENT', 'PERSPECTIVE', 'REGEN', 'LAYER', 'HELP', 'PASTECLIP', 'COPYCLIP', 'SELECTALL', 'DIST', 'ID', 'AREA', 'SOLIDCHECK', 'SAVE', 'SAVEAS', 'EXPORTSTL', 'EXPORT3MF', 'EXPORTIFC', 'EXPORTSTEP', 'EXPORTDXF', 'EXPORTSVG', 'PNGOUT', 'SELECTSIMILAR', 'QSELECT', 'DRAWORDER', 'FIND', 'OPTIONS', 'DWGCOMPARE', 'EXPORTOBJ', 'EXPORTGLTF']);
+const KEEP_SELECTION = new Set(['GRIP_EDIT', 'DRAG_MOVE', 'PROPERTIES', 'LIST', 'MASSPROP', 'ZOOM', 'VIEW', 'VSCURRENT', 'PERSPECTIVE', 'REGEN', 'LAYER', 'HELP', 'PASTECLIP', 'COPYCLIP', 'SELECTALL', 'DIST', 'ID', 'AREA', 'SOLIDCHECK', 'SAVE', 'SAVEAS', 'EXPORTSTL', 'EXPORT3MF', 'EXPORTIFC', 'EXPORTSTEP', 'EXPORTDXF', 'EXPORTSVG', 'PNGOUT', 'SELECTSIMILAR', 'QSELECT', 'DRAWORDER', 'FIND', 'OPTIONS', 'DWGCOMPARE', 'EXPORTOBJ', 'EXPORTGLTF']);
 
 const fallbackUi: UiApi = {
   toast: (m) => console.info(m),
@@ -1060,6 +1063,43 @@ export class AppHost {
         });
         if (r.kind === 'point') host.doc.replaceEntity(handle, grip.apply(r.value));
         host.selection.set([handle]);
+      },
+    };
+    void this.processor.run(def);
+  }
+
+  /** Copie au lâcher d'un glisser-déplacer (Ctrl maintenu), lu par `startDragMove`. */
+  dragCopy = false;
+
+  /**
+   * Glisser-déposer d'objets : clic gauche maintenu sur un objet puis glisser.
+   * Le point saisi sous le curseur est le point de base ; le lâcher (accroché aux objets)
+   * donne le deuxième point. Même annulation (Ctrl+Z) que DEPLACER ; Ctrl au lâcher = copie.
+   */
+  startDragMove(handles: string[], base: Vec3, preview: Vec3[][]): void {
+    if (!handles.length) return;
+    const host = this;
+    const def: CommandDefinition = {
+      name: 'DRAG_MOVE',
+      localName: 'DÉPLACER',
+      async run(ctx: CommandContext) {
+        host.dragCopy = false;
+        const r = await ask(ctx, {
+          kind: 'point',
+          message: '** DÉPLACER ** Relâchez au point d’arrivée (Ctrl : copie, Échap : annuler)',
+          basePoint: base,
+          preview: (p) => {
+            const d = { x: p.x - base.x, y: p.y - base.y, z: p.z - base.z };
+            return preview.map((pl) => pl.map((q) => ({ x: q.x + d.x, y: q.y + d.y, z: q.z + d.z })));
+          },
+        });
+        if (r.kind !== 'point') return;
+        const d = { x: r.value.x - base.x, y: r.value.y - base.y, z: r.value.z - base.z };
+        if (Math.hypot(d.x, d.y, d.z) < 1e-12) return;
+        const copy = host.dragCopy;
+        host.dragCopy = false;
+        const out = await host.transformEntities(handles, translation(d), { copy, label: copy ? 'Copier' : 'Déplacer', ctx });
+        host.selection.set(copy ? out : handles);
       },
     };
     void this.processor.run(def);

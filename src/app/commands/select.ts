@@ -133,6 +133,7 @@ const options = cmd('OPTIONS', 'OPTIONS', ['OP', 'PREFERENCES'], 'Options de l�
       { key: 'polarIncrement', label: 'Incrément polaire (°)', type: 'number', value: s.polarIncrement, min: 1, max: 90 },
       { key: 'historyLines', label: 'Lignes d’historique de commande', type: 'number', value: s.historyLines, min: 1, max: 20 },
       { key: 'propsOnClick', label: 'Un clic sur un objet affiche ses Propriétés', type: 'checkbox', value: s.propsOnClick !== false },
+      { key: 'dragMove', label: 'Glisser un objet (clic gauche maintenu) le déplace', type: 'checkbox', value: s.dragMove !== false, hint: 'Ctrl au lâcher : copie. Échap pendant le glisser : annule.' },
       { key: 'dyn', label: 'Saisie dynamique près du curseur (F12)', type: 'checkbox', value: s.dyn },
       { key: 'showConstraints', label: 'Afficher les contraintes', type: 'checkbox', value: s.showConstraints },
       { key: 'holeComp', label: 'Compensation des trous imprimés (mm sur le Ø)', type: 'number', value: s.holeComp ?? 0, min: 0, max: 2, step: 0.05, hint: 'Agrandit les nouveaux trous de passage et ceux des pièces (plaquette de calibration : Ø nominal − Ø mesuré).' },
@@ -146,6 +147,7 @@ const options = cmd('OPTIONS', 'OPTIONS', ['OP', 'PREFERENCES'], 'Options de l�
   app.set('historyLines', Math.max(1, Math.min(20, Math.round(Number(v.historyLines) || 3))));
   app.set('dyn', !!v.dyn);
   app.set('propsOnClick', !!v.propsOnClick);
+  app.set('dragMove', !!v.dragMove);
   app.set('showConstraints', !!v.showConstraints);
   app.set('holeComp', Math.max(0, Math.min(2, Number(v.holeComp) || 0)));
   app.set('threadMode', v.threadExport ? 'export' : 'always');
