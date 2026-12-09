@@ -354,6 +354,13 @@ export const FAQ: FaqEntry[] = [
     cmds: ['BIBLIO', 'BIBLIOIMPORT', 'OPTIONS'],
   },
   {
+    id: 'biblio-sauvegardes',
+    title: 'Exporter, supprimer et restaurer une bibliothèque',
+    q: ['exporter mes bibliotheques', 'sauvegarder une bibliotheque', 'restaurer une bibliotheque supprimee', 'recuperer une bibliotheque effacee', 'supprimer une bibliotheque'],
+    a: '`BIBLIOEXPORT` enregistre une bibliothèque, ou toutes, avec leurs favoris dans un fichier .xlib (relu par `BIBLIOIMPORT`). La suppression (✕ dans la palette › ⚙, ou `BIBLIORETIRER`) demande confirmation et garde toujours une sauvegarde datée, comme chaque remplacement par un réimport. `BIBLIORESTAURER` ou palette › ⚙ › Sauvegardes la remet en place avec ses favoris.',
+    cmds: ['BIBLIOEXPORT', 'BIBLIORETIRER', 'BIBLIORESTAURER'],
+  },
+  {
     id: 'tolerie',
     title: 'Tôlerie : plier et déplier',
     q: ['faire une tole pliee', 'deplier une tole', 'developpe pour la decoupe', 'facteur k'],

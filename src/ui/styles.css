@@ -4781,4 +4781,6 @@ code {
 .bb-libs { padding: 4px 8px 8px; border-bottom: 1px solid var(--line-soft); }
 .bb-lib { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 3px 0; font-size: 12px; }
 .bb-lib em { color: var(--text-faint); font-style: normal; }
+.bb-backups { margin-top: 6px; padding-top: 4px; border-top: 1px dashed var(--line-soft); }
+.bb-backups .sy-fold { font-size: 12px; }
 .sy-bar button.on { border-color: var(--accent); }

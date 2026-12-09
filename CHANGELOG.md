@@ -5,6 +5,30 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.14.1 — 9 décembre 2026
+
+Xylform CAD 1.14.1 : bibliothèques exportées, et jamais perdues.
+
+### Nouveautés
+
+- **Exporter les bibliothèques** (`BIBLIOEXPORT`, palette Bibliothèques › ⚙) : une bibliothèque
+  ou **toutes d'un coup** dans un seul fichier .xlib, **avec leurs favoris** (symbole et réglages
+  de pose). Le fichier se relit avec `BIBLIOIMPORT` sur ce poste ou un autre ; les anciens .xlib
+  restent lisibles.
+- **Suppression confirmée** (✕ dans la palette › ⚙, ou `BIBLIORETIRER`) : une confirmation est
+  toujours demandée.
+- **Sauvegarde datée à chaque suppression** : la bibliothèque et ses favoris sont copiés avec la
+  date et l'heure avant d'être retirés, dans la même opération (si la copie échoue, rien n'est
+  supprimé). Un réimport qui remplace une bibliothèque du même nom sauvegarde aussi l'ancienne
+  version.
+- **Restaurer** (`BIBLIORESTAURER`, ou palette › ⚙ › Sauvegardes) : la liste des sauvegardes,
+  les plus récentes d'abord ; ↺ remet la bibliothèque et ses favoris en place. Si une version
+  est installée, elle est elle-même sauvegardée avant d'être remplacée : rien ne se perd. Chaque
+  sauvegarde peut aussi être exportée en .xlib ; elle n'est effacée que sur demande, après
+  confirmation.
+
+---
+
 ## 1.13.0 — 8 décembre 2026
 
 Xylform CAD 1.13.0 : l'aide répond à vos questions.

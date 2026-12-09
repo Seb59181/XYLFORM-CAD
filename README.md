@@ -279,7 +279,10 @@ onglet Métier du ruban) range vos symboles d'électricité et de CVC par métie
    chauffage, ventilation, sanitaire, gaz, électricité courants forts et faibles…) puis d'après leur
    nom ; les copies d'export d'un même bloc sont fusionnées et les débris écartés. Vous pouvez
    changer le métier proposé avant d'importer. La bibliothèque est gardée sur l'ordinateur, pas dans
-   le dépôt ni dans les dessins ; `BIBLIOEXPORT` la partage en fichier `.xlib`.
+   le dépôt ni dans les dessins ; `BIBLIOEXPORT` l'enregistre (ou toutes d'un coup), avec ses
+   favoris, en fichier `.xlib`. Supprimer une bibliothèque (`BIBLIORETIRER` ou ✕ dans la palette)
+   demande confirmation et garde toujours une **sauvegarde datée**, comme chaque remplacement par
+   un réimport ; `BIBLIORESTAURER` (ou palette › ⚙ › Sauvegardes) la remet en place.
 2. Les variantes d'un même équipement (puissance, évacuation, alimentation, diamètre, pose…) forment
    une seule entrée avec des listes ; le symbole posé est le bloc d'origine, identique au fichier
    (traits, textes, remplissages).

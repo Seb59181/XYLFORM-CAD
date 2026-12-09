@@ -1,6 +1,6 @@
 {
   "name": "xylform-cad",
-  "version": "1.13.0",
+  "version": "1.14.1",
   "productName": "Xylform CAD",
   "private": true,
   "description": "Xylform CAD, by Seb. — CAO 2D/3D pour l'impression 3D : noyau OpenCascade.js, rendu Three.js, DWG/DXF/STEP, export STL/3MF, mise à jour automatique.",
@@ -31,6 +31,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^44.9.3",
     "electron-builder": "^26.17.0",
+    "fake-indexeddb": "^6.2.9",
     "fflate": "^0.8.2",
     "manifold-3d": "^3.0.0",
     "opencascade.js": "2.0.0-beta.b5ff984",
