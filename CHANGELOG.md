@@ -5,6 +5,35 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.16.0 — 10 décembre 2026
+
+Xylform CAD 1.16.0 : gestionnaire de mise en page pour l'impression.
+
+### Nouveautés
+
+- **Gestionnaire de mise en page** (`GESTMEP`, aussi `PAGESETUP` ; onglet Sortie › Mise en page,
+  menu Fichier, clic droit sur un onglet de présentation, bouton **Mise en page** de l'éditeur) :
+  - à gauche, les **présentations** du dessin : **Nouvelle** (feuille A3 ajustée à la vue de
+    l'écran), **Renommer** (ou double-clic), **Dupliquer**, **Supprimer** (avec confirmation,
+    Ctrl+Z pour revenir), ↑ ↓ pour l'ordre des onglets ;
+  - à droite, la **mise en page** de la présentation choisie : sortie par défaut (fichier PDF ou
+    imprimante du système), format et orientation de la feuille, **format du papier** (identique
+    à la feuille ou un autre : une A1 s'imprime sur une A4), orientation du papier, unités
+    (millimètres ou pouces), **zone d'impression** (feuille entière ou étendue de son contenu),
+    **Ajuster au papier** ou **échelle** en %, **Centrer sur le papier** ou décalage X/Y,
+    **épaisseurs de ligne** imprimées ou traits fins, épaisseurs à l'échelle d'impression,
+    **style de tracé** ; aperçu de la page sur le papier, dimensions et alerte si la zone dépasse ;
+  - **mises en page nommées** : « Enregistrer sous… » garde les réglages sous un nom, à
+    **appliquer** à une présentation ou **à toutes**, renommer, supprimer.
+- La mise en page est utilisée par l'impression, le PDF (`IMPRIMERPRES`, éditeur, onglets) et
+  les autres exports de présentations ; chaque page s'imprime sur son propre format de papier.
+- Les présentations, leurs mises en page et les mises en page nommées sont **enregistrées dans le
+  fichier .xcad** et reprises à l'ouverture ; les fichiers plus anciens s'ouvrent avec la mise en
+  page par défaut (feuille à 100 %). Toute la session du gestionnaire s'annule en un Ctrl+Z.
+- Aide par questions : fiche « Gérer les mises en page d'impression ».
+
+---
+
 ## 1.15.0 — 9 décembre 2026
 
 Xylform CAD 1.15.0 réunit en une seule mise à jour les nouveautés des versions 1.14.0, 1.14.1 et

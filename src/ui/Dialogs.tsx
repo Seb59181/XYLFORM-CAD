@@ -3,8 +3,9 @@
  * menu contextuel et notifications. `UiRoot` implémente `UiApi` et l'installe sur l'hôte.
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { FormSpec, FormValues, MenuItem, MeshExportSettings, RaytraceSettings, ScriptEditorResult, ScriptEditorState, TextEditState, TextureLibraryChoice, UiApi } from '../app/AppHost';
+import type { FormSpec, FormValues, MenuItem, MeshExportSettings, PageSetupResult, RaytraceSettings, ScriptEditorResult, ScriptEditorState, TextEditState, TextureLibraryChoice, UiApi } from '../app/AppHost';
 import { TextureLibraryDialog } from './TextureLibraryDialog';
+import { PageSetupDialog } from './PageSetupDialog';
 import { TextEditorDialog } from './TextEditorDialog';
 import { RaytraceDialog } from './RaytraceDialog';
 import { ScriptDialog } from './ScriptDialog';
@@ -37,7 +38,8 @@ type Dialog =
   | { id: number; kind: 'raytrace'; initial: RaytraceSettings; resolve: () => void }
   | { id: number; kind: 'script'; state: ScriptEditorState; resolve: (v: ScriptEditorResult | null) => void }
   | { id: number; kind: 'texlib'; initial: TextureLibraryChoice & { solids: number }; resolve: (v: TextureLibraryChoice | null) => void }
-  | { id: number; kind: 'text'; title: string; initial: TextEditState; resolve: (v: TextEditState | null) => void };
+  | { id: number; kind: 'text'; title: string; initial: TextEditState; resolve: (v: TextEditState | null) => void }
+  | { id: number; kind: 'pagesetup'; initial?: string; resolve: (v: PageSetupResult | null) => void };
 
 interface Toast {
   id: number;
@@ -123,6 +125,7 @@ export function UiRoot() {
       scriptEditor: (state) => new Promise((resolve) => push({ id: nextId++, kind: 'script', state, resolve })),
       textureLibrary: (initial) => new Promise((resolve) => push({ id: nextId++, kind: 'texlib', initial, resolve })),
       textEditor: (title, initial) => new Promise((resolve) => push({ id: nextId++, kind: 'text', title, initial, resolve })),
+      pageSetupManager: (initial) => new Promise((resolve) => push({ id: nextId++, kind: 'pagesetup', initial, resolve })),
     };
     const previous = app.ui;
     app.ui = api;
@@ -197,6 +200,16 @@ export function UiRoot() {
             <TextEditorDialog
               key={top.id}
               title={top.title}
+              initial={top.initial}
+              onDone={(v) => {
+                close(top.id);
+                top.resolve(v);
+              }}
+            />
+          )}
+          {top.kind === 'pagesetup' && (
+            <PageSetupDialog
+              key={top.id}
               initial={top.initial}
               onDone={(v) => {
                 close(top.id);

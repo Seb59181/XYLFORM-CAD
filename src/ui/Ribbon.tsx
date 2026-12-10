@@ -743,6 +743,7 @@ const TABS: Tab[] = [
         title: 'Présentations',
         large: [
           { label: 'Présentation', icon: 'layout-page', cmd: 'MISEENPAGE', tip: 'Mise en page d’impression : feuille A4 à A0, cadre et cartouche, plusieurs vues du dessin chacune à son échelle (MISEENPAGE)' },
+          { label: 'Mise en page', icon: 'layout-page', cmd: 'GESTMEP', tip: 'Gestionnaire de mise en page : présentations (créer, renommer, dupliquer, supprimer) et réglages d’impression (papier, orientation, zone, échelle, centrage, épaisseurs), enregistrés avec le dessin (GESTMEP)' },
           { label: 'Imprimer', icon: 'printer', cmd: 'IMPRIMERPRES', tip: 'Imprime ou exporte en PDF une présentation ou toutes (IMPRIMERPRES)' },
         ],
         small: [

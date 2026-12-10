@@ -149,6 +149,7 @@ function layoutTabMenu(app: AppHost, id: string, x: number, y: number) {
           .catch((e) => app.ui.toast((e as Error).message, 'error')),
     },
     { label: 'Nouvelle présentation…', icon: 'plus', action: () => app.run('MISEENPAGE') },
+    { label: 'Gestionnaire de mise en page…', icon: 'layout-page', action: () => app.run('GESTMEP') },
     { separator: true, label: '' },
     {
       label: 'Supprimer',

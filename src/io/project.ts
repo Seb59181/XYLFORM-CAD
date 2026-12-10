@@ -9,7 +9,7 @@
 import type { NamedUcs, UcsFrame } from '../core/ucs';
 import type { PlotStyle } from '../core/plotStyles';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { Entity, DimStyleDef, DrawingSheet, PrintLayout, Joint, NamedGroup, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
+import type { Entity, DimStyleDef, DrawingSheet, PageSetup, PrintLayout, Joint, NamedGroup, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
 import type { Constraint } from '../core/constraints/types';
 import type { AppHost } from '../app/AppHost';
 import type { DisplayMesh, SolidResult } from '../kernel/protocol';
@@ -40,6 +40,8 @@ interface ProjectJson {
   sheets?: DrawingSheet[];
   /** Présentations (Xylform CAD ≥ 1.9.1). */
   layouts?: PrintLayout[];
+  /** Mises en page nommées (Xylform CAD ≥ 1.16). */
+  pageSetups?: PageSetup[];
   namedViews?: NamedView[];
   /** SCU nommés et SCU courant (Xylform CAD ≥ 1.10). */
   namedUcs?: NamedUcs[];
@@ -110,6 +112,7 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
     ...(doc.joints.length ? { joints: doc.joints } : {}),
     ...(doc.sheets.length ? { sheets: doc.sheets } : {}),
     ...(doc.layouts.length ? { layouts: doc.layouts } : {}),
+    ...(doc.pageSetups.length ? { pageSetups: doc.pageSetups } : {}),
     ...(doc.namedViews.length ? { namedViews: doc.namedViews } : {}),
     ...(doc.namedUcs.length ? { namedUcs: doc.namedUcs } : {}),
     ...(doc.ucs ? { ucs: doc.ucs } : {}),
@@ -242,6 +245,7 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     joints: json.joints,
     sheets: json.sheets,
     layouts: Array.isArray(json.layouts) ? json.layouts : undefined,
+    pageSetups: Array.isArray(json.pageSetups) ? json.pageSetups : undefined,
     namedViews: json.namedViews,
     namedUcs: json.namedUcs,
     ucs: json.ucs,

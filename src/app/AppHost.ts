@@ -362,7 +362,7 @@ export interface TaskState {
 }
 
 /** Commandes qui laissent l'éditeur de présentation ouvert. */
-const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS', 'PLOTSTYLE']);
+const LAYOUT_COMMANDS = new Set(['LAYOUTPAGE', 'PAGESETUPMANAGER', 'EXPORTPDF', 'LAYOUTPRINT', 'TITLEBLOCK', 'DWGPROPS', 'PLOTSTYLE']);
 
 /** Activité sans affichage (tests, scripts sans interface). */
 export const silentBusy = (): BusyHandle => Object.assign(() => undefined, { progress: () => undefined });
@@ -402,6 +402,14 @@ export interface UiApi {
   textureLibrary(initial: TextureLibraryChoice & { solids: number }): Promise<TextureLibraryChoice | null>;
   /** Éditeur de texte multiligne : texte et mise en forme validés, ou null si annulé. */
   textEditor(title: string, initial: TextEditState): Promise<TextEditState | null>;
+  /** Gestionnaire de mise en page (présentation choisie au départ) : action demandée à la fermeture, ou null. */
+  pageSetupManager(initial?: string): Promise<PageSetupResult | null>;
+}
+
+/** Action demandée en fermant le Gestionnaire de mise en page. */
+export interface PageSetupResult {
+  action: 'open' | 'print' | 'pdf';
+  ids: string[];
 }
 
 /** Choix dans la bibliothèque de matériaux : matériau, taille du motif (mm), rotation (°), relief (%). */
@@ -547,6 +555,7 @@ const fallbackUi: UiApi = {
   renderPanel: async () => null,
   raytracePanel: async () => undefined,
   textureLibrary: async () => null,
+  pageSetupManager: async () => null,
   textEditor: async (_t, initial) => initial,
 };
 
