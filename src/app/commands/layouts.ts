@@ -11,6 +11,7 @@ import type { AppHost } from '../AppHost';
 import { dirOf, extentRegion, HlrCancelled, LAYOUT_SCALES, layoutFromRegion, layoutPages, layoutScaleLabel, mmPerUnit, newLayout, printPages, screenRegion, VIEW_LABEL, windowRegion, type LayoutRegion } from '../layouts';
 import { cmd, getPoint } from './helpers';
 import { paperOptions } from '../drawing';
+import { pageSetupOf, setupPaper } from '../pageSetup';
 
 const VIEW_SETS: Record<string, LayoutViewport['view'][]> = {
   plan: ['plan'],
@@ -191,7 +192,7 @@ const printPres = cmd('LAYOUTPRINT', 'IMPRIMERPRES', ['PRESPDF', 'IMPPRES'], 'Im
         key: 'out',
         label: 'Sortie',
         type: 'select',
-        value: 'pdf',
+        value: pageSetupOf(ls.find((l) => l.id === app.layoutOpen) ?? ls[0]!).device,
         options: [
           { value: 'pdf', label: 'Fichier PDF (vectoriel, à l’échelle)' },
           { value: 'print', label: 'Imprimante' },
@@ -203,11 +204,30 @@ const printPres = cmd('LAYOUTPRINT', 'IMPRIMERPRES', ['PRESPDF', 'IMPPRES'], 'Im
   if (!v) return;
   const sel = v.which === 'all' ? ls : ls.filter((l) => l.id === v.which);
   if (v.out === 'print') {
-    if (await printLayouts(app, sel)) ctx.print(`${sel.length} page(s) envoyée(s) à l’impression (choisissez le format ${sel[0]!.format} et l’échelle 100 %).`);
+    if (await printLayouts(app, sel)) {
+      const p = setupPaper(sel[0]!);
+      ctx.print(`${sel.length} page(s) envoyée(s) à l’impression (choisissez le papier ${p.format.replace('x', '×')} ${p.landscape ? 'paysage' : 'portrait'} et l’échelle 100 %).`);
+    }
     return;
   }
   const name = await exportLayoutsPdf(app, sel);
   if (name) ctx.print(`PDF de ${sel.length} page(s) enregistré : ${name}.`);
 });
 
-export const layoutCommands: CommandDefinition[] = [newPage, printPres];
+const pageSetup = cmd('PAGESETUPMANAGER', 'GESTMEP', ['GESTIONMISEENPAGE', 'GESTIONNAIREMEP', 'PAGESETUP'], 'Gestionnaire de mise en page : créer, renommer, dupliquer, supprimer les présentations et régler leur impression (papier, orientation, zone, échelle ou ajustement, centrage, épaisseurs, style de tracé) ; enregistré avec le dessin', async (ctx, app) => {
+  const r = await app.ui.pageSetupManager(app.layoutOpen ?? undefined);
+  const ls = (r?.ids ?? []).map((id) => app.doc.printLayout(id)).filter((l): l is PrintLayout => !!l);
+  if (!r || !ls.length) return;
+  if (r.action === 'open') return app.openLayout(ls[0]!.id);
+  if (r.action === 'print') {
+    if (await printLayouts(app, ls)) {
+      const p = setupPaper(ls[0]!);
+      ctx.print(`${ls.length} page(s) envoyée(s) à l’impression : papier ${p.format.replace('x', '×')} ${p.landscape ? 'paysage' : 'portrait'}, échelle 100 % dans la boîte d’impression.`);
+    }
+    return;
+  }
+  const name = await exportLayoutsPdf(app, ls);
+  if (name) ctx.print(`PDF enregistré : ${name}.`);
+});
+
+export const layoutCommands: CommandDefinition[] = [newPage, printPres, pageSetup];

@@ -368,7 +368,53 @@ export interface PrintLayout {
   /** Noir et blanc (sinon couleurs des calques). */
   mono: boolean;
   viewports: LayoutViewport[];
+  /** Mise en page d'impression (papier, échelle, zone…) ; absente = feuille à 100 % sur son format. */
+  setup?: PageSetup;
 }
+
+/**
+ * Mise en page d'impression (Gestionnaire de mise en page) : comment une présentation sort sur
+ * l'imprimante ou en PDF. Elle est propre à chaque présentation et peut être enregistrée sous un
+ * nom dans le dessin pour être appliquée à d'autres.
+ */
+export interface PageSetup {
+  /** Nom de la mise en page nommée appliquée (indicatif ; les réglages sont copiés). */
+  name?: string;
+  /** Sortie par défaut : fichier PDF ou imprimante du système. */
+  device: 'pdf' | 'printer';
+  /** Papier : 'sheet' = format de la feuille de la présentation. */
+  paper: PaperFormat | 'sheet';
+  /** Orientation du papier ('sheet' = celle de la feuille). */
+  orientation: 'sheet' | 'portrait' | 'landscape';
+  /** Unités d'affichage des dimensions du papier. */
+  units: 'mm' | 'in';
+  /** Zone imprimée : toute la feuille, ou l'étendue de ce qu'elle contient. */
+  area: 'layout' | 'extents';
+  /** Ajuster la zone au papier (sinon `scale`). */
+  fit: boolean;
+  /** Échelle d'impression : mm sur le papier pour 1 mm de la feuille (1 = 100 %). */
+  scale: number;
+  /** Centrer la zone sur le papier (sinon coin bas gauche, décalage `offsetX`/`offsetY`). */
+  center: boolean;
+  offsetX?: number;
+  offsetY?: number;
+  /** Imprimer les épaisseurs de ligne (sinon traits fins de 0,18 mm). */
+  lineweights: boolean;
+  /** Épaisseurs proportionnelles à l'échelle d'impression (réduites avec la feuille). */
+  scaleLineweights?: boolean;
+}
+
+export const DEFAULT_PAGE_SETUP: PageSetup = {
+  device: 'pdf',
+  paper: 'sheet',
+  orientation: 'sheet',
+  units: 'mm',
+  area: 'layout',
+  fit: false,
+  scale: 1,
+  center: true,
+  lineweights: true,
+};
 
 export interface Bounds {
   min: Vec3;
@@ -495,6 +541,7 @@ interface Snapshot {
   joints: Joint[];
   sheets: DrawingSheet[];
   layouts: PrintLayout[];
+  pageSetups: PageSetup[];
   underlays: Record<string, UnderlayDef>;
   parameters: Record<string, string>;
   props: Record<string, string>;
@@ -544,6 +591,8 @@ export class DrawingDocument {
   sheets: DrawingSheet[] = [];
   /** Présentations (mises en page d'impression). */
   layouts: PrintLayout[] = [];
+  /** Mises en page nommées (Gestionnaire de mise en page), réutilisables d'une présentation à l'autre. */
+  pageSetups: PageSetup[] = [];
   /** Propriétés du dessin (PROPSDESSIN) : valeurs des champs %<TITRE>%, %<AUTEUR>%… */
   props: Record<string, string> = {};
   /** Groupes nommés (GROUPE). */
@@ -632,7 +681,7 @@ export class DrawingDocument {
   }
 
   private snapshot(label: string): Snapshot {
-    return { entities: [...this.entities.values()], groups: this.groups, constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, underlays: this.underlays, parameters: this.parameters, props: this.props, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
+    return { entities: [...this.entities.values()], groups: this.groups, constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, pageSetups: this.pageSetups, underlays: this.underlays, parameters: this.parameters, props: this.props, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
   }
 
   private pushUndo(label: string): void {
@@ -666,6 +715,7 @@ export class DrawingDocument {
     this.joints = s.joints;
     this.sheets = s.sheets;
     this.layouts = s.layouts;
+    this.pageSetups = s.pageSetups;
     this.underlays = s.underlays;
     if (s.lights !== this.lights || s.textures !== this.textures || s.renderEnv !== this.renderEnv) this.renderVersion++;
     this.lights = s.lights;
@@ -997,6 +1047,13 @@ export class DrawingDocument {
     if (!this.openTx) this.emit();
   }
 
+  /** Remplace les mises en page nommées (annulable). */
+  setPageSetups(list: PageSetup[], label = 'Mises en page'): void {
+    this.touch(label);
+    this.pageSetups = list.map((p) => ({ ...p }));
+    if (!this.openTx) this.emit();
+  }
+
   /** Remplace les propriétés du dessin (annulable) : les textes à champs sont redessinés. */
   setProps(props: Record<string, string>, label = 'Propriétés du dessin'): void {
     this.touch(label);
@@ -1294,6 +1351,7 @@ export class DrawingDocument {
     joints?: Joint[];
     sheets?: DrawingSheet[];
     layouts?: PrintLayout[];
+    pageSetups?: PageSetup[];
     namedViews?: NamedView[];
     namedUcs?: NamedUcs[];
     ucs?: UcsFrame | null;
@@ -1328,6 +1386,7 @@ export class DrawingDocument {
     this.nextJoint = this.joints.reduce((m, j) => Math.max(m, parseInt(j.id.slice(1)) || 0), 0) + 1;
     this.sheets = data.sheets ?? [];
     this.layouts = data.layouts ?? [];
+    this.pageSetups = (Array.isArray(data.pageSetups) ? data.pageSetups : []).filter((p) => p && typeof p.name === 'string' && p.name.trim());
     this.namedViews = data.namedViews ?? [];
     this.namedUcs = (data.namedUcs ?? []).flatMap((u) => {
       const f = sanitizeFrame(u);

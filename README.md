@@ -392,6 +392,11 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   Depuis 1.14.0 : présentation créée depuis la vue de l'écran (même en 3D orbitale), tout le
   dessin ou une fenêtre à deux coins, à une échelle donnée ou ajustée, format automatique, vue en
   page entière ; onglets en bas de l'écran avec renommer, dupliquer, déplacer, imprimer, PDF.
+  Depuis 1.16.0 : **Gestionnaire de mise en page** (`GESTMEP`, Sortie › Mise en page) : créer,
+  renommer, dupliquer, supprimer et ordonner les présentations, et régler leur impression (sortie
+  PDF ou imprimante, format et orientation du papier, unités, zone imprimée, ajuster au papier ou
+  échelle, centrage ou décalage, épaisseurs de ligne, style de tracé) avec aperçu sur le papier ;
+  mises en page nommées réutilisables. Tout est enregistré dans le .xcad.
 - **Saisie dynamique à deux cases** (1.1.0) : longueur Tab angle, largeur Tab hauteur (`RECTANGLE`,
   `BOITE`), coordonnées relatives au point précédent (`#` = absolu, `COORDSDYN`). Pas fixe de la grille
   et de la résolution (`GRILLE 10`, `RESOL 5`). Vues nommées (`VUESNOMMEES`). Style visuel

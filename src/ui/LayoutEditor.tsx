@@ -19,6 +19,7 @@ import {
   HlrCancelled,
   LAYOUT_SCALES,
   layoutArea,
+  reformatLayout,
   layoutPage,
   layoutScaleLabel,
   missingProjections,
@@ -225,7 +226,10 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
         </button>
         <span className="le-grow" />
         {computing && <span className="le-busy">Calcul des vues…</span>}
-        <button onClick={doPrint} title="Imprimer cette présentation (format de la feuille, échelle 100 %)">
+        <button onClick={() => app.run('GESTMEP')} title="Gestionnaire de mise en page : papier, orientation, zone, échelle, centrage, épaisseurs (GESTMEP)">
+          <Icon name="layout-page" size={16} /> Mise en page
+        </button>
+        <button onClick={doPrint} title="Imprimer cette présentation avec sa mise en page">
           <Icon name="printer" size={16} /> Imprimer
         </button>
         <button onClick={() => doPdf(false)} title="Exporter cette présentation en PDF vectoriel à l’échelle">
@@ -330,11 +334,7 @@ function Text({ value, onCommit, placeholder }: { value: string; onCommit: (v: s
 
 function PageSettings({ app, layout, patch, remove }: { app: AppHost; layout: PrintLayout; patch: (p: Partial<PrintLayout>) => void; remove: () => void }) {
   // changer de format garde les vues à leur place relative dans la zone utile
-  const reformat = (format: PaperFormat, landscape: boolean) => {
-    const a0 = layoutArea(layout), a1 = layoutArea({ ...layout, format, landscape });
-    const sx = (a1.x1 - a1.x0) / (a0.x1 - a0.x0), sy = (a1.y1 - a1.y0) / (a0.y1 - a0.y0);
-    patch({ format, landscape, viewports: layout.viewports.map((v) => ({ ...v, x: a1.x0 + (v.x - a0.x0) * sx, y: a1.y0 + (v.y - a0.y0) * sy, w: v.w * sx, h: v.h * sy })) });
-  };
+  const reformat = (format: PaperFormat, landscape: boolean) => patch(reformatLayout(layout, format, landscape));
   return (
     <section className="le-section">
       <h4>Feuille</h4>

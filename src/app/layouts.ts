@@ -24,6 +24,7 @@ import { withAnnotationScale } from '../core/entities/geometry';
 import { computeView, paperShort, paperSize, VIEWS, type ViewGeometry, type ViewKind } from './drawing';
 import { HlrCancelled } from './meshHlr';
 import { drawingUnit } from './printCheck';
+import { applyPageSetup } from './pageSetup';
 
 type P2 = [number, number];
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
@@ -444,7 +445,8 @@ export async function layoutPages(app: AppHost, layouts: PrintLayout[], opts: { 
     layouts.flatMap((l) => l.viewports),
     opts,
   );
-  return layouts.map((l, i) => layoutPage(app, l, { pageNo: `${i + 1}/${layouts.length}` }));
+  // chaque feuille est placée sur le papier de sa mise en page (échelle, zone, centrage)
+  return layouts.map((l, i) => applyPageSetup(l, layoutPage(app, l, { pageNo: `${i + 1}/${layouts.length}` })));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -657,6 +659,13 @@ export function fillPage(l: PrintLayout, vp: LayoutViewport): LayoutViewport {
   return { ...vp, x: a.x0, y: a.y0, w: a.x1 - a.x0, h: a.y1 - a.y0 };
 }
 
+/** Changement de format ou d'orientation de la feuille : les vues gardent leur place relative dans la zone utile. */
+export function reformatLayout(l: PrintLayout, format: PaperFormat, landscape: boolean): Pick<PrintLayout, 'format' | 'landscape' | 'viewports'> {
+  const a0 = layoutArea(l), a1 = layoutArea({ ...l, format, landscape });
+  const sx = (a1.x1 - a1.x0) / (a0.x1 - a0.x0), sy = (a1.y1 - a1.y0) / (a0.y1 - a0.y0);
+  return { format, landscape, viewports: l.viewports.map((v) => ({ ...v, x: a1.x0 + (v.x - a0.x0) * sx, y: a1.y0 + (v.y - a0.y0) * sy, w: v.w * sx, h: v.h * sy })) };
+}
+
 /** Copie d'une présentation (nouvel identifiant, fenêtres comprises). */
 export function duplicateLayout(doc: DrawingDocument, l: PrintLayout): PrintLayout {
   const id = doc.nextLayoutId();
@@ -733,7 +742,10 @@ export function printPages(pages: PdfPage[], title: string): void {
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(iframe);
   const w = pages[0]!.w, h = pages[0]!.h;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:${f3(w)}mm ${f3(h)}mm;margin:0}html,body{margin:0;padding:0}svg{display:block;page-break-after:always;break-after:page}</style></head><body>${pages.map((p) => pageSvg(p)).join('')}</body></html>`;
+  // un format de page par taille de papier (mises en page différentes d'une feuille à l'autre)
+  const sizes = [...new Set(pages.map((p) => `${f3(p.w)}mm ${f3(p.h)}mm`))];
+  const named = sizes.map((sz, i) => `@page p${i}{size:${sz};margin:0}.p${i}{page:p${i}}`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:${f3(w)}mm ${f3(h)}mm;margin:0}${named}html,body{margin:0;padding:0}svg{display:block;page-break-after:always;break-after:page}</style></head><body>${pages.map((p) => `<div class="p${sizes.indexOf(`${f3(p.w)}mm ${f3(p.h)}mm`)}">${pageSvg(p)}</div>`).join('')}</body></html>`;
   const doc = iframe.contentDocument!;
   doc.open();
   doc.write(html);

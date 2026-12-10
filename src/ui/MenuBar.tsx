@@ -72,6 +72,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Paquet de transmission…', cmd: 'PAQUET' },
       { label: 'Comparer avec une autre version…', cmd: 'COMPARER' },
       { label: 'Nouvelle présentation (mise en page)…', cmd: 'MISEENPAGE', icon: 'layout-page' },
+      { label: 'Gestionnaire de mise en page…', cmd: 'GESTMEP', icon: 'layout-page' },
       { label: 'Cartouche des présentations…', cmd: 'CARTOUCHE', icon: 'titleblock' },
       { label: 'Styles de tracé…', cmd: 'STYLESTRACE' },
       { label: 'Imprimer les présentations…', cmd: 'IMPRIMERPRES', icon: 'printer' },

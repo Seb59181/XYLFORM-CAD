@@ -267,7 +267,14 @@ export const FAQ: FaqEntry[] = [
     title: 'Faire une présentation (feuille à imprimer) depuis la vue de l’écran',
     q: ['faire une presentation', 'onglet presentation en bas', 'mettre en page la vue de l ecran', 'imprimer a une echelle', 'page entiere', 'espace papier', 'fenetre de presentation'],
     a: '`MISEENPAGE` (ou le bouton feuille à droite des onglets en bas de l’écran) crée une présentation à partir de la **vue actuelle de l’écran**, de **tout le dessin** ou d’une **fenêtre** désignée par deux coins, à l’échelle choisie (ou ajustée à la page), sur un format fixe ou **automatique**, la vue occupant la **page entière** ou juste la zone. Elle est enregistrée avec le dessin et garde son onglet en bas : clic pour l’ouvrir, double-clic pour la renommer, clic droit pour dupliquer, déplacer, imprimer, PDF ou supprimer ; « Objet » revient au dessin. Dans l’éditeur, une vue se recadre sur **Vue de l’écran** ou s’étend en **Page entière**.',
-    cmds: ['MISEENPAGE', 'IMPRIMERPRES'],
+    cmds: ['MISEENPAGE', 'IMPRIMERPRES', 'GESTMEP'],
+  },
+  {
+    id: 'gestionnaire-mise-en-page',
+    title: 'Gérer les mises en page d’impression',
+    q: ['gestionnaire de mise en page', 'creer une mise en page', 'imprimer une a1 sur une a4', 'ajuster au papier', 'centrer le trace', 'changer le format du papier', 'epaisseurs de ligne a l impression', 'enregistrer une mise en page'],
+    a: '`GESTMEP` (Sortie › Mise en page, ou le bouton **Mise en page** de l’éditeur de présentation) ouvre le **Gestionnaire de mise en page** : à gauche les présentations (**Nouvelle**, **Renommer**, **Dupliquer**, **Supprimer**, ↑ ↓ pour l’ordre des onglets), à droite la mise en page de celle choisie : sortie (PDF ou imprimante), feuille, **format du papier** (identique à la feuille ou un autre), orientation, unités (mm ou pouces), zone (feuille entière ou étendue), **Ajuster au papier** ou échelle en %, **Centrer**, épaisseurs de ligne et style de tracé, avec un aperçu sur le papier. **Enregistrer sous…** garde ces réglages sous un nom pour les **appliquer** à d’autres présentations. Tout est enregistré dans le fichier .xcad et repris à l’ouverture.',
+    cmds: ['GESTMEP', 'MISEENPAGE', 'IMPRIMERPRES', 'STYLESTRACE'],
   },
   {
     id: 'mise-a-jour',
