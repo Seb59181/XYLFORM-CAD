@@ -288,6 +288,10 @@ symboles posés depuis cet onglet, **métiers suivis** (leurs symboles y apparai
   du dessin, **remplacer** la sélection par ce symbole (`BIBLIOREMPLACER`), le **redéfinir** depuis
   des objets du dessin (`BIBLIOREDEFINIR`, copies mises à jour) ou reprendre la version modifiée
   par `MODIFBLOC`. L'ancienne palette « Symboles » est devenue l'onglet « Mes symboles ».
+- **Poser vite** (1.20.0) : « Coller au mur » (case de la palette, ou M pendant la pose) pose le
+  symbole sur la ligne la plus proche, tourné face à elle ; **Série** (S) en pose plusieurs entre
+  deux points, par nombre ou par pas. `BIBLIONOMENCLATURE` compte les symboles posés (tableau ou
+  CSV), par onglet ou par bibliothèque.
 - Les onglets et symboles supprimés vont à la **corbeille** (palette › ⚙ › Corbeille).
 - Tout reste sur l'ordinateur ; le fichier `.xlib` emporte aussi vos onglets.
 

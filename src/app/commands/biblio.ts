@@ -13,17 +13,21 @@ import { boundsOf, underlayEntities, unitScale } from '../../core/entities/under
 import { transformEntity } from '../../core/entities/geometry';
 import { scaling, translation } from '../../core/math/affine';
 import { addTab, parseTags, placeLibrary } from '../../core/biblio/tabs';
+import { seriesPoints, segmentsOf, wallFit, type Seg } from '../../core/biblio/place';
+import { bomCells, buildBom, type BomGroup } from '../../core/biblio/bom';
+import { emptyTable, fitColumns, tableToCsv, type TableData } from '../../core/tables';
+import { placeTable } from './tables';
 import { tradeLabel, TRADES, type Classification, type TradeId } from '../../core/biblio/classify';
 import { buildLibrary, symbolCount, symbolFor, type BiblioFamily, type BiblioLibrary } from '../../core/biblio/library';
 import type { DeviceInfo } from '../../core/mep/types';
 import { DEVICES } from '../../core/mep/elec';
 import { readDxf, readDxfLibrary } from '../../io/dxf';
 import { cadText } from '../../io/underlays';
-import { saveFile } from '../../io/fileAccess';
-import { addFamilies, backupDate, familyByName, mergeTabs, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
+import { baseName, saveFile } from '../../io/fileAccess';
+import { addFamilies, backupDate, familyByName, mergeTabs, setWallMode, wallMode, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
 import type { AppHost } from '../AppHost';
 import { blockDefs, defineBlock } from './blocks';
-import { cmd, getNumber, getPoint, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
+import { cmd, fmt, getNumber, getPoint, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
 import { fromMm, updateDeviceLabel, type Insert } from './mepCommon';
 
 const DEG = Math.PI / 180;
@@ -110,7 +114,22 @@ const ghost = (def: UnderlayDef, position: Vec3, scale: number, rotation: number
     }
   });
 
-const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90° ; Entrée pour terminer)', async (ctx, app) => {
+/** Contours des objets visibles du dessin, en segments (murs pour « Coller au mur »). */
+function wallSegments(app: AppHost): Seg[] {
+  const polys: Vec3[][] = [];
+  for (const e of app.doc.all()) {
+    if (e.type === 'UNDERLAY' || e.type === '3DSOLID' || e.type === 'TEXT' || e.type === 'HATCH' || e.type === 'DIMENSION' || e.type === 'POINT') continue;
+    if (!app.doc.isVisible(e)) continue;
+    try {
+      polys.push(...curvePoints(e));
+    } catch {
+      /* objet sans tracé */
+    }
+  }
+  return segmentsOf(polys);
+}
+
+const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer)', async (ctx, app) => {
   const req = pending;
   pending = null;
   await loadLibraries();
@@ -125,6 +144,26 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
   const layerName = req.layer?.trim() || tabLayer || sym.layer;
   let rotation = s.rotation * DEG;
   let count = 0;
+  let wall = wallMode();
+  let segs: Seg[] | null = null;
+  // distance de capture d'un mur : deux fois la taille du symbole, au moins 30 cm
+  const reach = () => {
+    const b = def.bounds;
+    const size = b ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y) * s.scale * unit : 0;
+    return Math.max(size * 2, fromMm(app, 300));
+  };
+  let fitted = false;
+  /** Point et angle de pose : collés au mur le plus proche en mode Mur, sinon tels quels. */
+  const fit = (p: Vec3): { at: Vec3; rot: number } => {
+    if (wall) {
+      segs ??= wallSegments(app);
+      const w = wallFit(p, segs, reach());
+      fitted = !!w;
+      if (w) return { at: w.point, rot: normAngle(w.angle + rotation) };
+    }
+    fitted = false;
+    return { at: p, rot: rotation };
+  };
   active = {
     rotate: () => {
       rotation = normAngle(rotation + Math.PI / 2);
@@ -132,33 +171,37 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
     },
   };
   const lift = (p: Vec3): Vec3 => ({ ...p, z: p.z + fromMm(app, s.heightMm) });
-  const put = (at: Vec3) => {
-    const position = lift(at);
-    app.doc.transaction('Symbole', () => {
-      const layer = app.doc.layer(layerName) ? layerName : app.doc.addLayer(layerName, lib.layers.find((l) => l.name === layerName)?.color ?? '#ffffff');
-      // appareil compté par les calculs électriques : seulement avec le module métier
-      const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
-      const h = app.addEntity({ type: 'UNDERLAY', ref: def.id, position, scale: s.scale * unit, rotation, bounds: def.bounds, layer, ...(mep ? { mep } : {}) } as NewEntity);
-      if (mep) updateDeviceLabel(app, app.doc.get(h) as Insert);
-    });
+  const layerFor = () => (app.doc.layer(layerName) ? layerName : app.doc.addLayer(layerName, lib.layers.find((l) => l.name === layerName)?.color ?? '#ffffff'));
+  const add = (at: Vec3, rot: number) => {
+    // appareil compté par les calculs électriques : seulement avec le module métier
+    const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
+    const h = app.addEntity({ type: 'UNDERLAY', ref: def.id, position: lift(at), scale: s.scale * unit, rotation: rot, bounds: def.bounds, layer: layerFor(), ...(mep ? { mep } : {}) } as NewEntity);
+    if (mep) updateDeviceLabel(app, app.doc.get(h) as Insert);
     count++;
+  };
+  const put = (p: Vec3) => {
+    const f = fit(p);
+    app.doc.transaction('Symbole', () => add(f.at, f.rot));
   };
   if (req.at) {
     put(req.at);
     active = null;
     pushRecent(lib.id, family, { ...s, rotation: rotation / DEG });
-    return ctx.print(`${family.name} posé.`);
+    return ctx.print(`${family.name} posé${fitted ? ' (collé au mur)' : wall ? ' (aucun mur assez proche : pose libre)' : ''}.`);
   }
   try {
     for (;;) {
-      const r = await getPointOrKeyword(ctx, `Point d’insertion de « ${family.name} » (Tab = +90°, Z = ${s.heightMm} mm)${count ? ', Entrée pour terminer' : ''}`, {
+      const r = await getPointOrKeyword(ctx, `Point d’insertion de « ${family.name} » (Tab = +90°, Z = ${s.heightMm} mm, mur : ${wall ? 'oui' : 'non'})${count ? ', Entrée pour terminer' : ''}`, {
         noRubberBand: true,
         allowNone: count > 0,
-        keywords: [kw('Rotate', 'Rotation', 'R'), kw('Height', 'HauteurZ', 'H'), kw('Scale', 'Échelle', 'E')],
-        preview: (p: Vec3) => ghost(def, lift(p), s.scale * unit, rotation),
+        keywords: [kw('Rotate', 'Rotation', 'R'), kw('Height', 'HauteurZ', 'H'), kw('Scale', 'Échelle', 'E'), kw('Wall', 'Mur', 'M'), kw('Series', 'Série', 'S')],
+        preview: (p: Vec3) => {
+          const f = fit(p);
+          return ghost(def, lift(f.at), s.scale * unit, f.rot);
+        },
       });
       if (r.keyword === 'Rotate') {
-        const v = await getNumber(ctx, 'Rotation (°)', { defaultValue: rotation / DEG });
+        const v = await getNumber(ctx, wall ? 'Rotation ajoutée à celle du mur (°)' : 'Rotation (°)', { defaultValue: rotation / DEG });
         if (typeof v === 'number') rotation = normAngle(v * DEG);
         continue;
       }
@@ -172,6 +215,17 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
         if (typeof v === 'number' && v > 0) s.scale = v;
         continue;
       }
+      if (r.keyword === 'Wall') {
+        wall = !wall;
+        setWallMode(wall);
+        segs = null;
+        ctx.print(wall ? 'Coller au mur : le symbole se pose sur la ligne la plus proche, tourné face à elle.' : 'Coller au mur désactivé.');
+        continue;
+      }
+      if (r.keyword === 'Series') {
+        await series(ctx, app, { fit, add, rotation: () => rotation, wall: () => wall, name: family.name });
+        continue;
+      }
       if (!r.point) break;
       put(r.point);
     }
@@ -181,6 +235,38 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
   if (count) pushRecent(lib.id, family, { ...s, rotation: rotation / DEG });
   ctx.print(count ? `${count} × ${family.name}.` : 'Aucun symbole posé.');
 });
+
+/** Pose en série de deux points : par nombre ou par pas, orientés le long de la ligne ou collés au mur. */
+async function series(
+  ctx: CommandContext,
+  app: AppHost,
+  p: { fit: (q: Vec3) => { at: Vec3; rot: number }; add: (at: Vec3, rot: number) => void; rotation: () => number; wall: () => boolean; name: string },
+): Promise<void> {
+  const a = await getPoint(ctx, 'Série : premier point');
+  const b = await getPoint(ctx, 'Série : dernier point', { basePoint: a });
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  const v = await app.ui.form({
+    title: `Pose en série — ${p.name}`,
+    intro: `Longueur ${fmt(L)}. ${p.wall() ? 'Chaque symbole est collé au mur le plus proche.' : ''}`,
+    fields: [
+      { key: 'mode', label: 'Répartition', type: 'select', value: 'count', options: [{ value: 'count', label: 'Nombre de symboles (extrémités comprises)' }, { value: 'pitch', label: 'Pas entre symboles (depuis le premier point)' }] },
+      { key: 'count', label: 'Nombre', type: 'number', value: 3, min: 1, step: 1 },
+      { key: 'pitch', label: 'Pas', type: 'number', value: Math.max(1, Math.round(L / 4)), min: 0 },
+      { key: 'orient', label: 'Orientés le long de la ligne', type: 'checkbox', value: !p.wall() },
+    ],
+    ok: 'Poser',
+  });
+  if (!v) return;
+  const pts = seriesPoints(a, b, v.mode === 'pitch' ? { pitch: Number(v.pitch) } : { count: Number(v.count) });
+  const along = Math.atan2(b.y - a.y, b.x - a.x);
+  app.doc.transaction('Pose en série', () => {
+    for (const q of pts) {
+      const f = p.fit(q);
+      p.add(f.at, p.wall() || v.orient !== true ? f.rot : normAngle(along + p.rotation()));
+    }
+  });
+  ctx.print(`${pts.length} × ${p.name} en série (un seul Ctrl+Z pour les retirer).`);
+}
 
 // ---------------------------------------------------------------------------
 // Palette, import, export
@@ -696,4 +782,51 @@ export async function takeFromDrawing(app: AppHost, lib: BiblioLibrary, family: 
   return done > 0;
 }
 
-export const biblioCommands = [biblio, importCmd, exportCmd, removeCmd, restoreCmd, placeCmd, addCmd, folderCmd, replaceCmd, redefineCmd];
+// ---------------------------------------------------------------------------
+// Nomenclature des symboles posés (1.20.0)
+// ---------------------------------------------------------------------------
+
+const bomCmd = cmd('LIBRARYBOM', 'BIBLIONOMENCLATURE', ['NOMENCLATURESYMBOLES', 'BIBLIOCOMPTER', 'COMPTERSYMBOLES'], 'Nomenclature des symboles posés : quantités par symbole et variante, par onglet ou par bibliothèque ; tableau dans le dessin et/ou fichier CSV', async (ctx, app) => {
+  await loadLibraries();
+  const isIns = isBlockInsert(app);
+  const pre = app.takePreselection().filter((h) => isIns(app.doc.get(h)!));
+  const v = await app.ui.form({
+    title: 'Nomenclature des symboles',
+    intro: pre.length ? `${pre.length} symbole(s) sélectionné(s).` : 'Tous les symboles posés dans le dessin (sélectionnez-en d’abord pour n’en compter qu’une partie).',
+    fields: [
+      { key: 'group', label: 'Regrouper par', type: 'select', value: 'tab', options: [{ value: 'tab', label: 'Onglet de la palette' }, { value: 'library', label: 'Bibliothèque' }, { value: 'none', label: 'Sans regroupement' }] },
+      { key: 'others', label: 'Compter aussi les blocs hors bibliothèques', type: 'checkbox', value: false },
+      { key: 'out', label: 'Résultat', type: 'select', value: 'table', options: [{ value: 'table', label: 'Tableau dans le dessin' }, { value: 'csv', label: 'Fichier CSV (tableur)' }, { value: 'both', label: 'Les deux' }] },
+      { key: 'title', label: 'Titre', type: 'text', value: 'Nomenclature des symboles' },
+    ],
+    ok: 'Compter',
+  });
+  if (!v) return;
+  const inserts = (pre.length ? pre.map((h) => app.doc.get(h)!) : app.doc.all().filter(isIns)) as Insert[];
+  const group = String(v.group) as BomGroup;
+  const rows = buildBom(inserts.map((e) => app.doc.underlays[e.ref]!.name), libraries() ?? [], readTabs(), { group, others: v.others === true });
+  if (!rows.length) return ctx.print(inserts.length ? 'Aucun symbole venu des bibliothèques (cochez « blocs hors bibliothèques » pour compter les autres).' : 'Aucun symbole posé.');
+  const cells = bomCells(rows, group);
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  for (const r of rows) ctx.print(`  ${r.group ? `${r.group} › ` : ''}${r.name}${r.variant ? ` (${r.variant})` : ''} : ${r.count}`);
+  const title = String(v.title ?? '').trim();
+  if (v.out !== 'table') {
+    const csv = tableToCsv({ ...emptyTable(1, 1), cells, ...(title ? { title } : {}) });
+    const f = await saveFile(csv, { name: `${baseName(app.doc.fileName)}-symboles.csv`, mime: 'text/csv', description: 'Tableau CSV', extensions: ['.csv'] });
+    if (f) ctx.print(`Nomenclature enregistrée dans ${f.name}.`);
+  }
+  if (v.out !== 'csv') {
+    const th = app.sysvars.TEXTSIZE > 0 ? app.sysvars.TEXTSIZE : 2.5;
+    const data: TableData = { ...emptyTable(cells.length, cells[0]!.length, th), cells, ...(title ? { title } : {}) };
+    data.colWidths = fitColumns(data);
+    const w = data.colWidths.reduce((a, b) => a + b, 0), h = (cells.length + (title ? 1 : 0)) * data.rowHeight;
+    const o = await getPoint(ctx, 'Coin haut gauche du tableau', {
+      noRubberBand: true,
+      preview: (p) => [[p, { x: p.x + w, y: p.y, z: p.z }, { x: p.x + w, y: p.y - h, z: p.z }, { x: p.x, y: p.y - h, z: p.z }, p]],
+    });
+    const name = placeTable(app, data, o);
+    ctx.print(`${name} : ${rows.length} ligne(s), ${total} symbole(s). MODIFTABLEAU pour le modifier.`);
+  }
+});
+
+export const biblioCommands = [biblio, importCmd, exportCmd, removeCmd, restoreCmd, placeCmd, addCmd, folderCmd, replaceCmd, redefineCmd, bomCmd];

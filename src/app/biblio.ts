@@ -889,3 +889,21 @@ export function takeWantedTab(): string | null {
   wantedTab = null;
   return t;
 }
+
+/** « Coller au mur » : pose des symboles sur la ligne la plus proche, orientés face à elle. */
+const WALL_KEY = 'xylform.biblio.wall';
+export function wallMode(): boolean {
+  try {
+    return localStorage.getItem(WALL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+export function setWallMode(on: boolean): void {
+  try {
+    localStorage.setItem(WALL_KEY, on ? '1' : '0');
+  } catch {
+    /* stockage indisponible */
+  }
+  changed();
+}
