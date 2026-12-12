@@ -7,6 +7,7 @@ import type { Vec3 } from '../core/commands/types';
 import type { NewEntity } from '../core/document/Document';
 import { curvePoints } from '../core/entities/geometry';
 import type { BiblioFamily, BiblioLibrary, BiblioSymbol } from '../core/biblio/library';
+import { defaultTabs, normalizeTabs, restoreTab, type BiblioTab, type TabRef, type TabsConfig } from '../core/biblio/tabs';
 
 // ---------------------------------------------------------------------------
 // Stockage des bibliothèques (IndexedDB : plusieurs Mo par bibliothèque)
@@ -16,15 +17,18 @@ const DB_NAME = 'xylform-biblio';
 const STORE = 'libraries';
 /** Sauvegardes datées : une copie à chaque suppression ou remplacement d'une bibliothèque. */
 const BACKUPS = 'backups';
+/** Corbeille : onglets et symboles supprimés, à remettre en place. */
+const TRASH = 'trash';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('Stockage local indisponible.'));
-    const rq = indexedDB.open(DB_NAME, 2);
+    const rq = indexedDB.open(DB_NAME, 3);
     rq.onupgradeneeded = () => {
       const db = rq.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(BACKUPS)) db.createObjectStore(BACKUPS, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(TRASH)) db.createObjectStore(TRASH, { keyPath: 'id' });
     };
     rq.onsuccess = () => resolve(rq.result);
     rq.onerror = () => reject(rq.error ?? new Error('Stockage local indisponible.'));
@@ -63,6 +67,7 @@ async function txBoth(run: (libs: IDBObjectStore, backups: IDBObjectStore) => vo
 let cache: BiblioLibrary[] | null = null;
 let loading: Promise<BiblioLibrary[]> | null = null;
 let backupCache: BiblioBackupInfo[] | null = null;
+let trashCache: TrashEntry[] | null = null;
 const listeners = new Set<() => void>();
 
 /** Abonnement aux changements (bibliothèques, favoris, récents, sauvegardes). */
@@ -86,6 +91,7 @@ export function resetBiblioCache(): void {
   cache = null;
   loading = null;
   backupCache = null;
+  trashCache = null;
 }
 
 export function loadLibraries(): Promise<BiblioLibrary[]> {
@@ -249,6 +255,10 @@ const XLIB_FORMAT = 'xylform-biblio';
 export interface XlibContent {
   libraries: BiblioLibrary[];
   favorites: BiblioFavorite[];
+  /** Onglets de la palette qui montrent ces bibliothèques (fichiers 1.17.0 et suivants). */
+  tabs: BiblioTab[];
+  /** Bibliothèques rangées dans un onglet choisi (hors des onglets par métier). */
+  placed: string[];
 }
 
 async function gzip(json: string): Promise<Uint8Array> {
@@ -262,12 +272,17 @@ async function gzip(json: string): Promise<Uint8Array> {
  * Fichier .xlib d'une ou plusieurs bibliothèques. Les favoris de ces bibliothèques sont joints
  * (ceux du poste, ou ceux donnés : sauvegarde).
  */
-export async function exportXlib(libs: BiblioLibrary | BiblioLibrary[], favorites?: BiblioFavorite[]): Promise<Uint8Array> {
+export async function exportXlib(libs: BiblioLibrary | BiblioLibrary[], favorites?: BiblioFavorite[], tabs?: BiblioTab[]): Promise<Uint8Array> {
   const list = Array.isArray(libs) ? libs : [libs];
   const ids = new Set(list.map((l) => l.id));
   const favs = (favorites ?? readFavorites()).filter((f) => ids.has(f.lib));
+  // onglets à soi qui contiennent des symboles de ces bibliothèques (références vers elles seules)
+  const tabList = (tabs ?? readTabs().tabs)
+    .map((t) => ({ ...t, items: t.items.filter((r) => ids.has(r.lib)), hidden: t.hidden.filter((r) => ids.has(r.lib)) }))
+    .filter((t) => t.items.length > 0);
   const body = list.length === 1 ? { library: list[0] } : { libraries: list };
-  return gzip(JSON.stringify({ format: XLIB_FORMAT, version: 2, ...body, favorites: favs }));
+  const placed = readTabs().placedLibs.filter((id) => ids.has(id));
+  return gzip(JSON.stringify({ format: XLIB_FORMAT, version: 3, ...body, favorites: favs, tabs: tabList, placed }));
 }
 
 export async function importXlib(bytes: Uint8Array): Promise<XlibContent> {
@@ -278,7 +293,7 @@ export async function importXlib(bytes: Uint8Array): Promise<XlibContent> {
     data = new Uint8Array(await new Response(out).arrayBuffer());
   }
   const bad = new Error('Ce fichier n’est pas une bibliothèque Xylform (.xlib).');
-  let o: { format?: string; library?: BiblioLibrary; libraries?: BiblioLibrary[]; favorites?: BiblioFavorite[] };
+  let o: { format?: string; library?: BiblioLibrary; libraries?: BiblioLibrary[]; favorites?: BiblioFavorite[]; tabs?: BiblioTab[]; placed?: string[] };
   try {
     o = JSON.parse(new TextDecoder().decode(data)) as typeof o;
   } catch {
@@ -287,7 +302,7 @@ export async function importXlib(bytes: Uint8Array): Promise<XlibContent> {
   const libs = o.libraries ?? (o.library ? [o.library] : []);
   if (o.format !== XLIB_FORMAT || !libs.length || libs.some((l) => !l?.families)) throw bad;
   const ids = new Set(libs.map((l) => l.id));
-  return { libraries: libs, favorites: (o.favorites ?? []).filter((f) => f && ids.has(f.lib)) };
+  return { libraries: libs, favorites: (o.favorites ?? []).filter((f) => f && ids.has(f.lib)), tabs: Array.isArray(o.tabs) ? normalizeTabs({ tabs: o.tabs }).tabs : [], placed: Array.isArray(o.placed) ? o.placed.filter((x) => ids.has(x)) : [] };
 }
 
 /** Ajoute les favoris d'un fichier .xlib qui ne sont pas déjà là. */
@@ -457,3 +472,304 @@ export function makeThumb(entities: NewEntity[], size = 100): Thumb {
     texts: texts.map((t) => ({ x: X(t.at.x), y: Y(t.at.y), size: +(t.h * k).toFixed(1), text: t.text, anchor: t.anchor, rotate: -(t.rot * 180) / Math.PI })),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Onglets de la palette (choisis par l'utilisateur, gardés sur l'ordinateur)
+// ---------------------------------------------------------------------------
+
+const TABS_KEY = 'xylform.biblio.tabs';
+
+/** Onglets de la palette (les onglets de départ tant qu'on n'en a rien changé). */
+export function readTabs(): TabsConfig {
+  try {
+    const raw = localStorage.getItem(TABS_KEY);
+    return raw ? normalizeTabs(JSON.parse(raw)) : defaultTabs();
+  } catch {
+    return defaultTabs();
+  }
+}
+
+export function writeTabs(cfg: TabsConfig): void {
+  try {
+    localStorage.setItem(TABS_KEY, JSON.stringify(cfg));
+  } catch {
+    /* stockage indisponible */
+  }
+  changed();
+}
+
+/** Modifie les onglets d'un coup (lecture, changement, écriture). */
+export const updateTabs = (f: (cfg: TabsConfig) => TabsConfig): TabsConfig => {
+  const next = f(readTabs());
+  writeTabs(next);
+  return next;
+};
+
+/** Remet les onglets de départ (Électricité, CVC, Commun) ; les onglets à soi vont à la corbeille. */
+export async function resetTabs(): Promise<void> {
+  const cur = readTabs();
+  for (const t of cur.tabs) await putTrash({ kind: 'tab', tab: t, at: cur.tabs.indexOf(t) });
+  writeTabs(defaultTabs());
+}
+
+// ---------------------------------------------------------------------------
+// Modifications d'une bibliothèque sans sauvegarde (renommer, mots-clés, ajout d'un symbole)
+// ---------------------------------------------------------------------------
+
+async function txStores(stores: string[], run: (s: Record<string, IDBObjectStore>) => void): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = db.transaction(stores, 'readwrite');
+      t.oncomplete = () => resolve();
+      t.onerror = () => reject(t.error ?? new Error('Stockage local indisponible.'));
+      t.onabort = () => reject(t.error ?? new Error('Enregistrement annulé (disque plein ?).'));
+      run(Object.fromEntries(stores.map((n) => [n, t.objectStore(n)])));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+const putCache = (lib: BiblioLibrary) => {
+  cache = [...(cache ?? []).filter((l) => l.id !== lib.id), lib].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+};
+
+/** Enregistre une bibliothèque modifiée sur place (sans sauvegarde datée : ce n'est pas un remplacement). */
+export async function updateLibrary(lib: BiblioLibrary): Promise<void> {
+  await txStores([STORE], (s) => s[STORE]!.put(lib));
+  putCache(lib);
+  changed();
+}
+
+/** Change le nom ou les mots-clés d'un symbole. */
+export async function editFamily(libId: string, familyId: string, patch: { name?: string; tags?: string[]; heightMm?: number }): Promise<void> {
+  const lib = (await loadLibraries()).find((l) => l.id === libId);
+  if (!lib) throw new Error('Bibliothèque introuvable.');
+  const families = lib.families.map((f) => {
+    if (f.id !== familyId) return f;
+    const n: BiblioFamily = { ...f };
+    if (patch.name?.trim()) n.name = patch.name.trim();
+    if (patch.heightMm !== undefined && Number.isFinite(patch.heightMm)) n.heightMm = patch.heightMm;
+    if (patch.tags) {
+      if (patch.tags.length) n.tags = patch.tags;
+      else delete n.tags;
+    }
+    return n;
+  });
+  await updateLibrary({ ...lib, families });
+}
+
+/** Bibliothèque « Mes symboles » : symboles créés depuis le dessin ou importés un par fichier. */
+export const PERSO_LIB_ID = 'mes-symboles';
+export const PERSO_LIB_NAME = 'Mes symboles';
+
+/** Nom de bloc libre dans toutes les bibliothèques (« Prise », « Prise (2) »…). */
+export function freeBlockName(name: string, libs: BiblioLibrary[] = cache ?? []): string {
+  const base = name.trim() || 'Symbole';
+  const taken = (n: string) => libs.some((l) => l.families.some((f) => f.symbols.some((s) => s.block.toLowerCase() === n.toLowerCase())));
+  if (!taken(base)) return base;
+  let i = 2;
+  while (taken(`${base} (${i})`)) i++;
+  return `${base} (${i})`;
+}
+
+/**
+ * Ajoute des symboles à une bibliothèque (créée si besoin : « Mes symboles » par défaut), sans
+ * sauvegarde datée. Renvoie la bibliothèque et les symboles ajoutés.
+ */
+export async function addFamilies(
+  add: { name: string; type: string; entities: NewEntity[]; layer: string; heightMm?: number; tags?: string[] }[],
+  target: { id: string; name: string; source?: string; units: number; layers: { name: string; color: string }[] } = { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, units: 4, layers: [] },
+): Promise<{ library: BiblioLibrary; added: BiblioFamily[] }> {
+  const libs = await loadLibraries();
+  const cur = libs.find((l) => l.id === target.id);
+  const lib: BiblioLibrary = cur
+    ? { ...cur, families: [...cur.families], layers: [...cur.layers] }
+    : { id: target.id, name: target.name, source: target.source ?? target.name, importedAt: Date.now(), units: target.units, layers: [], families: [] };
+  for (const l of target.layers) if (!lib.layers.some((x) => x.name === l.name)) lib.layers.push(l);
+  const added: BiblioFamily[] = [];
+  const all = () => [...libs.filter((l) => l.id !== lib.id), lib];
+  for (const a of add) {
+    const block = freeBlockName(a.name, all());
+    let id = `perso-${libraryId(block)}`;
+    let i = 2;
+    while (lib.families.some((f) => f.id === id)) id = `perso-${libraryId(block)}-${i++}`;
+    const family: BiblioFamily = {
+      id,
+      name: a.name.trim() || block,
+      trade: 'commun',
+      type: a.type.trim() || PERSO_LIB_NAME,
+      params: [],
+      symbols: [{ block, entities: a.entities, layer: a.layer, variant: {} }],
+      heightMm: a.heightMm ?? 0,
+      ...(a.tags?.length ? { tags: a.tags } : {}),
+    };
+    lib.families.push(family);
+    added.push(family);
+  }
+  await updateLibrary(lib);
+  return { library: lib, added };
+}
+
+// ---------------------------------------------------------------------------
+// Corbeille : onglets et symboles supprimés, à remettre en place
+// ---------------------------------------------------------------------------
+
+export type TrashEntry =
+  | { id: string; at: number; kind: 'tab'; tab: BiblioTab; position: number }
+  | { id: string; at: number; kind: 'symbol'; lib: string; libName: string; family: BiblioFamily; tabs: { tab: string; before: TabRef | null }[] };
+
+let trashStamp = 0;
+const trashId = () => {
+  const at = Math.max(Date.now(), trashStamp + 1);
+  trashStamp = at;
+  return { id: `X${at.toString(36)}${Math.random().toString(36).slice(2, 6)}`, at };
+};
+
+async function putTrash(e: { kind: 'tab'; tab: BiblioTab; at: number }): Promise<TrashEntry> {
+  const { id, at } = trashId();
+  const entry: TrashEntry = { id, at, kind: 'tab', tab: e.tab, position: e.at };
+  await txStores([TRASH], (s) => s[TRASH]!.put(entry));
+  if (trashCache) trashCache = [entry, ...trashCache];
+  changed();
+  return entry;
+}
+
+/** Corbeille, les plus récents d'abord (null tant que la lecture n'est pas finie). */
+export const trash = (): TrashEntry[] | null => trashCache;
+
+export async function loadTrash(): Promise<TrashEntry[]> {
+  if (trashCache) return trashCache;
+  const all = await tx<TrashEntry[]>('readonly', (s) => s.getAll() as IDBRequest<TrashEntry[]>, TRASH).catch(() => [] as TrashEntry[]);
+  trashCache = all.sort((a, b) => b.at - a.at);
+  changed();
+  return trashCache;
+}
+
+/** Supprime un onglet : il va à la corbeille (ses symboles restent dans leurs bibliothèques). */
+export async function trashTab(id: string): Promise<TrashEntry | null> {
+  const cfg = readTabs();
+  const i = cfg.tabs.findIndex((t) => t.id === id);
+  if (i < 0) return null;
+  await loadTrash();
+  const entry = await putTrash({ kind: 'tab', tab: cfg.tabs[i]!, at: i });
+  writeTabs({ ...cfg, tabs: cfg.tabs.filter((t) => t.id !== id) });
+  return entry;
+}
+
+/**
+ * Supprime un symbole de sa bibliothèque : il va à la corbeille, dans la même opération (si la
+ * corbeille ne peut pas être écrite, rien n'est supprimé). Les onglets qui le montraient le
+ * retrouvent à la restauration.
+ */
+export async function trashFamily(libId: string, familyId: string): Promise<TrashEntry> {
+  const lib = (await loadLibraries()).find((l) => l.id === libId);
+  const family = lib?.families.find((f) => f.id === familyId);
+  if (!lib || !family) throw new Error('Symbole introuvable.');
+  await loadTrash();
+  const cfg = readTabs();
+  const tabs = cfg.tabs
+    .filter((t) => t.items.some((r) => r.lib === libId && r.family === familyId))
+    .map((t) => {
+      const i = t.items.findIndex((r) => r.lib === libId && r.family === familyId);
+      return { tab: t.id, before: t.items[i + 1] ?? null };
+    });
+  const { id, at } = trashId();
+  const entry: TrashEntry = { id, at, kind: 'symbol', lib: lib.id, libName: lib.name, family, tabs };
+  const next: BiblioLibrary = { ...lib, families: lib.families.filter((f) => f.id !== familyId) };
+  await txStores([STORE, TRASH], (s) => {
+    s[TRASH]!.put(entry);
+    s[STORE]!.put(next);
+  });
+  putCache(next);
+  trashCache = [entry, ...(trashCache ?? [])];
+  writeFavorites(readFavorites().filter((f) => !(f.lib === libId && f.family === familyId)));
+  changed();
+  return entry;
+}
+
+/** Remet en place un élément de la corbeille (et le retire de la corbeille). */
+export async function restoreTrash(id: string): Promise<string> {
+  const list = await loadTrash();
+  const e = list.find((x) => x.id === id);
+  if (!e) throw new Error('Élément introuvable dans la corbeille.');
+  let label: string;
+  if (e.kind === 'tab') {
+    writeTabs(restoreTab(readTabs(), e.tab, e.position));
+    await txStores([TRASH], (s) => s[TRASH]!.delete(id));
+    label = `onglet « ${e.tab.name} »`;
+  } else {
+    const libs = await loadLibraries();
+    // bibliothèque retirée entre-temps : le symbole revient dans « Mes symboles »
+    const lib = libs.find((l) => l.id === e.lib) ?? libs.find((l) => l.id === PERSO_LIB_ID) ?? { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, source: PERSO_LIB_NAME, importedAt: Date.now(), units: 4, layers: [], families: [] };
+    const family = lib.families.some((f) => f.id === e.family.id) ? { ...e.family, id: `${e.family.id}-${Date.now().toString(36)}` } : e.family;
+    const next: BiblioLibrary = { ...lib, families: [...lib.families, family] };
+    await txStores([STORE, TRASH], (s) => {
+      s[STORE]!.put(next);
+      s[TRASH]!.delete(id);
+    });
+    putCache(next);
+    let cfg = readTabs();
+    for (const t of e.tabs) {
+      const tab = cfg.tabs.find((x) => x.id === t.tab);
+      if (!tab) continue;
+      const items = tab.items.filter((r) => !(r.lib === next.id && r.family === family.id));
+      const at = t.before ? items.findIndex((r) => r.lib === t.before!.lib && r.family === t.before!.family) : -1;
+      items.splice(at < 0 ? items.length : at, 0, { lib: next.id, family: family.id });
+      cfg = { ...cfg, tabs: cfg.tabs.map((x) => (x.id === tab.id ? { ...x, items } : x)) };
+    }
+    writeTabs(cfg);
+    label = `symbole « ${family.name} »${next.id !== e.lib ? ` (dans « ${next.name} »)` : ''}`;
+  }
+  trashCache = (trashCache ?? []).filter((x) => x.id !== id);
+  changed();
+  return label;
+}
+
+/** Efface définitivement un élément de la corbeille, ou toute la corbeille. */
+export async function purgeTrash(id?: string): Promise<void> {
+  await txStores([TRASH], (s) => (id ? s[TRASH]!.delete(id) : s[TRASH]!.clear()));
+  trashCache = id ? (trashCache ?? []).filter((x) => x.id !== id) : [];
+  changed();
+}
+
+/** Libellé d'un élément de la corbeille. */
+export const trashLabel = (e: TrashEntry): string => (e.kind === 'tab' ? `Onglet « ${e.tab.name} »` : `${e.family.name} (${e.libName})`);
+
+/** Ajoute les onglets d'un fichier .xlib : un onglet du même nom reçoit les symboles, sinon il est créé. */
+export function mergeTabs(tabs: BiblioTab[], placed: string[] = []): number {
+  let added = 0;
+  updateTabs((cfg0) => {
+    let cfg: TabsConfig = { ...cfg0, placedLibs: [...new Set([...cfg0.placedLibs, ...placed])] };
+    for (const t of tabs) {
+      const same = cfg.tabs.find((x) => x.name.toLowerCase() === t.name.toLowerCase());
+      if (!same) {
+        cfg = restoreTab(cfg, t);
+        added++;
+        continue;
+      }
+      const items = [...same.items];
+      for (const r of t.items) if (!items.some((x) => x.lib === r.lib && x.family === r.family)) items.push(r);
+      cfg = { ...cfg, tabs: cfg.tabs.map((x) => (x.id === same.id ? { ...x, items } : x)) };
+    }
+    return cfg;
+  });
+  return added;
+}
+
+/** Type des données glissées depuis la palette (vers un onglet ou sur le dessin). */
+export const BIBLIO_DRAG = 'application/x-xylform-biblio';
+
+/** Ce que transporte un symbole glissé depuis la palette. */
+export interface BiblioDrag {
+  lib: string;
+  family: string;
+  /** Onglet d'origine (déplacer d'un onglet à l'autre ; calque de pose de l'onglet). */
+  from?: string;
+  /** Réglages de pose (favori, récent) ; sinon ceux du symbole. */
+  settings?: PlacementSettings;
+}
+
+/** Réglages de pose par défaut d'un symbole. */
+export const defaultSettings = (f: BiblioFamily): PlacementSettings => ({ variant: { ...(f.symbols[0]?.variant ?? {}) }, heightMm: f.heightMm, scale: 1, rotation: 0 });

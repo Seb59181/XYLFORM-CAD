@@ -136,11 +136,18 @@ describe('pose depuis la palette', () => {
     return app;
   };
 
-  it('masquée sans le module métier', () => {
+  it('palette à part : disponible sans le module métier (1.17.0)', () => {
     const app = new AppHost(registerAll, kernel);
-    expect(app.registry.resolve('BIBLIO')).toBeNull();
+    expect(app.registry.resolve('BIBLIO')).not.toBeNull();
     expect(biblioTab(app)).toBe(false);
-    expect(shownMenus(app).some((m) => m.items.some((i) => typeof i === 'object' && 'cmd' in i && i.cmd === 'BIBLIO'))).toBe(false);
+    expect(shownMenus(app).some((m) => m.items.some((i) => typeof i === 'object' && 'cmd' in i && i.cmd === 'BIBLIO'))).toBe(true);
+  });
+
+  it('sans le module métier, Tab ne tourne que les symboles venus des bibliothèques', () => {
+    const app = new AppHost(registerAll, kernel);
+    app.addEntity({ type: 'LINE', start: { x: 0, y: 0, z: 0 }, end: { x: 1, y: 0, z: 0 } });
+    app.selection.set(app.doc.all().map((e) => e.handle));
+    expect(biblioTab(app)).toBe(false);
   });
 
   it('pose libre : bloc d’origine, hauteur Z, Tab = +90°, appareil compté', async () => {

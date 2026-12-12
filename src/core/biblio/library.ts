@@ -35,6 +35,8 @@ export interface BiblioFamily {
   heightMm: number;
   /** Appareil électrique compté par les calculs (circuits, métré). */
   device?: DeviceType;
+  /** Mots-clés ajoutés par l'utilisateur (recherche dans tous les onglets). */
+  tags?: string[];
 }
 
 export interface BiblioLibrary {

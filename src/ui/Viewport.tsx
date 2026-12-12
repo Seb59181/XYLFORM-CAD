@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { Interaction } from '../app/Interaction';
 import { restoreNamedView, saveNamedView, STYLE_LABEL, VIEW_LABEL } from '../app/commands/utility';
 import { openDroppedFile } from '../app/commands/files';
+import { requestPlacement } from '../app/commands/biblio';
+import { BIBLIO_DRAG, defaultSettings, resolveFavorite, type BiblioDrag } from '../app/biblio';
 import type { SnapKind } from '../core/entities/geometry';
 import { promptAxis } from '../core/commands/types';
 import { dynLayout, splitDyn } from '../core/commands/dynInput';
@@ -42,7 +44,7 @@ export function Viewport() {
   const detectRef = useRef<() => void>(() => undefined);
   const ws = useHost(['settings']).settings.workspace;
   const [viewName, setViewName] = useState<string>(VIEW_LABEL.SWISO);
-  const [drag, setDrag] = useState(false);
+  const [drag, setDrag] = useState<false | 'file' | 'symbol'>(false);
 
   useEffect(() => {
     const el = ref.current!;
@@ -212,14 +214,36 @@ export function Viewport() {
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDrag(false);
+    // symbole glissé depuis la palette Bibliothèques : posé au point lâché (accrochages compris)
+    const raw = e.dataTransfer.getData(BIBLIO_DRAG);
+    if (raw) {
+      let d: BiblioDrag;
+      try {
+        d = JSON.parse(raw) as BiblioDrag;
+      } catch {
+        return;
+      }
+      const r = resolveFavorite(d);
+      const it = holder.current;
+      if (!r || !it) return;
+      const at = it.pointAtClient(e.clientX, e.clientY);
+      requestPlacement(app, { lib: d.lib, family: d.family, settings: d.settings ?? defaultSettings(r.family), at, ...(d.from ? { tab: d.from } : {}) });
+      return;
+    }
     const f = e.dataTransfer.files[0];
     if (f) void openDroppedFile(app, f);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    const symbol = [...e.dataTransfer.types].includes(BIBLIO_DRAG);
+    if (symbol) e.dataTransfer.dropEffect = 'copy';
+    setDrag(symbol ? 'symbol' : 'file');
   };
 
   const layout = useHost(['settings']).settings.viewports;
   const aux = AUX_AREAS[layout];
   return (
-    <div className={`vp-area layout-${layout}`} onDragOver={(e) => (e.preventDefault(), setDrag(true))} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
+    <div className={`vp-area layout-${layout}`} onDragOver={onDragOver} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
       <div className={`viewport ${drag ? 'drop' : ''} ${aux.length ? 'active-pane' : ''}`} ref={ref} style={{ gridArea: 'main' }}>
         {ready && <Overlay />}
         {ready && <ViewportControls viewName={viewName} />}
@@ -229,7 +253,7 @@ export function Viewport() {
       </div>
       {vpObj && aux.map((area, i) => <AuxViewport key={`${layout}-${i}`} vp={vpObj} index={i} area={area} />)}
       <CommandLine />
-      {drag && <div className="drop-hint">Déposez un dessin (.xcad, .dwg, .dxf, .step), un modèle 3D (.stl, .3mf) ou un fond de plan (.pdf, image)</div>}
+      {drag === 'file' && <div className="drop-hint">Déposez un dessin (.xcad, .dwg, .dxf, .step), un modèle 3D (.stl, .3mf) ou un fond de plan (.pdf, image)</div>}
     </div>
   );
 }

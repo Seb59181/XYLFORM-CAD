@@ -375,6 +375,8 @@ export interface UiApi {
    */
   busy(message: string): BusyHandle;
   openFile(accept: string): Promise<File | null>;
+  /** Plusieurs fichiers, ou tout un dossier (`directory`) ; liste vide si annulé. */
+  openFiles?(accept: string, opts?: { directory?: boolean }): Promise<File[]>;
   prompt(title: string, initial?: string, label?: string): Promise<string | null>;
   confirm(message: string, title?: string, labels?: { ok: string; cancel: string }): Promise<boolean>;
   /** `unit` : unité proposée (celle du dessin). */

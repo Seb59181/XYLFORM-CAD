@@ -269,10 +269,25 @@ apparaissent ; décoché, rien n'en est visible.
 Les valeurs climatiques et les règles électriques sont des valeurs usuelles résumées : elles ne
 remplacent pas les textes des normes pour un dossier réel.
 
-### Bibliothèques de symboles métier (1.12.0)
+### Bibliothèques de symboles (1.12.0, onglets personnalisables en 1.17.0)
 
-Avec le module métier actif, la palette **Bibliothèques** (`BIBLIO`, bouton de la barre de titre ou
-onglet Métier du ruban) range vos symboles d'électricité et de CVC par métier puis par type.
+La palette **Bibliothèques** (`BIBLIO` ; menu **Bibliothèques**, onglet Insertion du ruban ou bouton
+de la barre de titre, avec ou sans le module métier) range vos symboles dans **vos onglets** :
+Électricité, CVC et Commun au départ, puis ceux que vous créez (+), renommez (double-clic),
+réordonnez (glisser un onglet) et supprimez. Clic droit sur un onglet : **calque de pose** des
+symboles posés depuis cet onglet, **métiers suivis** (leurs symboles y apparaissent seuls).
+
+- **Remplir un onglet** : glisser un symbole sur l'onglet (Ctrl : copie), `BIBLIOAJOUTER` (ou ＋)
+  pour créer un symbole depuis des objets du dessin, `BIBLIODOSSIER` pour faire un symbole de chaque
+  fichier DWG/DXF d'un dossier (sous-dossiers = groupes), ou `BIBLIOIMPORT` avec « Ranger dans ».
+- **Clic droit sur un symbole** : copier ou déplacer vers un onglet, retirer de l'onglet, renommer,
+  mots-clés (retrouvés par la recherche, qui couvre toutes les bibliothèques), supprimer.
+- **Glisser un symbole sur le dessin** le pose au point lâché (accrochages compris) ; un symbole
+  posé se déplace en le glissant.
+- Les onglets et symboles supprimés vont à la **corbeille** (palette › ⚙ › Corbeille).
+- Tout reste sur l'ordinateur ; le fichier `.xlib` emporte aussi vos onglets.
+
+Les symboles d'électricité et de CVC importés sont classés par métier puis par type :
 
 1. **Ajouter une bibliothèque** (`BIBLIOIMPORT`) : choisissez un DWG ou un DXF qui contient vos blocs
    posés dans l'espace objet. Les blocs sont classés d'après le calque où ils sont posés (codes

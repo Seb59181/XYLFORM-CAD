@@ -16,7 +16,7 @@ describe('barre de menus', () => {
   const app = new AppHost(registerAll);
 
   it('menus dans l’ordre habituel', () => {
-    expect(MENUS.filter((m) => !m.module).map((m) => m.label)).toEqual(['Fichier', 'Édition', 'Vue', 'Insertion', 'Format', 'Outils', 'Dessin', 'Cotation', 'Modifier', 'Fenêtre', 'Aide']);
+    expect(MENUS.filter((m) => !m.module).map((m) => m.label)).toEqual(['Fichier', 'Édition', 'Vue', 'Insertion', 'Bibliothèques', 'Format', 'Outils', 'Dessin', 'Cotation', 'Modifier', 'Fenêtre', 'Aide']);
     expect(MENUS.filter((m) => m.module).map((m) => m.label)).toEqual(['Métier']);
   });
 
