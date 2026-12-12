@@ -32,8 +32,23 @@ export function loadFont(name: FontName): Promise<Font> {
   return f;
 }
 
-/** Hauteur des majuscules des polices Droid, en fraction du corps (em). */
-const CAP = 1462 / 2048;
+/** Valeur de secours de la hauteur des majuscules (fraction du corps), si le « H » manque. */
+const CAP_FALLBACK = 0.7;
+const capCache = new WeakMap<Font, number>();
+
+/**
+ * Hauteur des majuscules d'une police, mesurée sur le « H » pour un corps de 1. Avant la 1.19.0
+ * une valeur fixe prévue pour une autre résolution de police donnait des lettres 39 % trop hautes.
+ */
+export function capFraction(font: Font): number {
+  const hit = capCache.get(font);
+  if (hit) return hit;
+  let lo = Infinity, hi = -Infinity;
+  for (const sh of font.generateShapes('H', 1)) for (const p of sh.extractPoints(1).shape) (lo = Math.min(lo, p.y)), (hi = Math.max(hi, p.y));
+  const cap = Number.isFinite(lo) && hi - lo > 1e-6 ? hi - lo : CAP_FALLBACK;
+  capCache.set(font, cap);
+  return cap;
+}
 
 export type Pt2 = [number, number];
 export interface Region2D {
@@ -70,7 +85,7 @@ function clean(pts: { x: number; y: number }[], ccw: boolean, tol: number): Pt2[
  * séparées par « \n »). `segments` : subdivisions des courbes de chaque glyphe.
  */
 export function textRegions(font: Font, text: string, height: number, segments = 5): Region2D[] {
-  const size = height / CAP;
+  const size = height / capFraction(font);
   const shapes = font.generateShapes(text, size);
   const tol = height * 1e-4;
   const regions: Region2D[] = [];

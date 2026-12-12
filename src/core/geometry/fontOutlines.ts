@@ -5,7 +5,7 @@
  * de base (y = 0), à partir de x = 0, et son avance — de quoi aligner les lettres une à une.
  */
 import type { Font as ThreeFont } from 'three/examples/jsm/loaders/FontLoader.js';
-import type { Pt2, Region2D } from './text3d';
+import { capFraction, type Pt2, type Region2D } from './text3d';
 
 export interface GlyphShape {
   regions: Region2D[];
@@ -15,7 +15,6 @@ export interface GlyphShape {
 /** Source de lettres : police intégrée ou police du système déjà lue. */
 export type GlyphSource = { kind: 'three'; font: ThreeFont } | { kind: 'opentype'; font: import('opentype.js').Font };
 
-const DROID_CAP = 1462 / 2048;
 
 function signedArea(p: Pt2[]): number {
   let a = 0;
@@ -75,7 +74,7 @@ export function loopsToRegions(loops: Pt2[][], tol: number): Region2D[] {
 export function glyphShape(src: GlyphSource, ch: string, cap: number, segments = 6): GlyphShape {
   const tol = cap * 1e-4;
   if (src.kind === 'three') {
-    const size = cap / DROID_CAP;
+    const size = cap / capFraction(src.font);
     const g = (src.font.data as { glyphs: Record<string, { ha: number }>; resolution: number }).glyphs[ch];
     const advance = g ? (g.ha * size) / (src.font.data as { resolution: number }).resolution : size * 0.5;
     const loops: Pt2[][] = [];
