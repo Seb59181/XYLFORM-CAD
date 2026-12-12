@@ -4754,6 +4754,8 @@ code {
 /* Palette Bibliothèques (module métier) */
 .bb { display: flex; flex-direction: column; }
 .bb-pad { padding: 6px 8px; }
+.bb-options { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; border-top: 1px solid var(--line-soft); }
+.bb-options label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
 .bb-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--line-soft); }
 .bb-tabs button { flex: 0 1 auto; min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 7px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-dim); cursor: pointer; font-size: 12px; }
 .bb-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }

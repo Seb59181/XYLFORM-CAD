@@ -5,6 +5,30 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.20.0 — 12 décembre 2026
+
+Xylform CAD 1.20.0 : poser vite (contre un mur, en série) et compter ce qui est posé.
+
+### Nouveautés
+
+- **Coller au mur** : case en bas de la palette Bibliothèques, ou option **Mur** (M) pendant la
+  pose. Le symbole se pose sur la ligne la plus proche (mur, cloison, contour), tourné
+  perpendiculairement à elle, son haut vers le côté du curseur. La rotation saisie et Tab s'ajoutent
+  à celle du mur. Le réglage vaut aussi pour un symbole glissé depuis la palette sur le dessin, et
+  il est gardé d'une séance à l'autre. Loin de tout mur (plus de deux fois la taille du symbole,
+  et au moins 30 cm), la pose reste libre.
+- **Pose en série** : option **Série** (S) pendant la pose. Choisissez deux points, puis un nombre
+  de symboles (extrémités comprises) ou un pas depuis le premier point. Les symboles sont orientés
+  le long de la ligne, ou collés au mur en mode Mur. Un seul Ctrl+Z retire toute la série.
+- **Nomenclature des symboles** (`BIBLIONOMENCLATURE` ; menu Bibliothèques, ruban, bouton
+  « Nomenclature… » de la palette) : quantités des symboles posés, dans tout le dessin ou dans la
+  sélection, par symbole et variante, regroupées par onglet de la palette ou par bibliothèque, avec
+  le total. Les blocs qui ne viennent d'aucune bibliothèque peuvent être comptés à part. Résultat
+  en tableau dans le dessin (modifiable avec `MODIFTABLEAU`), en fichier CSV, ou les deux.
+- Aide par questions : fiche « Poser des symboles contre un mur ou en série, et les compter ».
+
+---
+
 ## 1.19.0 — 12 décembre 2026
 
 Xylform CAD 1.19.0 : le digraphe, deux prénoms lisibles à ±45° dans un même volume à imprimer, et

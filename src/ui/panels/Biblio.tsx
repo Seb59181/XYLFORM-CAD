@@ -42,6 +42,8 @@ import {
   trashLabel,
   trashTab,
   takeWantedTab,
+  setWallMode,
+  wallMode,
   updateTabs,
   type BiblioBackupInfo,
   type BiblioDrag,
@@ -668,7 +670,15 @@ export function BiblioPanel() {
           })}
         </div>
       )}
-      <p className="pt-hint bb-pad">Glissez un symbole sur le dessin pour le poser, sur un onglet pour l’y ranger (Ctrl : copie). Pendant la pose : Tab = +90°, H = hauteur Z. Symbole posé : glissez-le pour le déplacer, Tab le tourne de 90°.</p>
+      <div className="bb-pad bb-options">
+        <label title="Le symbole se pose sur la ligne la plus proche (mur), tourné face à elle ; aussi pendant la pose : option Mur (M)">
+          <input type="checkbox" checked={wallMode()} onChange={(e) => setWallMode(e.target.checked)} /> Coller au mur
+        </label>
+        <button title="Quantités des symboles posés (tableau ou CSV)" onClick={() => app.run('BIBLIONOMENCLATURE')}>
+          Nomenclature…
+        </button>
+      </div>
+      <p className="pt-hint bb-pad">Glissez un symbole sur le dessin pour le poser, sur un onglet pour l’y ranger (Ctrl : copie). Pendant la pose : Tab = +90°, H = hauteur Z, M = coller au mur, S = série. Symbole posé : glissez-le pour le déplacer, Tab le tourne de 90°.</p>
     </div>
   );
 }

@@ -206,6 +206,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Mes symboles', cmd: 'SYMBOLES', icon: 'components' },
       { label: 'Créer un symbole depuis le dessin…', cmd: 'BIBLIOAJOUTER', icon: 'block' },
       { label: 'Remplacer des symboles posés…', cmd: 'BIBLIOREMPLACER' },
+      { label: 'Nomenclature des symboles…', cmd: 'BIBLIONOMENCLATURE', icon: 'bom' },
       '-',
       { label: 'Ajouter une bibliothèque (DWG, DXF, .xlib)…', cmd: 'BIBLIOIMPORT', icon: 'import' },
       { label: 'Ajouter un dossier de symboles (DWG, DXF)…', cmd: 'BIBLIODOSSIER', icon: 'import' },

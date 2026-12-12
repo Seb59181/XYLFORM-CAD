@@ -259,6 +259,7 @@ const TABS: Tab[] = [
           { label: 'Créer un symbole', icon: 'block', cmd: 'BIBLIOAJOUTER', tip: 'Objets du dessin → symbole de bibliothèque : point de base, nom, onglet, mots-clés (BIBLIOAJOUTER)' },
           { label: 'Ajouter une bibliothèque', icon: 'import', cmd: 'BIBLIOIMPORT', tip: 'Blocs d’un DWG/DXF (ou fichier .xlib), rangés dans l’onglet de votre choix ou par métier' },
           { label: 'Ajouter un dossier', icon: 'import', cmd: 'BIBLIODOSSIER', tip: 'Dossier de fichiers DWG/DXF : chaque fichier devient un symbole, les sous-dossiers des groupes (BIBLIODOSSIER)' },
+          { label: 'Nomenclature', icon: 'bom', cmd: 'BIBLIONOMENCLATURE', tip: 'Quantités des symboles posés, par onglet ou par bibliothèque : tableau dans le dessin ou CSV (BIBLIONOMENCLATURE)' },
         ],
       },
       {

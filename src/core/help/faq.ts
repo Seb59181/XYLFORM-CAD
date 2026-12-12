@@ -389,6 +389,13 @@ export const FAQ: FaqEntry[] = [
     cmds: ['BIBLIOREMPLACER', 'BIBLIOREDEFINIR', 'MODIFBLOC'],
   },
   {
+    id: 'biblio-pose',
+    title: 'Poser des symboles contre un mur ou en série, et les compter',
+    q: ['coller une prise au mur', 'orienter le symbole contre le mur', 'poser plusieurs prises alignees', 'repartir des spots', 'compter les prises', 'nomenclature des symboles', 'quantite de symboles'],
+    a: 'Cochez « Coller au mur » en bas de la palette Bibliothèques, ou tapez M pendant la pose : le symbole se pose sur la ligne la plus proche, tourné face à elle (Tab ajoute 90°). Pendant la pose, S (Série) pose plusieurs symboles entre deux points, par nombre ou par pas. `BIBLIONOMENCLATURE` compte les symboles posés (tous, ou la sélection) par onglet ou par bibliothèque, en tableau dans le dessin ou en CSV.',
+    cmds: ['BIBLIO', 'BIBLIONOMENCLATURE', 'MODIFTABLEAU'],
+  },
+  {
     id: 'biblio-sauvegardes',
     title: 'Exporter, supprimer et restaurer une bibliothèque',
     q: ['exporter mes bibliotheques', 'sauvegarder une bibliotheque', 'restaurer une bibliotheque supprimee', 'recuperer une bibliotheque effacee', 'supprimer une bibliotheque'],
