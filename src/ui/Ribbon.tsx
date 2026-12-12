@@ -253,6 +253,15 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Bibliothèques',
+        large: [{ label: 'Bibliothèques', icon: 'mep-library', cmd: 'BIBLIO', tip: 'Palette des bibliothèques : vos onglets (à créer, renommer, réordonner), vos symboles, favoris et récents ; glissez un symbole sur le dessin pour le poser (BIBLIO)' }],
+        small: [
+          { label: 'Créer un symbole', icon: 'block', cmd: 'BIBLIOAJOUTER', tip: 'Objets du dessin → symbole de bibliothèque : point de base, nom, onglet, mots-clés (BIBLIOAJOUTER)' },
+          { label: 'Ajouter une bibliothèque', icon: 'import', cmd: 'BIBLIOIMPORT', tip: 'Blocs d’un DWG/DXF (ou fichier .xlib), rangés dans l’onglet de votre choix ou par métier' },
+          { label: 'Ajouter un dossier', icon: 'import', cmd: 'BIBLIODOSSIER', tip: 'Dossier de fichiers DWG/DXF : chaque fichier devient un symbole, les sous-dossiers des groupes (BIBLIODOSSIER)' },
+        ],
+      },
+      {
         title: 'Attributs',
         small: [
           { label: 'Définir un attribut', icon: 'text', cmd: 'DEFATT', tip: 'Texte variable d’un bloc (référence, puissance, pièce…) demandé à chaque insertion' },
@@ -875,7 +884,7 @@ const TABS: Tab[] = [
       },
       {
         title: 'Bibliothèques',
-        large: [{ label: 'Bibliothèques', icon: 'mep-library', cmd: 'BIBLIO', tip: 'Palette des symboles métier (électricité, CVC) classés par métier puis par type : variantes, favoris, pose libre avec accrochages, hauteur Z, Tab = 90° (BIBLIO)' }],
+        large: [{ label: 'Bibliothèques', icon: 'mep-library', cmd: 'BIBLIO', tip: 'Palette des bibliothèques : symboles électricité et CVC, vos onglets, variantes, favoris, pose libre avec accrochages, hauteur Z, Tab = 90° (BIBLIO)' }],
         small: [
           { label: 'Ajouter une bibliothèque', icon: 'import', cmd: 'BIBLIOIMPORT', tip: 'Lit les blocs d’un DWG/DXF (ou un fichier .xlib), les classe par métier et par type, et garde la bibliothèque sur cet ordinateur' },
           { label: 'Exporter', icon: 'export', cmd: 'BIBLIOEXPORT', tip: 'Enregistre une bibliothèque, ou toutes, avec leurs favoris en fichier .xlib (copie de sécurité, autre poste)' },

@@ -200,6 +200,19 @@ export const MENUS: MenuDef[] = [
     ],
   },
   {
+    label: 'Bibliothèques',
+    items: [
+      { label: 'Palette des bibliothèques', cmd: 'BIBLIO', icon: 'mep-library' },
+      { label: 'Créer un symbole depuis le dessin…', cmd: 'BIBLIOAJOUTER', icon: 'block' },
+      '-',
+      { label: 'Ajouter une bibliothèque (DWG, DXF, .xlib)…', cmd: 'BIBLIOIMPORT', icon: 'import' },
+      { label: 'Ajouter un dossier de symboles (DWG, DXF)…', cmd: 'BIBLIODOSSIER', icon: 'import' },
+      { label: 'Exporter des bibliothèques (.xlib)…', cmd: 'BIBLIOEXPORT', icon: 'export' },
+      '-',
+      { label: 'Restaurer une bibliothèque supprimée…', cmd: 'BIBLIORESTAURER' },
+    ],
+  },
+  {
     label: 'Format',
     items: [
       { label: 'Calques…', cmd: 'CALQUE', icon: 'layers' },
@@ -566,11 +579,6 @@ export const MENUS: MenuDef[] = [
       { label: 'Affecter un circuit', cmd: 'CIRCUIT', icon: 'mep-circuit' },
       { label: 'Circuits et contrôle NF C 15-100', cmd: 'CIRCUITS', icon: 'mep-check' },
       { label: 'Schéma unifilaire', cmd: 'UNIFILAIRE', icon: 'mep-singleline' },
-      '-',
-      { label: 'Bibliothèques de symboles', cmd: 'BIBLIO', icon: 'mep-library' },
-      { label: 'Ajouter une bibliothèque (DWG, DXF, .xlib)…', cmd: 'BIBLIOIMPORT', icon: 'import' },
-      { label: 'Exporter des bibliothèques (.xlib)…', cmd: 'BIBLIOEXPORT', icon: 'export' },
-      { label: 'Restaurer une bibliothèque supprimée…', cmd: 'BIBLIORESTAURER' },
       '-',
       { label: 'Maquette 3D', cmd: 'MAQUETTE3D', icon: 'mep-model3d' },
       { label: 'Métré', cmd: 'METRES', icon: 'mep-takeoff' },

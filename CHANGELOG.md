@@ -5,6 +5,50 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.17.0 — 12 décembre 2026
+
+Xylform CAD 1.17.0 : la palette Bibliothèques devient un menu à part, avec vos propres onglets.
+
+### Nouveautés
+
+- **Menu à part** : la palette Bibliothèques (`BIBLIO`) n'a plus besoin du module métier. Elle a son
+  menu **Bibliothèques** dans la barre de menus, un groupe dans l'onglet Insertion du ruban et son
+  bouton dans la barre de titre.
+- **Vos onglets** :
+  - **+** crée un onglet ; double-clic le renomme ; glisser un onglet sur un autre le déplace ;
+  - clic droit : renommer, **calque de pose** (les symboles posés depuis l'onglet vont sur ce
+    calque), **métiers suivis** (leurs symboles y apparaissent seuls, même ceux des bibliothèques
+    ajoutées plus tard), déplacer, supprimer ;
+  - Électricité, CVC et Commun restent les onglets de départ, et peuvent eux aussi être renommés,
+    déplacés ou supprimés ; ⚙ › « Onglets de départ » les remet.
+- **Remplir un onglet comme vous voulez** :
+  - glisser un symbole sur un onglet l'y range (depuis un autre onglet : il est déplacé ; Ctrl : il
+    est copié), sur un symbole pour choisir sa place, sur ★ Favoris pour en faire un favori ;
+  - `BIBLIOAJOUTER` (ou ＋ dans la palette, ou clic droit sur l'onglet) : symbole créé depuis des
+    objets du dessin (point de base, nom, onglet, groupe, mots-clés, hauteur Z) ; les copies de
+    blocs choisies sont éclatées dans le symbole ;
+  - `BIBLIODOSSIER` : chaque fichier DWG/DXF d'un dossier devient un symbole (nom du fichier),
+    les sous-dossiers deviennent des groupes, le tout rangé dans un onglet ;
+  - `BIBLIOIMPORT` propose « Ranger dans » : onglets par métier, nouvel onglet ou onglet existant.
+    Une bibliothèque rangée dans un onglet ne se répand pas dans les onglets par métier.
+- **Clic droit sur un symbole** : poser, réglages, favori, copier ou déplacer vers un onglet,
+  retirer de l'onglet, renommer, **mots-clés** et hauteur Z, supprimer de la bibliothèque.
+- **Recherche dans tous les onglets** : nom, type, variantes et mots-clés, toutes bibliothèques.
+- **Onglet Récent** à part : les derniers symboles posés, avec leurs réglages.
+- **Glisser-déposer sur le dessin** : un symbole (ou un favori, un récent) lâché sur le dessin est
+  posé à cet endroit, accrochages aux objets compris. Un symbole posé se déplace ensuite en le
+  glissant (clic gauche maintenu, comme tout objet depuis la 1.14.2).
+- **Corbeille** (palette › ⚙ › Corbeille) : un onglet ou un symbole supprimé y va après
+  confirmation ; ↺ le remet à sa place (le symbole revient dans les onglets qui le montraient),
+  ✕ l'efface pour de bon, « Vider la corbeille » après confirmation.
+- Le fichier `.xlib` emporte aussi les onglets qui montrent ses bibliothèques ; à l'import, un
+  onglet du même nom reçoit les symboles au lieu d'être recréé.
+- Sans le module métier, les symboles posés ne comptent pas comme appareils électriques, et Tab ne
+  tourne que les symboles venus des bibliothèques.
+- Aide par questions : fiche « Créer mes onglets de symboles ».
+
+---
+
 ## 1.16.0 — 10 décembre 2026
 
 Xylform CAD 1.16.0 : gestionnaire de mise en page pour l'impression.

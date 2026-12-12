@@ -9,19 +9,22 @@
 import type { CommandContext, Vec3 } from '../../core/commands';
 import type { Entity, NewEntity, UnderlayDef } from '../../core/document/Document';
 import { curvePoints } from '../../core/entities/geometry';
-import { underlayEntities, unitScale } from '../../core/entities/underlay';
+import { boundsOf, underlayEntities, unitScale } from '../../core/entities/underlay';
+import { transformEntity } from '../../core/entities/geometry';
+import { translation } from '../../core/math/affine';
+import { addTab, parseTags, placeLibrary } from '../../core/biblio/tabs';
 import { tradeLabel, TRADES, type Classification, type TradeId } from '../../core/biblio/classify';
 import { buildLibrary, symbolCount, symbolFor, type BiblioFamily, type BiblioLibrary } from '../../core/biblio/library';
 import type { DeviceInfo } from '../../core/mep/types';
 import { DEVICES } from '../../core/mep/elec';
-import { readDxfLibrary } from '../../io/dxf';
+import { readDxf, readDxfLibrary } from '../../io/dxf';
 import { cadText } from '../../io/underlays';
 import { saveFile } from '../../io/fileAccess';
-import { backupDate, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, pushRecent, restoreBackup, saveLibrary, type BackupReason, type PlacementSettings } from '../biblio';
+import { addFamilies, backupDate, mergeTabs, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
 import type { AppHost } from '../AppHost';
 import { blockDefs, defineBlock } from './blocks';
-import { getNumber, getPointOrKeyword, getString, kw } from './helpers';
-import { fromMm, mepCmd, updateDeviceLabel, type Insert } from './mepCommon';
+import { cmd, getNumber, getPoint, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
+import { fromMm, updateDeviceLabel, type Insert } from './mepCommon';
 
 const DEG = Math.PI / 180;
 
@@ -33,8 +36,12 @@ interface PlaceRequest {
   lib: string;
   family: string;
   settings: PlacementSettings;
-  /** Calque imposé (sinon celui du symbole dans la bibliothèque). */
+  /** Calque imposé (sinon celui de l'onglet, sinon celui du symbole dans la bibliothèque). */
   layer?: string;
+  /** Onglet d'où vient la pose (son calque de pose s'applique). */
+  tab?: string;
+  /** Pose unique à ce point (symbole lâché sur le dessin) au lieu de la pose au clic. */
+  at?: Vec3;
 }
 
 let pending: PlaceRequest | null = null;
@@ -53,7 +60,6 @@ let active: { rotate: () => void } | null = null;
  * sélectionnés, autour de leur point d'insertion. Vrai si la touche a servi.
  */
 export function biblioTab(app: AppHost): boolean {
-  if (!app.settings.metier) return false;
   if (active) {
     active.rotate();
     return true;
@@ -61,7 +67,9 @@ export function biblioTab(app: AppHost): boolean {
   if (!app.processor.isIdle || !app.selection.size) return false;
   const hs = app.selection.list().filter((h) => {
     const e = app.doc.get(h);
-    return e?.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block' && !app.doc.layer(e.layer)?.locked;
+    if (e?.type !== 'UNDERLAY' || app.doc.underlays[e.ref]?.kind !== 'block' || app.doc.layer(e.layer)?.locked) return false;
+    // sans le module métier : seulement les symboles venus des bibliothèques
+    return !!app.settings.metier || !!familyOfInsert(app, e);
   });
   if (!hs.length) return false;
   app.doc.transaction('Rotation 90°', () => {
@@ -102,7 +110,7 @@ const ghost = (def: UnderlayDef, position: Vec3, scale: number, rotation: number
     }
   });
 
-const placeCmd = mepCmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90° ; Entrée pour terminer)', async (ctx, app) => {
+const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90° ; Entrée pour terminer)', async (ctx, app) => {
   const req = pending;
   pending = null;
   await loadLibraries();
@@ -113,7 +121,8 @@ const placeCmd = mepCmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole chois
   const sym = symbolFor(family, s.variant);
   const unit = unitScale(lib.units, app.sysvars.INSUNITS);
   const def = blockFor(app, lib, sym.block, sym.entities);
-  const layerName = req.layer?.trim() || sym.layer;
+  const tabLayer = req.tab ? readTabs().tabs.find((t) => t.id === req.tab)?.layer : undefined;
+  const layerName = req.layer?.trim() || tabLayer || sym.layer;
   let rotation = s.rotation * DEG;
   let count = 0;
   active = {
@@ -123,6 +132,23 @@ const placeCmd = mepCmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole chois
     },
   };
   const lift = (p: Vec3): Vec3 => ({ ...p, z: p.z + fromMm(app, s.heightMm) });
+  const put = (at: Vec3) => {
+    const position = lift(at);
+    app.doc.transaction('Symbole', () => {
+      const layer = app.doc.layer(layerName) ? layerName : app.doc.addLayer(layerName, lib.layers.find((l) => l.name === layerName)?.color ?? '#ffffff');
+      // appareil compté par les calculs électriques : seulement avec le module métier
+      const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
+      const h = app.addEntity({ type: 'UNDERLAY', ref: def.id, position, scale: s.scale * unit, rotation, bounds: def.bounds, layer, ...(mep ? { mep } : {}) } as NewEntity);
+      if (mep) updateDeviceLabel(app, app.doc.get(h) as Insert);
+    });
+    count++;
+  };
+  if (req.at) {
+    put(req.at);
+    active = null;
+    pushRecent(lib.id, family, { ...s, rotation: rotation / DEG });
+    return ctx.print(`${family.name} posé.`);
+  }
   try {
     for (;;) {
       const r = await getPointOrKeyword(ctx, `Point d’insertion de « ${family.name} » (Tab = +90°, Z = ${s.heightMm} mm)${count ? ', Entrée pour terminer' : ''}`, {
@@ -147,14 +173,7 @@ const placeCmd = mepCmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole chois
         continue;
       }
       if (!r.point) break;
-      const position = lift(r.point);
-      app.doc.transaction('Symbole', () => {
-        const layer = app.doc.layer(layerName) ? layerName : app.doc.addLayer(layerName, lib.layers.find((l) => l.name === layerName)?.color ?? '#ffffff');
-        const mep: DeviceInfo | undefined = family.device ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
-        const h = app.addEntity({ type: 'UNDERLAY', ref: def.id, position, scale: s.scale * unit, rotation, bounds: def.bounds, layer, ...(mep ? { mep } : {}) } as NewEntity);
-        if (mep) updateDeviceLabel(app, app.doc.get(h) as Insert);
-      });
-      count++;
+      put(r.point);
     }
   } finally {
     active = null;
@@ -167,7 +186,7 @@ const placeCmd = mepCmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole chois
 // Palette, import, export
 // ---------------------------------------------------------------------------
 
-const biblio = mepCmd('LIBRARY', 'BIBLIO', ['BIBLIOTHEQUE', 'BIBLIOTHEQUES'], 'Palette Bibliothèques métier : symboles électricité et CVC classés par métier puis par type, variantes, favoris', async (_ctx, app) => {
+const biblio = cmd('LIBRARY', 'BIBLIO', ['BIBLIOTHEQUES', 'PALETTEBIBLIO'], 'Palette Bibliothèques : vos symboles rangés dans vos onglets (électricité, CVC, symboles à vous…), variantes, favoris, récents, glisser-déposer sur le dessin', async (_ctx, app) => {
   if (app.settings.panel !== 'biblio') app.showPanel('biblio');
 });
 
@@ -178,13 +197,15 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = ext(file.name);
   if (kind === 'xlib') {
-    const { libraries: libs, favorites } = await importXlib(bytes);
+    const { libraries: libs, favorites, tabs, placed } = await importXlib(bytes);
     for (const lib of libs) {
       const bak = await saveLibrary(lib);
       ctx.print(`Bibliothèque « ${lib.name} » ${bak ? 'mise à jour (ancienne version sauvegardée)' : 'ajoutée'} : ${lib.families.length} familles, ${symbolCount(lib)} symboles.`);
     }
     const n = mergeFavorites(favorites);
     if (n) ctx.print(`${n} favori(s) ajouté(s).`);
+    const t = mergeTabs(tabs, placed);
+    if (t) ctx.print(`${t} onglet(s) ajouté(s) à la palette.`);
     return libs[0] ?? null;
   }
   if (kind !== 'dwg' && kind !== 'dxf') {
@@ -220,6 +241,7 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
     fields: [
       { key: 'name', label: 'Nom de la bibliothèque', type: 'text', value: base },
       ...[...counts].map(([t, n]) => ({ key: `t_${t}`, label: `${tradeLabel(t)} (${n} symboles)`, type: 'select' as const, value: t, options })),
+      { key: 'tab', label: 'Ranger dans', type: 'select' as const, value: 'auto', options: tabTargets(base) },
     ],
     ok: 'Importer',
   });
@@ -231,11 +253,12 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
   };
   const { library, report } = buildLibrary(input, { id: libraryId(name), name, source: file.name }, (_l, cls) => remap(cls));
   const replaced = !!(await saveLibrary(library));
-  ctx.print(`Bibliothèque « ${name} » ${replaced ? 'mise à jour (ancienne version sauvegardée)' : 'ajoutée'} : ${library.families.length} familles, ${report.kept} symboles (${[...new Set(library.families.map((f) => tradeLabel(f.trade)))].join(', ')}).`);
+  const where = storeInTab(String(v.tab ?? 'auto'), library, name);
+  ctx.print(`Bibliothèque « ${name} » ${replaced ? 'mise à jour (ancienne version sauvegardée)' : 'ajoutée'} : ${library.families.length} familles, ${report.kept} symboles (${where ?? [...new Set(library.families.map((f) => tradeLabel(f.trade)))].join(', ')}).`);
   return library;
 }
 
-const importCmd = mepCmd('LIBRARYIMPORT', 'BIBLIOIMPORT', ['IMPORTBIBLIO'], 'Ajoute une bibliothèque de symboles : blocs d’un DWG/DXF classés par métier et par type (ou fichier .xlib) ; gardée sur cet ordinateur', async (ctx, app) => {
+const importCmd = cmd('LIBRARYIMPORT', 'BIBLIOIMPORT', ['IMPORTBIBLIO'], 'Ajoute une bibliothèque de symboles : blocs d’un DWG/DXF classés par métier et par type (ou fichier .xlib) ; gardée sur cet ordinateur', async (ctx, app) => {
   const file = await app.ui.openFile('.dwg,.dxf,.xlib');
   if (!file) return;
   await loadLibraries();
@@ -255,7 +278,7 @@ async function pickLibrary(ctx: CommandContext, libs: BiblioLibrary[], prompt: s
   return found ?? null;
 }
 
-const exportCmd = mepCmd('LIBRARYEXPORT', 'BIBLIOEXPORT', ['EXPORTBIBLIO'], 'Enregistre une bibliothèque, ou toutes, en fichier .xlib avec leurs favoris (copie de sécurité, partage avec un autre poste)', async (ctx, app) => {
+const exportCmd = cmd('LIBRARYEXPORT', 'BIBLIOEXPORT', ['EXPORTBIBLIO'], 'Enregistre une bibliothèque, ou toutes, en fichier .xlib avec leurs favoris (copie de sécurité, partage avec un autre poste)', async (ctx, app) => {
   const libs = await loadLibraries();
   if (!libs.length) return ctx.print('Aucune bibliothèque : ajoutez-en une avec BIBLIOIMPORT.');
   const lib = libs.length > 1 ? await pickLibrary(ctx, libs, 'Bibliothèque à exporter', 'Toutes') : libs[0]!;
@@ -297,7 +320,7 @@ export async function removeLibraryConfirmed(app: AppHost, lib: BiblioLibrary): 
   return true;
 }
 
-const removeCmd = mepCmd('LIBRARYREMOVE', 'BIBLIORETIRER', ['BIBLIOSUPPRIMER'], 'Supprime une bibliothèque de cet ordinateur, après confirmation ; une sauvegarde datée est gardée pour la restaurer', async (ctx, app) => {
+const removeCmd = cmd('LIBRARYREMOVE', 'BIBLIORETIRER', ['BIBLIOSUPPRIMER'], 'Supprime une bibliothèque de cet ordinateur, après confirmation ; une sauvegarde datée est gardée pour la restaurer', async (ctx, app) => {
   const libs = await loadLibraries();
   if (!libs.length) return ctx.print('Aucune bibliothèque installée.');
   const lib = await pickLibrary(ctx, libs, 'Bibliothèque à supprimer');
@@ -318,7 +341,7 @@ export async function restoreBackupConfirmed(app: AppHost, id: string): Promise<
   return true;
 }
 
-const restoreCmd = mepCmd('LIBRARYRESTORE', 'BIBLIORESTAURER', ['BIBLIOSAUVEGARDES'], 'Liste les sauvegardes datées des bibliothèques (faites à chaque suppression ou remplacement) et en restaure une', async (ctx, app) => {
+const restoreCmd = cmd('LIBRARYRESTORE', 'BIBLIORESTAURER', ['BIBLIOSAUVEGARDES'], 'Liste les sauvegardes datées des bibliothèques (faites à chaque suppression ou remplacement) et en restaure une', async (ctx, app) => {
   const all = await loadBackups();
   if (!all.length) return ctx.print('Aucune sauvegarde : elles sont faites à chaque suppression ou remplacement d’une bibliothèque.');
   all.slice(0, 30).forEach((b, i) => ctx.print(`${i + 1}. ${b.name} — ${backupDate(b.at)} (${backupReasonLabel(b.reason)}) : ${b.families} familles, ${b.symbols} symboles, ${b.favorites} favori(s)`));
@@ -338,4 +361,183 @@ export function familyOfInsert(app: AppHost, e: Entity): { lib: BiblioLibrary; f
   return null;
 }
 
-export const biblioCommands = [biblio, importCmd, exportCmd, removeCmd, restoreCmd, placeCmd];
+// ---------------------------------------------------------------------------
+// Onglet de rangement, symboles à soi (depuis le dessin ou un dossier de fichiers)
+// ---------------------------------------------------------------------------
+
+/** Choix « Ranger dans » : onglets par métier, nouvel onglet, ou un onglet existant. */
+export function tabTargets(newName: string): { value: string; label: string }[] {
+  return [
+    { value: 'auto', label: 'Onglets par métier (Électricité, CVC, Commun…)' },
+    { value: 'new', label: `Nouvel onglet « ${newName} »` },
+    ...readTabs().tabs.map((t) => ({ value: t.id, label: `Onglet « ${t.name} »` })),
+  ];
+}
+
+/** Range une bibliothèque dans l'onglet choisi ; renvoie « onglet X » ou null (onglets par métier). */
+export function storeInTab(target: string, lib: BiblioLibrary, newName: string): string | null {
+  if (target === 'auto') return null;
+  let tabName = '';
+  updateTabs((cfg0) => {
+    let cfg = cfg0;
+    let id = target;
+    if (target === 'new' || !cfg.tabs.some((t) => t.id === target)) {
+      const r = addTab(cfg, newName);
+      cfg = r.cfg;
+      id = r.tab.id;
+    }
+    tabName = cfg.tabs.find((t) => t.id === id)!.name;
+    return placeLibrary(cfg, id, lib);
+  });
+  return `onglet « ${tabName} »`;
+}
+
+/** Onglet proposé par la palette pour le prochain ajout (BIBLIOAJOUTER). */
+let pendingTab: string | null = null;
+export function requestAddToTab(app: AppHost, tab: string | null): void {
+  pendingTab = tab;
+  app.run('BIBLIOAJOUTER');
+}
+
+/** Objets 2D d'un symbole (les copies de blocs sont éclatées), ramenés au point de base. */
+function symbolEntities(app: AppHost, hs: string[], base: Vec3): NewEntity[] {
+  const back = translation({ x: -base.x, y: -base.y, z: -base.z });
+  const out: NewEntity[] = [];
+  for (const h of hs) {
+    const e = app.doc.get(h);
+    if (!e || e.type === '3DSOLID' || (e.type === 'LINE' && e.guide)) continue;
+    const parts: Entity[] = e.type === 'UNDERLAY' ? (app.doc.underlays[e.ref]?.kind === 'block' ? underlayEntities(e, app.doc.underlays[e.ref]!) : []) : [e];
+    for (const p of parts) {
+      const { handle: _h, ...rest } = p;
+      out.push({ ...rest, ...transformEntity(p, back), layer: p.layer || '0' } as NewEntity);
+    }
+  }
+  return out;
+}
+
+const mostUsedLayer = (entities: NewEntity[]): string => {
+  const n = new Map<string, number>();
+  for (const e of entities) n.set(e.layer ?? '0', (n.get(e.layer ?? '0') ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '0';
+};
+
+const addCmd = cmd('LIBRARYADD', 'BIBLIOAJOUTER', ['BIBLIONOUVEAU', 'NOUVEAUSYMBOLEBIBLIO'], 'Crée un symbole de bibliothèque à partir d’objets du dessin (point de base, nom, onglet, mots-clés) ; gardé sur cet ordinateur', async (ctx, app) => {
+  const tab0 = pendingTab;
+  pendingTab = null;
+  const hs = await selectObjects(ctx, 'Choisissez les objets du symbole', (e) => e.type !== '3DSOLID');
+  if (!hs.length) return ctx.print('Aucun objet choisi.');
+  const base = await getPoint(ctx, 'Point de base (point d’insertion du symbole)');
+  const entities = symbolEntities(app, hs, base);
+  if (!entities.length) return ctx.print('Aucun objet 2D dans la sélection (les solides 3D ne vont pas dans un symbole).');
+  await loadLibraries();
+  const tabs = readTabs().tabs;
+  const v = await app.ui.form({
+    title: 'Nouveau symbole de bibliothèque',
+    intro: `${entities.length} objet(s). Le symbole est gardé sur cet ordinateur, dans « ${PERSO_LIB_NAME} », et rangé dans l’onglet choisi.`,
+    fields: [
+      { key: 'name', label: 'Nom', type: 'text', value: '' },
+      { key: 'tab', label: 'Onglet', type: 'select', value: tab0 && tabs.some((t) => t.id === tab0) ? tab0 : 'new', options: [...tabs.map((t) => ({ value: t.id, label: t.name })), { value: 'new', label: 'Nouvel onglet…' }] },
+      { key: 'newTab', label: 'Nom du nouvel onglet', type: 'text', value: PERSO_LIB_NAME },
+      { key: 'group', label: 'Groupe dans l’onglet', type: 'text', value: PERSO_LIB_NAME },
+      { key: 'tags', label: 'Mots-clés (séparés par des virgules)', type: 'text', value: '' },
+      { key: 'height', label: 'Hauteur Z de pose (mm)', type: 'number', value: 0 },
+    ],
+    ok: 'Créer',
+  });
+  if (!v) return ctx.print('Symbole non créé.');
+  const name = String(v.name ?? '').trim();
+  if (!name) return ctx.print('Symbole non créé (nom vide).');
+  const used = new Set(entities.map((e) => e.layer ?? '0'));
+  const layers = app.doc.layers.filter((l) => used.has(l.name)).map((l) => ({ name: l.name, color: l.color }));
+  const { library, added } = await addFamilies(
+    [{ name, type: String(v.group ?? ''), entities, layer: mostUsedLayer(entities), heightMm: Number(v.height) || 0, tags: parseTags(String(v.tags ?? '')) }],
+    { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, units: app.sysvars.INSUNITS, layers },
+  );
+  const fam = added[0]!;
+  let tabName = '';
+  updateTabs((cfg0) => {
+    let cfg = cfg0;
+    let id = String(v.tab ?? 'new');
+    if (!cfg.tabs.some((t) => t.id === id)) {
+      const r = addTab(cfg, String(v.newTab ?? '').trim() || PERSO_LIB_NAME);
+      cfg = r.cfg;
+      id = r.tab.id;
+    }
+    tabName = cfg.tabs.find((t) => t.id === id)!.name;
+    cfg = { ...cfg, placedLibs: [...new Set([...cfg.placedLibs, library.id])] };
+    return { ...cfg, tabs: cfg.tabs.map((t) => (t.id === id ? { ...t, items: [...t.items, { lib: library.id, family: fam.id }] } : t)) };
+  });
+  ctx.print(`Symbole « ${fam.name} » créé dans l’onglet « ${tabName} ».`);
+  if (app.settings.panel !== 'biblio') app.showPanel('biblio');
+});
+
+/** Symbole d'un fichier DWG/DXF entier (un fichier = un symbole) : objets 2D, point de base au centre sauf si l'origine est dans le dessin. */
+export function fileSymbol(entities: NewEntity[]): NewEntity[] {
+  const flat = entities.filter((e) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY' && e.type !== 'POINT');
+  if (!flat.length) return [];
+  const b = boundsOf(flat);
+  if (!b) return flat;
+  const pad = Math.max(b.max.x - b.min.x, b.max.y - b.min.y) * 0.1;
+  const originInside = b.min.x - pad <= 0 && b.max.x + pad >= 0 && b.min.y - pad <= 0 && b.max.y + pad >= 0;
+  if (originInside) return flat;
+  const back = translation({ x: -(b.min.x + b.max.x) / 2, y: -(b.min.y + b.max.y) / 2, z: 0 });
+  return flat.map((e) => ({ ...e, ...transformEntity({ ...e, handle: '', layer: e.layer ?? '0' } as Entity, back) }) as NewEntity);
+}
+
+const folderCmd = cmd('LIBRARYFOLDER', 'BIBLIODOSSIER', ['BIBLIOFICHIERS'], 'Ajoute un dossier de fichiers DWG/DXF à la bibliothèque : chaque fichier devient un symbole, les sous-dossiers des groupes, rangés dans un onglet', async (ctx, app) => {
+  const pick = app.ui.openFiles ? await app.ui.openFiles('.dwg,.dxf', { directory: true }) : [];
+  const files = pick.filter((f) => ['dwg', 'dxf'].includes(ext(f.name)));
+  if (!files.length) return ctx.print(pick.length ? 'Aucun fichier DWG ou DXF dans ce dossier.' : 'Aucun dossier choisi.');
+  const rel = (f: File) => ((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name).split('/');
+  const folder = rel(files[0]!).length > 1 ? rel(files[0]!)[0]! : 'Mes fichiers';
+  await loadLibraries();
+  const v = await app.ui.form({
+    title: 'Ajouter un dossier de symboles',
+    intro: `${files.length} fichier(s) DWG/DXF : chacun devient un symbole (son nom de fichier), les sous-dossiers deviennent des groupes. Les fichiers restent sur cet ordinateur.`,
+    fields: [
+      { key: 'name', label: 'Nom de la bibliothèque', type: 'text', value: folder },
+      { key: 'tab', label: 'Ranger dans', type: 'select', value: 'new', options: tabTargets(folder).filter((o) => o.value !== 'auto') },
+    ],
+    ok: 'Ajouter',
+  });
+  if (!v) return;
+  const name = String(v.name ?? '').trim() || folder;
+  const busy = app.beginTask(`Lecture de ${files.length} fichier(s)…`);
+  const add: Parameters<typeof addFamilies>[0] = [];
+  const layers = new Map<string, string>();
+  const failed: string[] = [];
+  let units = app.sysvars.INSUNITS;
+  try {
+    for (const [i, f] of files.entries()) {
+      busy.progress(i / files.length, f.name);
+      try {
+        const text = await cadText(new Uint8Array(await f.arrayBuffer()), ext(f.name), () => undefined);
+        const r = readDxf(text);
+        const entities = fileSymbol(r.entities);
+        if (!entities.length) {
+          failed.push(`${f.name} (sans dessin 2D)`);
+          continue;
+        }
+        if (i === 0 && r.insunits) units = r.insunits;
+        for (const l of r.layers) if (!layers.has(l.name)) layers.set(l.name, l.color);
+        const parts = rel(f);
+        const group = parts.length > 2 ? parts.slice(1, -1).join(' › ') : name;
+        add.push({ name: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim(), type: group, entities, layer: mostUsedLayer(entities) });
+      } catch {
+        failed.push(f.name);
+      }
+      await new Promise((res) => setTimeout(res, 0));
+    }
+    busy('ok', `${add.length} symbole(s)`);
+  } catch (err) {
+    busy('error');
+    throw err;
+  }
+  if (!add.length) return ctx.print(`Aucun symbole lu${failed.length ? ` (${failed.join(', ')})` : ''}.`);
+  const { library, added } = await addFamilies(add, { id: libraryId(name), name, source: folder, units, layers: [...layers].map(([n, c]) => ({ name: n, color: c })) });
+  const where = storeInTab(String(v.tab ?? 'new'), { ...library, families: added }, name);
+  ctx.print(`${added.length} symbole(s) ajouté(s) à « ${library.name} »${where ? `, ${where}` : ''}.${failed.length ? ` Non lus : ${failed.join(', ')}.` : ''}`);
+  if (app.settings.panel !== 'biblio') app.showPanel('biblio');
+});
+
+export const biblioCommands = [biblio, importCmd, exportCmd, removeCmd, restoreCmd, placeCmd, addCmd, folderCmd];

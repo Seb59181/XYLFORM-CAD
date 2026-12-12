@@ -1138,6 +1138,16 @@ export class Interaction {
     return true;
   }
 
+  /**
+   * Point du dessin sous une position de la fenêtre (symbole lâché depuis la palette) :
+   * accrochages aux objets et repérage compris, comme un clic.
+   */
+  pointAtClient(clientX: number, clientY: number): Vec3 {
+    const r = this.el.getBoundingClientRect();
+    this.updateMatrix();
+    return this.resolvePoint(clientX - r.left, clientY - r.top, { kind: 'point', message: '' } as PromptSpec).point;
+  }
+
   /** Objet sous le point écran (pour décider clic sur objet / début de fenêtre). */
   private hitTest(x: number, y: number): string | null {
     this.updateMatrix();

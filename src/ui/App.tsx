@@ -164,7 +164,7 @@ function TitleBar() {
         {panel('browser', 'browser', 'Navigateur : corps, esquisses, fonds de plan')}
         {panel('parts', 'parts', 'Bibliothèque de pièces (vis, écrous, tubes, profilés, boîtes)')}
         {panel('symbols', 'block', 'Symboles : votre bibliothèque de blocs rangés en groupes')}
-        {!!app.settings.metier && panel('biblio', 'mep-library', 'Bibliothèques métier : symboles électricité et CVC, favoris (BIBLIO)')}
+        {panel('biblio', 'mep-library', 'Bibliothèques : vos onglets de symboles, favoris, récents (BIBLIO)')}
         <button className="tb-btn" title={app.settings.uiTheme === 'light' ? 'Barres en thème sombre' : 'Barres en thème clair'} onClick={() => app.set('uiTheme', app.settings.uiTheme === 'light' ? 'dark' : 'light')}>
           <Icon name={app.settings.uiTheme === 'light' ? 'moon' : 'sun'} size={18} />
         </button>
@@ -323,7 +323,7 @@ function Palette() {
         title={layout.floating ? 'Glisser pour déplacer — double-clic pour ancrer à droite' : 'Double-clic pour détacher la palette'}
       >
         {layout.floating && <span className="pal-grip" aria-hidden />}
-        {PANELS.filter((p) => !(p.id === 'properties' && app.settings.propsFloating) && (p.id !== 'biblio' || !!app.settings.metier)).map((p) => (
+        {PANELS.filter((p) => !(p.id === 'properties' && app.settings.propsFloating)).map((p) => (
           <button key={p.id} className={panel === p.id ? 'on' : ''} title={p.label} onClick={() => app.set('panel', p.id)}>
             {p.label}
           </button>
@@ -349,7 +349,7 @@ function Palette() {
         {panel === 'browser' && <BrowserPanel />}
         {panel === 'parts' && <PartsPanel />}
         {panel === 'symbols' && <SymbolsPanel />}
-        {panel === 'biblio' && !!app.settings.metier && <BiblioPanel />}
+        {panel === 'biblio' && <BiblioPanel />}
       </div>
     </aside>
   );

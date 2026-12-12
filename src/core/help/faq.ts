@@ -364,8 +364,15 @@ export const FAQ: FaqEntry[] = [
     id: 'biblio',
     title: 'Symboles électricité et CVC',
     q: ['poser une prise electrique', 'symboles cvc', 'bibliotheque de symboles metier', 'importer ma bibliotheque dwg'],
-    a: 'Avec le module métier actif, la palette Bibliothèques (`BIBLIO`) range les symboles par métier puis par type, avec favoris. `BIBLIOIMPORT` ajoute les blocs d’un DWG/DXF. Pendant la pose, Tab tourne le symbole de 90°.',
-    cmds: ['BIBLIO', 'BIBLIOIMPORT', 'OPTIONS'],
+    a: 'La palette Bibliothèques (`BIBLIO`, menu Bibliothèques) range les symboles par métier puis par type, avec favoris et récents. `BIBLIOIMPORT` ajoute les blocs d’un DWG/DXF. Glissez un symbole sur le dessin pour le poser ; pendant la pose, Tab tourne le symbole de 90°.',
+    cmds: ['BIBLIO', 'BIBLIOIMPORT'],
+  },
+  {
+    id: 'biblio-onglets',
+    title: 'Créer mes onglets de symboles',
+    q: ['creer un onglet dans la bibliotheque', 'ranger mes symboles', 'ajouter mon symbole a la bibliotheque', 'personnaliser la bibliotheque', 'importer un dossier de dwg', 'corbeille de la bibliotheque'],
+    a: 'Dans la palette Bibliothèques, + crée un onglet ; double-clic le renomme, clic droit donne ses options (calque de pose, métiers suivis, déplacer, supprimer) et glisser un onglet sur un autre le déplace. Glissez un symbole sur un onglet pour l’y ranger (Ctrl : le copier). `BIBLIOAJOUTER` (ou ＋) crée un symbole depuis les objets du dessin ; `BIBLIODOSSIER` fait un symbole de chaque fichier DWG/DXF d’un dossier. Clic droit sur un symbole : renommer, mots-clés (trouvés par la recherche), retirer, supprimer. Ce qui est supprimé va à la corbeille (palette › ⚙ › Corbeille).',
+    cmds: ['BIBLIO', 'BIBLIOAJOUTER', 'BIBLIODOSSIER'],
   },
   {
     id: 'biblio-sauvegardes',

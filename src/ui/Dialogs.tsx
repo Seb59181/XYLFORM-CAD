@@ -110,6 +110,26 @@ export function UiRoot() {
           document.body.appendChild(input);
           input.click();
         }),
+      openFiles: (accept, opts) =>
+        new Promise((resolve) => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = accept;
+          input.multiple = true;
+          if (opts?.directory) input.setAttribute('webkitdirectory', '');
+          input.style.display = 'none';
+          let done = false;
+          const finish = (f: File[]) => {
+            if (done) return;
+            done = true;
+            input.remove();
+            resolve(f);
+          };
+          input.addEventListener('change', () => finish([...(input.files ?? [])]));
+          input.addEventListener('cancel', () => finish([]));
+          document.body.appendChild(input);
+          input.click();
+        }),
       prompt: (title, initial = '', label) => new Promise((resolve) => push({ id: nextId++, kind: 'prompt', title, initial, label, resolve })),
       confirm: (message, title = 'Xylform CAD', labels) => new Promise((resolve) => push({ id: nextId++, kind: 'confirm', title, message, labels, resolve })),
       meshExport: (format, solids, unit) => new Promise((resolve) => push({ id: nextId++, kind: 'mesh', format, solids, unit, resolve })),
