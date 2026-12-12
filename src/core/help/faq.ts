@@ -308,7 +308,7 @@ export const FAQ: FaqEntry[] = [
     id: 'blocs',
     title: 'Créer et réutiliser des blocs',
     q: ['creer un bloc', 'inserer un bloc', 'modifier toutes les copies', 'bibliotheque de symboles personnelle'],
-    a: '`BLOC` regroupe des objets 2D sous un nom, `INSERER` en pose des copies liées, `MODIFBLOC` modifie le bloc sur place (toutes les copies suivent à `FERMERBLOC`). `MESCOMPOSANTS` et la palette `SYMBOLES` gardent vos blocs d’un dessin à l’autre.',
+    a: '`BLOC` regroupe des objets 2D sous un nom, `INSERER` en pose des copies liées, `MODIFBLOC` modifie le bloc sur place (toutes les copies suivent à `FERMERBLOC`). `SYMBOLES` (onglet « Mes symboles » de la palette Bibliothèques) et `MESCOMPOSANTS` gardent vos blocs d’un dessin à l’autre.',
     cmds: ['BLOC', 'INSERER', 'MODIFBLOC', 'SYMBOLES'],
   },
   {
@@ -373,6 +373,13 @@ export const FAQ: FaqEntry[] = [
     q: ['creer un onglet dans la bibliotheque', 'ranger mes symboles', 'ajouter mon symbole a la bibliotheque', 'personnaliser la bibliotheque', 'importer un dossier de dwg', 'corbeille de la bibliotheque'],
     a: 'Dans la palette Bibliothèques, + crée un onglet ; double-clic le renomme, clic droit donne ses options (calque de pose, métiers suivis, déplacer, supprimer) et glisser un onglet sur un autre le déplace. Glissez un symbole sur un onglet pour l’y ranger (Ctrl : le copier). `BIBLIOAJOUTER` (ou ＋) crée un symbole depuis les objets du dessin ; `BIBLIODOSSIER` fait un symbole de chaque fichier DWG/DXF d’un dossier. Clic droit sur un symbole : renommer, mots-clés (trouvés par la recherche), retirer, supprimer. Ce qui est supprimé va à la corbeille (palette › ⚙ › Corbeille).',
     cmds: ['BIBLIO', 'BIBLIOAJOUTER', 'BIBLIODOSSIER'],
+  },
+  {
+    id: 'biblio-copies',
+    title: 'Remplacer ou mettre à jour des symboles posés',
+    q: ['remplacer un symbole par un autre', 'changer tous les symboles', 'selectionner toutes les prises', 'modifier un symbole de la bibliotheque', 'mettre a jour les symboles du plan'],
+    a: 'Clic droit sur un symbole de la palette Bibliothèques : « Sélectionner les copies du dessin », « Remplacer la sélection par ce symbole » (`BIBLIOREMPLACER` : position, rotation et calque gardés), « Redéfinir depuis le dessin » (`BIBLIOREDEFINIR` : le symbole est redessiné et ses copies suivent), « Mettre à jour les copies du dessin » ou « Reprendre la version modifiée dans le dessin » (après `MODIFBLOC`). L’ancienne version est toujours sauvegardée.',
+    cmds: ['BIBLIOREMPLACER', 'BIBLIOREDEFINIR', 'MODIFBLOC'],
   },
   {
     id: 'biblio-sauvegardes',

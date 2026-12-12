@@ -5,6 +5,33 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.18.0 — 12 décembre 2026
+
+Xylform CAD 1.18.0 : une seule bibliothèque de symboles, et la main sur les symboles déjà posés.
+
+### Nouveautés
+
+- **Une seule bibliothèque** : la palette « Symboles » est fondue dans la palette Bibliothèques.
+  À la première ouverture, vos symboles sont repris dans l'onglet **« Mes symboles »**, avec leurs
+  groupes (rien n'est effacé de l'ancien stockage). `SYMBOLES` ouvre cet onglet, `AJOUTSYMBOLE` y
+  ajoute des objets du dessin, `INSERERSYMBOLE` pose un symbole de n'importe quelle bibliothèque par
+  son nom, `MESCOMPOSANTS` travaille sur les mêmes symboles (un composant retiré va à la corbeille).
+- **Remplacer des symboles posés** (`BIBLIOREMPLACER`, clic droit sur un symbole de la palette ›
+  « Remplacer la sélection par ce symbole », ou bouton « Remplacer des symboles… » des réglages pour
+  une variante précise) : position, rotation, calque et échelle choisie gardés ; Ctrl+Z revient.
+- **Sélectionner les copies** d'un symbole dans le dessin (clic droit › « Sélectionner les copies du
+  dessin », avec leur nombre).
+- **Redéfinir un symbole depuis le dessin** (`BIBLIOREDEFINIR`, clic droit ou bouton « Redéfinir… »
+  des réglages) : objets choisis et point de base ; le symbole est redessiné dans la bibliothèque
+  (ancienne version sauvegardée avec la date) et toutes ses copies du dessin suivent.
+- **Mettre à jour les copies du dessin** d'après la bibliothèque, quand le symbole a changé depuis
+  la pose ; **reprendre la version modifiée dans le dessin** (après `MODIFBLOC`) dans la
+  bibliothèque, ancienne version sauvegardée.
+- Menu Bibliothèques : « Mes symboles » et « Remplacer des symboles posés… ».
+- Aide par questions : fiche « Remplacer ou mettre à jour des symboles posés ».
+
+---
+
 ## 1.17.0 — 12 décembre 2026
 
 Xylform CAD 1.17.0 : la palette Bibliothèques devient un menu à part, avec vos propres onglets.

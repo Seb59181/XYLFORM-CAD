@@ -15,7 +15,6 @@ import { ParametersPanel } from './panels/Parameters';
 import { PropertiesPanel } from './panels/Properties';
 import { UnderlaysPanel } from './panels/Underlays';
 import { PartsPanel } from './panels/Parts';
-import { SymbolsPanel } from './panels/Symbols';
 import { BiblioPanel } from './panels/Biblio';
 import { biblioTab } from '../app/commands/biblio';
 import { Ribbon } from './Ribbon';
@@ -163,7 +162,6 @@ function TitleBar() {
         {panel('underlays', 'xref-palette', 'Fonds de plan (REFEXT)')}
         {panel('browser', 'browser', 'Navigateur : corps, esquisses, fonds de plan')}
         {panel('parts', 'parts', 'Bibliothèque de pièces (vis, écrous, tubes, profilés, boîtes)')}
-        {panel('symbols', 'block', 'Symboles : votre bibliothèque de blocs rangés en groupes')}
         {panel('biblio', 'mep-library', 'Bibliothèques : vos onglets de symboles, favoris, récents (BIBLIO)')}
         <button className="tb-btn" title={app.settings.uiTheme === 'light' ? 'Barres en thème sombre' : 'Barres en thème clair'} onClick={() => app.set('uiTheme', app.settings.uiTheme === 'light' ? 'dark' : 'light')}>
           <Icon name={app.settings.uiTheme === 'light' ? 'moon' : 'sun'} size={18} />
@@ -185,7 +183,6 @@ const PANELS: { id: PanelName; label: string }[] = [
   { id: 'underlays', label: 'Fonds de plan' },
   { id: 'browser', label: 'Navigateur' },
   { id: 'parts', label: 'Pièces' },
-  { id: 'symbols', label: 'Symboles' },
   { id: 'biblio', label: 'Bibliothèques' },
 ];
 
@@ -229,7 +226,8 @@ function saveLayout(l: PaletteLayout): void {
  */
 function Palette() {
   const app = useHost(['settings']);
-  const panel = app.settings.panel;
+  // l'ancienne palette « Symboles » (avant 1.18.0) est dans Bibliothèques
+  const panel = app.settings.panel === 'symbols' ? 'biblio' : app.settings.panel;
   const [layout, setLayoutState] = useState(loadLayout);
   const ref = useRef<HTMLElement>(null);
   const drag = useRef<{ kind: 'width' | 'move'; x: number; y: number; start: PaletteLayout } | null>(null);
@@ -348,7 +346,6 @@ function Palette() {
         {panel === 'underlays' && <UnderlaysPanel />}
         {panel === 'browser' && <BrowserPanel />}
         {panel === 'parts' && <PartsPanel />}
-        {panel === 'symbols' && <SymbolsPanel />}
         {panel === 'biblio' && <BiblioPanel />}
       </div>
     </aside>

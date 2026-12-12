@@ -284,6 +284,10 @@ symboles posés depuis cet onglet, **métiers suivis** (leurs symboles y apparai
   mots-clés (retrouvés par la recherche, qui couvre toutes les bibliothèques), supprimer.
 - **Glisser un symbole sur le dessin** le pose au point lâché (accrochages compris) ; un symbole
   posé se déplace en le glissant.
+- **Symboles posés** (1.18.0) : clic droit sur un symbole de la palette pour sélectionner ses copies
+  du dessin, **remplacer** la sélection par ce symbole (`BIBLIOREMPLACER`), le **redéfinir** depuis
+  des objets du dessin (`BIBLIOREDEFINIR`, copies mises à jour) ou reprendre la version modifiée
+  par `MODIFBLOC`. L'ancienne palette « Symboles » est devenue l'onglet « Mes symboles ».
 - Les onglets et symboles supprimés vont à la **corbeille** (palette › ⚙ › Corbeille).
 - Tout reste sur l'ordinateur ; le fichier `.xlib` emporte aussi vos onglets.
 
