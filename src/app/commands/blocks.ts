@@ -16,7 +16,9 @@ import { cmd, DEG, getAngle, getKeyword, getNumber, getPoint, getPointOrKeyword,
 
 type Insert = Extract<Entity, { type: 'UNDERLAY' }>;
 
-import { putSymbol, readLibrary, writeLibrary, type StoredComponent } from '../symbols';
+import { readLibrary, type StoredComponent } from '../symbols';
+import { addFamilies, defaultSettings, familyByName, libraries, loadLibraries, migrateOldSymbols, PERSO_LIB_ID, PERSO_LIB_NAME, PERSO_TAB_NAME, persoTabId, showBiblioTab, trashFamily, updateTabs } from '../biblio';
+import { requestAddToTab, requestPlacement } from './biblio';
 
 export { readLibrary };
 export type { StoredComponent };
@@ -194,25 +196,28 @@ const closeBlock = cmd('BCLOSE', 'FERMERBLOC', ['BC', 'FINBLOC'], 'Termine MODIF
   ctx.print(`Bloc « ${def.name} » redéfini : ${app.doc.underlayInstances(def.id).length} copie(s) à jour.`);
 });
 
-const library = cmd('MYCOMPONENTS', 'MESCOMPOSANTS', ['MCO', 'BIBLIOBLOCS', 'COMPOSANTS'], 'Mes composants : bibliothèque personnelle de blocs (ajouter un bloc du dessin, insérer, supprimer)', async (ctx, app) => {
-  const lib = readLibrary();
+const library = cmd('MYCOMPONENTS', 'MESCOMPOSANTS', ['MCO', 'BIBLIOBLOCS', 'COMPOSANTS'], 'Mes composants : vos symboles de la bibliothèque (ajouter un bloc du dessin, insérer, supprimer)', async (ctx, app) => {
+  await loadLibraries();
+  await migrateOldSymbols();
+  const perso = libraries()?.find((l) => l.id === PERSO_LIB_ID);
+  const fams = perso?.families ?? [];
   const defs = blockDefs(app);
   const v = await app.ui.form({
     title: 'Mes composants',
-    intro: `${lib.length} composant(s) dans la bibliothèque, ${defs.length} bloc(s) dans ce dessin. La bibliothèque est gardée sur cet ordinateur et servira dans tous vos dessins.`,
+    intro: `${fams.length} symbole(s) dans « ${PERSO_LIB_NAME} », ${defs.length} bloc(s) dans ce dessin. Ils sont gardés sur cet ordinateur et visibles dans la palette Bibliothèques, onglet « ${PERSO_TAB_NAME} ».`,
     fields: [
       {
         key: 'action',
         label: 'Action',
         type: 'select',
-        value: lib.length ? 'insert' : 'add',
+        value: fams.length ? 'insert' : 'add',
         options: [
           { value: 'insert', label: 'Insérer un composant de la bibliothèque' },
           { value: 'add', label: 'Ajouter un bloc du dessin à la bibliothèque' },
-          { value: 'delete', label: 'Retirer un composant de la bibliothèque' },
+          { value: 'delete', label: 'Retirer un composant (corbeille)' },
         ],
       },
-      { key: 'lib', label: 'Composant (bibliothèque)', type: 'select', value: lib[0]?.name ?? '', options: lib.map((c) => ({ value: c.name, label: c.name })) },
+      { key: 'lib', label: 'Composant (bibliothèque)', type: 'select', value: fams[0]?.id ?? '', options: fams.map((f) => ({ value: f.id, label: f.name })) },
       { key: 'block', label: 'Bloc du dessin (ajout)', type: 'select', value: defs[0]?.id ?? '', options: defs.map((d) => ({ value: d.id, label: d.name })) },
     ],
     ok: 'Valider',
@@ -221,20 +226,19 @@ const library = cmd('MYCOMPONENTS', 'MESCOMPOSANTS', ['MCO', 'BIBLIOBLOCS', 'COM
   if (v.action === 'add') {
     const def = app.doc.underlays[String(v.block)];
     if (!def?.entities) return ctx.print('Choisissez un bloc du dessin (BLOC pour en créer un).');
-    const next = [...lib.filter((c) => c.name.toLowerCase() !== def.name.toLowerCase()), { name: def.name, entities: def.entities, layers: def.layers ?? [], savedAt: Date.now() }];
-    return ctx.print(writeLibrary(next) ? `« ${def.name} » ajouté à Mes composants.` : 'Bibliothèque pleine ou indisponible.');
+    const layer = def.entities[0]?.layer ?? '0';
+    const { library, added } = await addFamilies([{ name: def.name, type: PERSO_TAB_NAME, entities: def.entities, layer }], { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, units: app.sysvars.INSUNITS, layers: (def.layers ?? []).map((l) => ({ name: l.name, color: l.color })) });
+    const tab = persoTabId();
+    updateTabs((c) => ({ ...c, placedLibs: [...new Set([...c.placedLibs, library.id])], tabs: c.tabs.map((t) => (t.id === tab ? { ...t, items: [...t.items, { lib: library.id, family: added[0]!.id }] } : t)) }));
+    return ctx.print(`« ${added[0]!.name} » ajouté à vos symboles (onglet « ${PERSO_TAB_NAME} »).`);
   }
-  const c = lib.find((x) => x.name === v.lib);
-  if (!c) return ctx.print('La bibliothèque est vide : ajoutez d’abord un bloc.');
+  const f = fams.find((x) => x.id === v.lib);
+  if (!f) return ctx.print('Aucun composant : ajoutez d’abord un bloc.');
   if (v.action === 'delete') {
-    writeLibrary(lib.filter((x) => x !== c));
-    return ctx.print(`« ${c.name} » retiré de Mes composants.`);
+    await trashFamily(PERSO_LIB_ID, f.id);
+    return ctx.print(`« ${f.name} » mis à la corbeille (palette Bibliothèques › ⚙ › Corbeille).`);
   }
-  for (const l of c.layers) if (!app.doc.layer(l.name)) app.doc.addLayer(l.name, l.color);
-  const def = blockByName(app, c.name) ?? defineBlock(app, c.name, c.entities);
-  const p = await getPoint(ctx, `Point d’insertion de « ${c.name} »`, { noRubberBand: true, preview: preview(def) });
-  insertBlock(app, def, p);
-  ctx.print(`« ${c.name} » inséré (INSERER pour d’autres copies).`);
+  requestPlacement(app, { lib: PERSO_LIB_ID, family: f.id, settings: defaultSettings(f) });
 });
 
 /** Inverse d'une transformation affine (3 × 4, lignes). */
@@ -265,60 +269,29 @@ export function requestAddSymbol(app: AppHost, group: string): void {
   app.run('AJOUTSYMBOLE');
 }
 
-const symbols = cmd('SYMBOLS', 'SYMBOLES', ['PALETTEOUTILS', 'TOOLPALETTE', 'SYM'], 'Palette Symboles : votre bibliothèque de blocs et symboles rangés en groupes, à poser d’un clic', async (_ctx, app) => {
-  if (app.settings.panel !== 'symbols') app.showPanel('symbols');
+const symbols = cmd('SYMBOLS', 'SYMBOLES', ['PALETTEOUTILS', 'TOOLPALETTE', 'SYM'], 'Vos symboles : onglet « Mes symboles » de la palette Bibliothèques (depuis la 1.18.0, une seule bibliothèque)', async (_ctx, app) => {
+  await loadLibraries();
+  await migrateOldSymbols();
+  showBiblioTab(persoTabId());
+  if (app.settings.panel !== 'biblio') app.showPanel('biblio');
 });
 
-const addSymbol = cmd('ADDSYMBOL', 'AJOUTSYMBOLE', ['NOUVEAUSYMBOLE'], 'Ajoute des objets du dessin à la palette Symboles (nom, groupe, point de base)', async (ctx, app) => {
-  const group = pendingGroup ?? 'Mes symboles';
+const addSymbol = cmd('ADDSYMBOL', 'AJOUTSYMBOLE', ['NOUVEAUSYMBOLE'], 'Ajoute des objets du dessin à vos symboles (onglet « Mes symboles » de la palette Bibliothèques)', async (_ctx, app) => {
   pendingGroup = null;
-  const hs = (await selectObjects(ctx, 'Choisissez les objets du symbole', blockable)).filter((h) => blockable(app.doc.get(h)!));
-  if (!hs.length) return ctx.print('Aucun objet 2D choisi (les solides 3D ne vont pas dans un symbole).');
-  const base = await getPoint(ctx, 'Point de base (point d’insertion du symbole)');
-  const name = (await getString(ctx, `Nom du symbole (groupe « ${group} »)`))?.trim();
-  if (!name) return ctx.print('Symbole non ajouté (nom vide).');
-  const entities = localOf(app, hs, base).map((e) => ({ ...e, layer: e.layer ?? '0' }));
-  const used = new Set(entities.map((e) => e.layer ?? '0'));
-  const layers = app.doc.layers.filter((l) => used.has(l.name)).map((l) => ({ name: l.name, color: l.color, visible: true }));
-  const replaced = readLibrary().some((c) => c.name.toLowerCase() === name.toLowerCase());
-  if (!putSymbol({ name, group, entities, layers, savedAt: Date.now() })) return ctx.print('Bibliothèque pleine ou indisponible.');
-  ctx.print(`« ${name} » ${replaced ? 'remplacé' : 'ajouté'} dans le groupe « ${group} » de la palette Symboles.`);
+  await loadLibraries();
+  await migrateOldSymbols();
+  requestAddToTab(app, persoTabId());
 });
 
-const insertSymbol = cmd('INSERTSYMBOL', 'INSERERSYMBOLE', ['POSERSYMBOLE'], 'Pose un symbole de la palette (plusieurs fois ; Entrée pour terminer)', async (ctx, app) => {
+const insertSymbol = cmd('INSERTSYMBOL', 'INSERERSYMBOLE', ['POSERSYMBOLE'], 'Pose un symbole de la bibliothèque par son nom (plusieurs fois ; Entrée pour terminer)', async (ctx, app) => {
   let name = pendingSymbol;
   pendingSymbol = null;
-  const lib = readLibrary();
-  if (!name) name = (await getString(ctx, `Symbole (${lib.slice(0, 8).map((c) => c.name).join(', ')}${lib.length > 8 ? '…' : ''})`))?.trim() ?? null;
-  const c = name ? lib.find((x) => x.name.toLowerCase() === name!.toLowerCase()) : undefined;
-  if (!c) return ctx.print(name ? `Symbole « ${name} » introuvable dans la palette.` : 'Aucun symbole choisi.');
-  for (const l of c.layers) if (!app.doc.layer(l.name)) app.doc.addLayer(l.name, l.color);
-  // les objets de calques absents vont sur le calque courant
-  const entities = c.entities.map((e) => (e.layer && !app.doc.layer(e.layer) ? { ...e, layer: undefined } : e));
-  const def = blockByName(app, c.name) ?? defineBlock(app, c.name, entities);
-  let scale = 1, rotation = 0, count = 0;
-  for (;;) {
-    const r = await getPointOrKeyword(ctx, `Point d’insertion de « ${c.name} »${count ? ' (Entrée pour terminer)' : ''}`, {
-      noRubberBand: true,
-      allowNone: count > 0,
-      keywords: [kwOpt('Scale', 'Échelle', 'E'), kwOpt('Rotate', 'Rotation', 'R')],
-      preview: preview(def, scale, rotation),
-    });
-    if (r.keyword === 'Scale') {
-      const v = await getNumber(ctx, 'Échelle', { defaultValue: scale, allowZero: false });
-      if (typeof v === 'number' && v > 0) scale = v;
-      continue;
-    }
-    if (r.keyword === 'Rotate') {
-      const v = await getNumber(ctx, 'Rotation (°)', { defaultValue: (rotation * 180) / Math.PI });
-      if (typeof v === 'number') rotation = (v * Math.PI) / 180;
-      continue;
-    }
-    if (!r.point) break;
-    insertBlock(app, def, r.point, scale, rotation, undefined, await askAttrs(ctx, def));
-    count++;
-  }
-  ctx.print(count ? `${count} « ${c.name} » posé(s).` : 'Aucun symbole posé.');
+  await loadLibraries();
+  await migrateOldSymbols();
+  if (!name) name = (await getString(ctx, 'Symbole (nom dans la bibliothèque)'))?.trim() ?? null;
+  const found = name ? familyByName(name) : null;
+  if (!found) return ctx.print(name ? `Symbole « ${name} » introuvable dans les bibliothèques.` : 'Aucun symbole choisi.');
+  requestPlacement(app, { lib: found.lib.id, family: found.family.id, settings: defaultSettings(found.family) });
 });
 
 const TAG_OK = /^[A-Z0-9_\-]+$/;

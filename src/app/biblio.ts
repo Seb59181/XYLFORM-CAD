@@ -7,7 +7,7 @@ import type { Vec3 } from '../core/commands/types';
 import type { NewEntity } from '../core/document/Document';
 import { curvePoints } from '../core/entities/geometry';
 import type { BiblioFamily, BiblioLibrary, BiblioSymbol } from '../core/biblio/library';
-import { defaultTabs, normalizeTabs, restoreTab, type BiblioTab, type TabRef, type TabsConfig } from '../core/biblio/tabs';
+import { addTab, defaultTabs, normalizeTabs, restoreTab, type BiblioTab, type TabRef, type TabsConfig } from '../core/biblio/tabs';
 
 // ---------------------------------------------------------------------------
 // Stockage des bibliothèques (IndexedDB : plusieurs Mo par bibliothèque)
@@ -102,6 +102,8 @@ export function loadLibraries(): Promise<BiblioLibrary[]> {
       cache = l.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
       loading = null;
       changed();
+      // première ouverture en 1.18.0 : reprise des symboles de l'ancienne palette « Symboles »
+      void migrateOldSymbols().catch(() => 0);
       return cache;
     });
   return loading;
@@ -773,3 +775,117 @@ export interface BiblioDrag {
 
 /** Réglages de pose par défaut d'un symbole. */
 export const defaultSettings = (f: BiblioFamily): PlacementSettings => ({ variant: { ...(f.symbols[0]?.variant ?? {}) }, heightMm: f.heightMm, scale: 1, rotation: 0 });
+
+// ---------------------------------------------------------------------------
+// Reprise de l'ancienne palette « Symboles » (une seule fois, 1.18.0)
+// ---------------------------------------------------------------------------
+
+/** Ancien stockage de la palette Symboles et de MESCOMPOSANTS (gardé tel quel, par prudence). */
+const OLD_SYMBOLS_KEY = 'xylform.components';
+const MIGRATED_KEY = 'xylform.components.biblio';
+/** Onglet qui reçoit les symboles repris. */
+export const PERSO_TAB_NAME = 'Mes symboles';
+
+interface OldSymbol {
+  name: string;
+  group?: string;
+  entities: NewEntity[];
+  layers?: { name: string; color: string }[];
+}
+
+/** Onglet « Mes symboles » (créé s'il manque) ; renvoie son identifiant. */
+export function persoTabId(): string {
+  let id = '';
+  updateTabs((cfg) => {
+    const found = cfg.tabs.find((t) => t.name.toLowerCase() === PERSO_TAB_NAME.toLowerCase());
+    if (found) {
+      id = found.id;
+      return cfg;
+    }
+    const r = addTab(cfg, PERSO_TAB_NAME);
+    id = r.tab.id;
+    return r.cfg;
+  });
+  return id;
+}
+
+let migrating: Promise<number> | null = null;
+
+/**
+ * Les symboles de l'ancienne palette « Symboles » passent dans la bibliothèque « Mes symboles »,
+ * rangés dans l'onglet « Mes symboles » (leurs groupes deviennent des groupes de l'onglet). Fait
+ * une seule fois ; l'ancien stockage n'est pas effacé. Renvoie le nombre de symboles repris.
+ */
+export function migrateOldSymbols(): Promise<number> {
+  migrating ??= (async () => {
+    let old: OldSymbol[] = [];
+    try {
+      if (localStorage.getItem(MIGRATED_KEY)) return 0;
+      const raw = localStorage.getItem(OLD_SYMBOLS_KEY);
+      old = raw ? (JSON.parse(raw) as OldSymbol[]) : [];
+    } catch {
+      return 0;
+    }
+    const usable = (Array.isArray(old) ? old : []).filter((c) => c && typeof c.name === 'string' && Array.isArray(c.entities) && c.entities.length);
+    if (!usable.length) {
+      try {
+        localStorage.setItem(MIGRATED_KEY, '1');
+      } catch {
+        /* stockage indisponible */
+      }
+      return 0;
+    }
+    const layers = new Map<string, string>();
+    for (const c of usable) for (const l of c.layers ?? []) if (!layers.has(l.name)) layers.set(l.name, l.color);
+    const used = (c: OldSymbol) => {
+      const n = new Map<string, number>();
+      for (const e of c.entities) n.set(e.layer ?? '0', (n.get(e.layer ?? '0') ?? 0) + 1);
+      return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '0';
+    };
+    // l'ancienne palette posait les symboles à l'échelle 1, quelles que soient les unités : bibliothèque sans unité
+    const { library, added } = await addFamilies(
+      usable.map((c) => ({ name: c.name, type: c.group || PERSO_TAB_NAME, entities: c.entities.map((e) => ({ ...e, layer: e.layer ?? '0' }) as NewEntity), layer: used(c) })),
+      { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, units: 0, layers: [...layers].map(([name, color]) => ({ name, color })) },
+    );
+    const tab = persoTabId();
+    updateTabs((cfg) => {
+      let c: TabsConfig = { ...cfg, placedLibs: [...new Set([...cfg.placedLibs, library.id])] };
+      for (const f of added) c = { ...c, tabs: c.tabs.map((t) => (t.id === tab ? { ...t, items: [...t.items, { lib: library.id, family: f.id }] } : t)) };
+      return c;
+    });
+    try {
+      localStorage.setItem(MIGRATED_KEY, '1');
+    } catch {
+      /* stockage indisponible */
+    }
+    return added.length;
+  })().finally(() => {
+    migrating = null;
+  });
+  return migrating;
+}
+
+/** Symbole d'une bibliothèque par son nom (anciennes commandes INSERERSYMBOLE, scripts). */
+export function familyByName(name: string): { lib: BiblioLibrary; family: BiblioFamily } | null {
+  const n = name.trim().toLowerCase();
+  if (!n) return null;
+  for (const lib of cache ?? []) for (const family of lib.families) if (family.name.toLowerCase() === n || family.symbols.some((s) => s.block.toLowerCase() === n)) return { lib, family };
+  return null;
+}
+
+/** Onglet à montrer à la prochaine ouverture ou mise à jour de la palette (commandes). */
+let wantedTab: string | null = null;
+export function showBiblioTab(id: string): void {
+  wantedTab = id;
+  try {
+    localStorage.setItem('xylform.biblio.tab', id);
+  } catch {
+    /* stockage indisponible */
+  }
+  changed();
+}
+export function takeWantedTab(): string | null {
+  const t = wantedTab;
+  wantedTab = null;
+  return t;
+}

@@ -11,7 +11,7 @@ import type { Entity, NewEntity, UnderlayDef } from '../../core/document/Documen
 import { curvePoints } from '../../core/entities/geometry';
 import { boundsOf, underlayEntities, unitScale } from '../../core/entities/underlay';
 import { transformEntity } from '../../core/entities/geometry';
-import { translation } from '../../core/math/affine';
+import { scaling, translation } from '../../core/math/affine';
 import { addTab, parseTags, placeLibrary } from '../../core/biblio/tabs';
 import { tradeLabel, TRADES, type Classification, type TradeId } from '../../core/biblio/classify';
 import { buildLibrary, symbolCount, symbolFor, type BiblioFamily, type BiblioLibrary } from '../../core/biblio/library';
@@ -20,7 +20,7 @@ import { DEVICES } from '../../core/mep/elec';
 import { readDxf, readDxfLibrary } from '../../io/dxf';
 import { cadText } from '../../io/underlays';
 import { saveFile } from '../../io/fileAccess';
-import { addFamilies, backupDate, mergeTabs, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
+import { addFamilies, backupDate, familyByName, mergeTabs, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
 import type { AppHost } from '../AppHost';
 import { blockDefs, defineBlock } from './blocks';
 import { cmd, getNumber, getPoint, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
@@ -540,4 +540,160 @@ const folderCmd = cmd('LIBRARYFOLDER', 'BIBLIODOSSIER', ['BIBLIOFICHIERS'], 'Ajo
   if (app.settings.panel !== 'biblio') app.showPanel('biblio');
 });
 
-export const biblioCommands = [biblio, importCmd, exportCmd, removeCmd, restoreCmd, placeCmd, addCmd, folderCmd];
+// ---------------------------------------------------------------------------
+// Copies posées : sélectionner, remplacer, mettre à jour, redéfinir (1.18.0)
+// ---------------------------------------------------------------------------
+
+/** Copies d'un symbole posées dans le dessin (toutes ses variantes). */
+export function copiesOf(app: AppHost, family: BiblioFamily): string[] {
+  const names = new Set(family.symbols.map((s) => s.block.toLowerCase()));
+  return app.doc
+    .all()
+    .filter((e) => e.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block' && names.has(app.doc.underlays[e.ref]!.name.toLowerCase()))
+    .map((e) => e.handle);
+}
+
+/** Sélectionne toutes les copies d'un symbole ; renvoie leur nombre. */
+export function selectCopies(app: AppHost, family: BiblioFamily): number {
+  const hs = copiesOf(app, family);
+  app.selection.set(hs);
+  app.log(hs.length ? `${hs.length} copie(s) de « ${family.name} » sélectionnée(s).` : `Aucune copie de « ${family.name} » dans ce dessin.`);
+  return hs.length;
+}
+
+/**
+ * Remet les copies du dessin à jour d'après la bibliothèque (symbole modifié depuis la pose) :
+ * le bloc est redéfini, toutes ses copies suivent. Renvoie le nombre de copies concernées.
+ */
+export function updateCopies(app: AppHost, lib: BiblioLibrary, family: BiblioFamily): number {
+  const defs = blockDefs(app);
+  const n = copiesOf(app, family).length;
+  const todo = family.symbols.filter((s) => defs.some((d) => d.name.toLowerCase() === s.block.toLowerCase()));
+  if (!todo.length) return 0;
+  app.doc.transaction('Mettre à jour les copies', () => {
+    for (const s of todo) {
+      for (const name of new Set(s.entities.map((e) => e.layer ?? '0'))) if (name !== '0' && !app.doc.layer(name)) app.doc.addLayer(name, lib.layers.find((l) => l.name === name)?.color ?? '#ffffff');
+      const def = defineBlock(app, defs.find((d) => d.name.toLowerCase() === s.block.toLowerCase())!.name, s.entities);
+      // emprise des copies : celle du bloc redéfini
+      for (const e of app.doc.all()) if (e.type === 'UNDERLAY' && e.ref === def.id) app.doc.replaceEntity(e.handle, { bounds: def.bounds } as Partial<NewEntity>);
+    }
+  });
+  return n;
+}
+
+/** Bibliothèque d'un bloc du dessin (symbole posé depuis une bibliothèque), sinon null. */
+function libOfInsert(app: AppHost, e: Insert): BiblioLibrary | null {
+  return familyOfInsert(app, e)?.lib ?? null;
+}
+
+/**
+ * Remplace des copies posées par un autre symbole : position, rotation, calque et échelle choisie
+ * gardés ; l'échelle d'unités suit la bibliothèque du nouveau symbole. Renvoie le nombre remplacé.
+ */
+export function replaceInserts(app: AppHost, handles: string[], lib: BiblioLibrary, family: BiblioFamily, variant?: Record<string, string>): number {
+  const sym = symbolFor(family, variant ?? family.symbols[0]!.variant);
+  const ins = handles.map((h) => app.doc.get(h)).filter((e): e is Insert => e?.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block' && !app.doc.layer(e.layer)?.locked);
+  if (!ins.length) return 0;
+  const host = app.sysvars.INSUNITS;
+  app.doc.transaction('Remplacer le symbole', () => {
+    const def = blockFor(app, lib, sym.block, sym.entities);
+    for (const e of ins) {
+      const old = libOfInsert(app, e);
+      const userScale = e.scale / (old ? unitScale(old.units, host) : 1);
+      const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
+      app.doc.replaceEntity(e.handle, { ref: def.id, bounds: def.bounds, scale: userScale * unitScale(lib.units, host), mep } as Partial<NewEntity>);
+      if (mep) updateDeviceLabel(app, app.doc.get(e.handle) as Insert);
+    }
+  });
+  return ins.length;
+}
+
+/** Symbole choisi dans la palette pour BIBLIOREMPLACER ou BIBLIOREDEFINIR. */
+let pendingSymbolRef: { lib: string; family: string; block?: string; variant?: Record<string, string> } | null = null;
+
+export function requestReplace(app: AppHost, ref: { lib: string; family: string; variant?: Record<string, string> }): void {
+  pendingSymbolRef = ref;
+  app.run('BIBLIOREMPLACER');
+}
+
+export function requestRedefine(app: AppHost, ref: { lib: string; family: string; block: string }): void {
+  pendingSymbolRef = ref;
+  app.run('BIBLIOREDEFINIR');
+}
+
+async function takeRef(ctx: CommandContext, prompt: string): Promise<{ lib: BiblioLibrary; family: BiblioFamily; block?: string; variant?: Record<string, string> } | null> {
+  const ref = pendingSymbolRef;
+  pendingSymbolRef = null;
+  await loadLibraries();
+  if (ref) {
+    const lib = libraries()?.find((l) => l.id === ref.lib);
+    const family = lib?.families.find((f) => f.id === ref.family);
+    if (lib && family) return { lib, family, ...(ref.block ? { block: ref.block } : {}), ...(ref.variant ? { variant: ref.variant } : {}) };
+  }
+  const name = (await getString(ctx, prompt))?.trim();
+  const found = name ? familyByName(name) : null;
+  if (!found) ctx.print(name ? `Symbole « ${name} » introuvable dans les bibliothèques.` : 'Aucun symbole choisi.');
+  return found;
+}
+
+const isBlockInsert = (app: AppHost) => (e: Entity) => e.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block';
+
+const replaceCmd = cmd('LIBRARYREPLACE', 'BIBLIOREMPLACER', ['REMPLACERSYMBOLE'], 'Remplace des symboles posés par un autre symbole de la bibliothèque (position, rotation, calque gardés)', async (ctx, app) => {
+  const pre = app.takePreselection().filter((h) => isBlockInsert(app)(app.doc.get(h)!));
+  const r = await takeRef(ctx, 'Nouveau symbole (nom dans la bibliothèque)');
+  if (!r) return;
+  const hs = pre.length ? pre : await selectObjects(ctx, `Symboles à remplacer par « ${r.family.name} »`, isBlockInsert(app));
+  const n = replaceInserts(app, hs, r.lib, r.family, r.variant);
+  ctx.print(n ? `${n} symbole(s) remplacé(s) par « ${r.family.name} » (Ctrl+Z pour revenir).` : 'Aucun symbole posé choisi.');
+});
+
+/** Objets du dessin → unités de la bibliothèque (une bibliothèque sans unité garde les cotes telles quelles). */
+const toLibUnits = (app: AppHost, lib: BiblioLibrary, entities: NewEntity[]): NewEntity[] => {
+  const k = lib.units ? unitScale(app.sysvars.INSUNITS, lib.units) : 1;
+  if (Math.abs(k - 1) < 1e-12) return entities;
+  const m = scaling({ x: 0, y: 0, z: 0 }, k);
+  return entities.map((e) => ({ ...e, ...transformEntity({ ...e, handle: '', layer: e.layer ?? '0' } as Entity, m) }) as NewEntity);
+};
+
+/** Remplace le dessin d'un symbole de la bibliothèque (sauvegarde datée de la version précédente). */
+async function setSymbolEntities(lib: BiblioLibrary, family: BiblioFamily, block: string, entities: NewEntity[]): Promise<BiblioLibrary> {
+  const next: BiblioLibrary = {
+    ...lib,
+    families: lib.families.map((f) => (f.id !== family.id ? f : { ...f, symbols: f.symbols.map((s) => (s.block === block ? { ...s, entities } : s)) })),
+  };
+  await saveLibrary(next, { backupReason: 'remplacement' });
+  return next;
+}
+
+const redefineCmd = cmd('LIBRARYREDEFINE', 'BIBLIOREDEFINIR', ['REDEFINIRSYMBOLE'], 'Redessine un symbole de la bibliothèque à partir d’objets du dessin, puis met à jour ses copies (version précédente sauvegardée)', async (ctx, app) => {
+  const r = await takeRef(ctx, 'Symbole à redéfinir (nom dans la bibliothèque)');
+  if (!r) return;
+  const block = r.block ?? r.family.symbols[0]!.block;
+  const hs = await selectObjects(ctx, `Nouveaux objets de « ${r.family.name} »`, (e) => e.type !== '3DSOLID');
+  if (!hs.length) return ctx.print('Aucun objet choisi : symbole inchangé.');
+  const base = await getPoint(ctx, 'Point de base (point d’insertion du symbole)');
+  const entities = toLibUnits(app, r.lib, symbolEntities(app, hs, base));
+  if (!entities.length) return ctx.print('Aucun objet 2D : symbole inchangé.');
+  const lib = await setSymbolEntities(r.lib, r.family, block, entities);
+  const fam = lib.families.find((f) => f.id === r.family.id)!;
+  const n = updateCopies(app, lib, fam);
+  ctx.print(`« ${fam.name} » redéfini dans « ${lib.name} » (ancienne version sauvegardée)${n ? ` ; ${n} copie(s) du dessin mise(s) à jour` : ''}.`);
+});
+
+/** Reprend dans la bibliothèque la version du bloc modifiée dans le dessin (MODIFBLOC). Renvoie vrai si fait. */
+export async function takeFromDrawing(app: AppHost, lib: BiblioLibrary, family: BiblioFamily): Promise<boolean> {
+  const defs = blockDefs(app);
+  let next = lib;
+  let done = 0;
+  for (const s of family.symbols) {
+    const d = defs.find((x) => x.name.toLowerCase() === s.block.toLowerCase());
+    if (!d?.entities?.length) continue;
+    const fam = next.families.find((f) => f.id === family.id)!;
+    next = await setSymbolEntities(next, fam, s.block, d.entities.map((e) => ({ ...e })));
+    done++;
+  }
+  if (done) app.log(`« ${family.name} » repris du dessin dans « ${lib.name} » (ancienne version sauvegardée).`);
+  return done > 0;
+}
+
+export const biblioCommands = [biblio, importCmd, exportCmd, removeCmd, restoreCmd, placeCmd, addCmd, folderCmd, replaceCmd, redefineCmd];

@@ -10,7 +10,8 @@
  * installées, sauvegardes datées et corbeille.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { backupReasonLabel, exportBackup, exportBiblio, removeLibraryConfirmed, requestAddToTab, requestPlacement, restoreBackupConfirmed } from '../../app/commands/biblio';
+import { backupReasonLabel, copiesOf, exportBackup, exportBiblio, removeLibraryConfirmed, requestAddToTab, requestPlacement, requestRedefine, requestReplace, restoreBackupConfirmed, selectCopies, takeFromDrawing, updateCopies } from '../../app/commands/biblio';
+import { blockDefs } from '../../app/commands/blocks';
 import {
   addFavorite,
   backupDate,
@@ -40,6 +41,7 @@ import {
   trashFamily,
   trashLabel,
   trashTab,
+  takeWantedTab,
   updateTabs,
   type BiblioBackupInfo,
   type BiblioDrag,
@@ -106,7 +108,7 @@ const carries = (e: React.DragEvent, type: string) => [...e.dataTransfer.types].
 
 export function BiblioPanel() {
   const app = useHost(['doc']);
-  const [, setRev] = useState(0);
+  const [rev, setRev] = useState(0);
   useEffect(() => {
     const off = onBiblioChange(() => setRev((r) => r + 1));
     void loadLibraries();
@@ -114,7 +116,12 @@ export function BiblioPanel() {
   }, []);
   const libs = libraries();
   const cfg = readTabs();
-  const [tabState, setTabState] = useState<string>(() => localStorage.getItem(TAB_KEY) ?? 'elec');
+  const [tabState, setTabState] = useState<string>(() => takeWantedTab() ?? localStorage.getItem(TAB_KEY) ?? 'elec');
+  // onglet demandé par une commande (SYMBOLES, AJOUTSYMBOLE…)
+  useEffect(() => {
+    const w = takeWantedTab();
+    if (w) (setTabState(w), setQuery(''));
+  }, [rev]);
   const tab = tabState === FAV || tabState === RECENT || cfg.tabs.some((t) => t.id === tabState) ? tabState : (cfg.tabs[0]?.id ?? FAV);
   const setTab = (t: string) => (setTabState(t), saveLocal(TAB_KEY, t));
   const [sub, setSub] = useState<TradeId | null>(null);
@@ -293,6 +300,12 @@ export function BiblioPanel() {
       others.length
         ? others.map((t) => ({ label: t.name, action: () => updateTabs((c) => (move && userTab ? moveToTab(c, userTab.id, t.id, ref) : addToTab(c, t.id, ref))) }))
         : [{ label: '(aucun autre onglet)', disabled: true }];
+    const copies = copiesOf(app, it.family).length;
+    const inDrawing = it.family.symbols.some((s) => blockDefs(app).some((d) => d.name.toLowerCase() === s.block.toLowerCase()));
+    const selInserts = app.selection.list().filter((h) => {
+      const x = app.doc.get(h);
+      return x?.type === 'UNDERLAY' && app.doc.underlays[x.ref]?.kind === 'block';
+    }).length;
     app.ui.contextMenu(e.clientX, e.clientY, [
       { label: 'Poser', action: () => place(it, defaultSettings(it.family)) },
       { label: 'Réglages de pose…', action: () => choose(it) },
@@ -301,6 +314,15 @@ export function BiblioPanel() {
       { label: 'Copier vers l’onglet', children: to(false) },
       ...(userTab ? [{ label: 'Déplacer vers l’onglet', children: to(true) }] : []),
       ...(userTab ? [{ label: 'Retirer de cet onglet', action: () => updateTabs((c) => removeFromTab(c, userTab.id, ref)) }] : []),
+      { label: '', separator: true },
+      { label: `Sélectionner les copies du dessin (${copies})`, disabled: !copies, action: () => void selectCopies(app, it.family) },
+      { label: selInserts ? `Remplacer la sélection par ce symbole (${selInserts})` : 'Remplacer des symboles posés par celui-ci…', action: () => requestReplace(app, { lib: it.lib.id, family: it.family.id }) },
+      { label: 'Mettre à jour les copies du dessin', disabled: !inDrawing, action: () => app.log(`${updateCopies(app, it.lib, it.family)} copie(s) de « ${it.family.name} » mise(s) à jour d’après la bibliothèque.`) },
+      {
+        label: it.family.symbols.length > 1 ? 'Redéfinir depuis le dessin… (choisir la variante)' : 'Redéfinir depuis le dessin…',
+        action: () => (it.family.symbols.length > 1 ? (choose(it), app.ui.toast('Choisissez la variante, puis « Redéfinir… » dans les réglages.', 'info')) : requestRedefine(app, { lib: it.lib.id, family: it.family.id, block: it.family.symbols[0]!.block })),
+      },
+      { label: 'Reprendre la version modifiée dans le dessin', disabled: !inDrawing, action: () => void takeFromDrawing(app, it.lib, it.family).catch((err: Error) => app.ui.toast(err.message, 'error')) },
       { label: '', separator: true },
       { label: 'Renommer…', action: () => void renameSymbol(it) },
       { label: 'Mots-clés et hauteur…', action: () => void tagSymbol(it) },
@@ -554,6 +576,14 @@ export function BiblioPanel() {
             </button>
             <button title="Garde ce symbole et ces réglages dans les favoris" onClick={() => (addFavorite(sel.lib.id, sel.family, settings), app.ui.toast(`★ ${settingsLabel(sel.family, settings)}`, 'success'))}>
               ★ Garder en favori
+            </button>
+          </div>
+          <div className="pt-actions">
+            <button title="Remplace les symboles posés choisis par cette variante (position, rotation, calque gardés)" onClick={() => requestReplace(app, { lib: sel.lib.id, family: sel.family.id, variant: settings.variant })}>
+              Remplacer des symboles…
+            </button>
+            <button title="Redessine cette variante à partir d’objets du dessin ; ses copies suivent (version précédente sauvegardée)" onClick={() => requestRedefine(app, { lib: sel.lib.id, family: sel.family.id, block: sym.block })}>
+              Redéfinir…
             </button>
           </div>
         </div>
