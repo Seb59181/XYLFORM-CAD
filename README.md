@@ -9,7 +9,7 @@ plan** DWG/DXF/PDF/images, export **STL** et **3MF** avec contrôle d'imprimabil
 (BIM) en lecture et écriture, visserie à
 filetage réel, charnières imprimables, raccords PVC…
 
-Licence **MIT** (voir [LICENSE](LICENSE)). Nouveautés : [CHANGELOG.md](CHANGELOG.md).
+Site du logiciel : <https://seb59181.github.io/XYLFORM-CAD/>. Licence **MIT** (voir [LICENSE](LICENSE)). Nouveautés : [CHANGELOG.md](CHANGELOG.md).
 
 ## Télécharger (Windows)
 
