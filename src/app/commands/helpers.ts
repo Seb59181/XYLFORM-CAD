@@ -67,10 +67,29 @@ export async function getString(ctx: CommandContext, message: string, defaultVal
 }
 
 const KW_ALL = kw('All', 'Tout', 'TO', 'Tous les objets visibles');
+const KW_PREVIOUS = kw('Previous', 'Précédent', 'P', 'Reprend le dernier jeu de sélection');
+
+/** Dernier jeu de sélection validé, par dessin (option « Précédent » des invites de sélection). */
+const lastSets = new WeakMap<object, string[]>();
+
+/** Mémorise le jeu de sélection validé d'une commande (pour l'option « Précédent »). */
+export function rememberSelection(app: Pick<AppHost, 'doc'>, hs: string[]): string[] {
+  if (hs.length) lastSets.set(app.doc, [...hs]);
+  return hs;
+}
+
+/** Objets du jeu de sélection précédent encore présents, sélectionnables et acceptés par le filtre. */
+export function previousSelection(app: Pick<AppHost, 'doc'>, filter?: (h: string) => boolean): string[] {
+  return (lastSets.get(app.doc) ?? []).filter((h) => {
+    const e = app.doc.get(h);
+    return !!e && app.doc.isPickable(e) && (!filter || filter(h));
+  });
+}
 
 /**
  * Sélection d'objets : présélection (PICKFIRST) sinon prompt « Choisissez les objets »
- * (clics, fenêtre, capture), validé par Entrée.
+ * (clics, fenêtre, capture), validé par Entrée. « P » (Précédent) ajoute le dernier jeu de
+ * sélection validé, « TO » (Tout) prend tous les objets visibles.
  */
 export async function selectObjects(ctx: CommandContext, message = 'Choisissez les objets', filter?: (e: Entity) => boolean, allowNone = false): Promise<string[]> {
   const app = host(ctx);
@@ -78,16 +97,26 @@ export async function selectObjects(ctx: CommandContext, message = 'Choisissez l
   const pre = app.takePreselection(f);
   if (pre.length) {
     ctx.print(`${pre.length} objet(s) présélectionné(s)`);
-    return pre;
+    return rememberSelection(app, pre);
   }
   app.selection.clear();
   for (;;) {
-    const r = await ask(ctx, { kind: 'selection', message, keywords: [KW_ALL], filter: f, allowNone });
-    if (r.kind === 'selection') return r.value;
+    const r = await ask(ctx, { kind: 'selection', message, keywords: [KW_ALL, KW_PREVIOUS], filter: f, allowNone });
+    if (r.kind === 'selection') return rememberSelection(app, r.value);
     if (r.kind === 'keyword' && r.value === 'All') {
       const all = app.doc.all().filter((e) => app.doc.isPickable(e) && (!filter || filter(e))).map((e) => e.handle);
       ctx.print(`${all.length} trouvé(s)`);
-      return all;
+      return rememberSelection(app, all);
+    }
+    if (r.kind === 'keyword' && r.value === 'Previous') {
+      const prev = previousSelection(app, f);
+      if (!prev.length) ctx.print('Aucun jeu de sélection précédent (ou ses objets ont été supprimés).');
+      else {
+        const added = prev.filter((h) => !app.selection.has(h)).length;
+        app.selection.add(prev);
+        ctx.print(`${prev.length} trouvé(s)${added < prev.length ? ` (${prev.length - added} déjà choisi(s))` : ''}, ${app.selection.size} au total`);
+      }
+      continue;
     }
     if (r.kind === 'none') return [];
   }

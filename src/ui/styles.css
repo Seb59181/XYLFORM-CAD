@@ -4936,3 +4936,52 @@ code {
   color: var(--text-dim);
   font-size: 12px;
 }
+
+/* Dessin sur la feuille d'une présentation (LayoutSheet) */
+.le-sheet-tools {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.le-sheet-tools .le-note {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.le-sheet-layer {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.le-sheet-layer.tool-select {
+  cursor: default;
+}
+.le-sh-sel {
+  fill: none;
+  stroke: #2f81f7;
+  stroke-width: 2px;
+}
+.le-sh-draft {
+  fill: none;
+  stroke: #d2691e;
+  stroke-width: 1.2px;
+  stroke-dasharray: 5 3;
+}
+.le-sh-grip {
+  fill: #2f81f7;
+  stroke: #fff;
+  stroke-width: 1px;
+}
+.le-sh-window {
+  fill: rgba(47, 129, 247, 0.08);
+  stroke: #2f81f7;
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+}
+.le-sh-snap {
+  fill: none;
+  stroke: #e3b341;
+  stroke-width: 2px;
+}
+.le-sh-cursor {
+  fill: #d2691e;
+  stroke: none;
+}

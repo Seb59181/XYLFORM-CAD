@@ -370,6 +370,10 @@ export interface PrintLayout {
   viewports: LayoutViewport[];
   /** Mise en page d'impression (papier, échelle, zone…) ; absente = feuille à 100 % sur son format. */
   setup?: PageSetup;
+  /** Objets dessinés sur la feuille (lignes, polylignes, cercles, textes), en mm papier ; voir app/sheetObjects. */
+  sheet?: Entity[];
+  /** Cartouche converti en objets de la feuille (modifiable) : le cartouche d'origine n'est plus tracé. */
+  titleOnSheet?: boolean;
 }
 
 /**
