@@ -25,6 +25,7 @@ import { computeView, paperShort, paperSize, VIEWS, type ViewGeometry, type View
 import { HlrCancelled } from './meshHlr';
 import { drawingUnit } from './printCheck';
 import { applyPageSetup } from './pageSetup';
+import { moveSheetObject, sheetEntities, TITLE_PREFIX } from './sheetObjects';
 
 type P2 = [number, number];
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
@@ -394,6 +395,8 @@ export function frameItems(app: AppHost, l: PrintLayout, pageNo: string): PdfIte
   items.push(rect(M, M, W - M, H - M, 0.7));
   // repères de centrage
   items.push(line(W / 2, 0, W / 2, M, 0.5), line(W / 2, H - M, W / 2, H, 0.5), line(0, H / 2, M, H / 2, 0.5), line(W - M, H / 2, W, H / 2, 0.5));
+  // cartouche converti en objets de la feuille : tracé avec eux (layoutPage)
+  if (l.titleOnSheet) return items;
   // cartouche du dessin (bloc à attributs et champs)
   const def = titleBlockDef(app, l);
   if (def) {
@@ -435,6 +438,9 @@ export function layoutPage(app: AppHost, l: PrintLayout, opts: { editor?: boolea
   const items: PdfItem[] = [];
   for (const vp of l.viewports) items.push(...viewportItems(app, l, vp, opts));
   items.push(...frameItems(app, l, opts.pageNo ?? '1/1'));
+  // objets dessinés sur la feuille (et cartouche modifiable), par-dessus les vues
+  const sheet = sheetEntities(app, l, opts.pageNo ?? '1/1');
+  if (sheet.length) items.push(...pdfItems(app, sheet, { x: 0, y: 0, z: 0 }, 1, layoutPlotStyle(app, l)));
   return { w, h, items };
 }
 
@@ -660,10 +666,22 @@ export function fillPage(l: PrintLayout, vp: LayoutViewport): LayoutViewport {
 }
 
 /** Changement de format ou d'orientation de la feuille : les vues gardent leur place relative dans la zone utile. */
-export function reformatLayout(l: PrintLayout, format: PaperFormat, landscape: boolean): Pick<PrintLayout, 'format' | 'landscape' | 'viewports'> {
+export function reformatLayout(l: PrintLayout, format: PaperFormat, landscape: boolean): Pick<PrintLayout, 'format' | 'landscape' | 'viewports' | 'sheet'> {
   const a0 = layoutArea(l), a1 = layoutArea({ ...l, format, landscape });
   const sx = (a1.x1 - a1.x0) / (a0.x1 - a0.x0), sy = (a1.y1 - a1.y0) / (a0.y1 - a0.y0);
-  return { format, landscape, viewports: l.viewports.map((v) => ({ ...v, x: a1.x0 + (v.x - a0.x0) * sx, y: a1.y0 + (v.y - a0.y0) * sy, w: v.w * sx, h: v.h * sy })) };
+  const out: Pick<PrintLayout, 'format' | 'landscape' | 'viewports' | 'sheet'> = { format, landscape, viewports: l.viewports.map((v) => ({ ...v, x: a1.x0 + (v.x - a0.x0) * sx, y: a1.y0 + (v.y - a0.y0) * sy, w: v.w * sx, h: v.h * sy })) };
+  if (l.sheet?.length) {
+    // objets de la feuille : le cartouche suit le coin bas droit, les autres gardent leur place relative (sans changer de taille)
+    const dxTitle = paperSize(format, landscape)[0] - paperSize(l.format, l.landscape)[0];
+    out.sheet = l.sheet.map((e) => {
+      if (e.handle.startsWith(TITLE_PREFIX)) return moveSheetObject(e, dxTitle, 0);
+      const b = entityBBox(e);
+      if (!b) return e;
+      const cx = (b.min.x + b.max.x) / 2, cy = (b.min.y + b.max.y) / 2;
+      return moveSheetObject(e, a1.x0 + (cx - a0.x0) * sx - cx, a1.y0 + (cy - a0.y0) * sy - cy);
+    });
+  }
+  return out;
 }
 
 /** Copie d'une présentation (nouvel identifiant, fenêtres comprises). */

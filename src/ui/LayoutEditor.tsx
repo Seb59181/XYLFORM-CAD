@@ -36,6 +36,7 @@ import { TITLE_BLOCK_MODELS } from '../app/titleBlocks';
 import { plotStyleNames } from '../core/plotStyles';
 import { useHost } from './context';
 import { Icon } from './icons';
+import { SHEET_TOOLS, SheetLayer, SheetSettings, type SheetTool } from './LayoutSheet';
 
 export function LayoutEditor() {
   const app = useHost(['tabs', 'doc']);
@@ -52,7 +53,10 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
   const [selId, setSelId] = useState<string | null>(layout.viewports[0]?.id ?? null);
   const [userZoom, setUserZoom] = useState(1);
   const [fitZoom, setFitZoom] = useState(2);
-  const [mode, setMode] = useState<'edit' | 'frame' | 'add'>('edit');
+  const [mode, setMode] = useState<'edit' | 'frame' | 'add' | 'sheet'>('edit');
+  const [tool, setTool] = useState<SheetTool>('select');
+  const [sheetSel, setSheetSel] = useState<string[]>([]);
+  const [textHeight, setTextHeight] = useState(3.5);
   const [addView, setAddView] = useState<LayoutViewport['view']>('plan');
   const [drag, setDrag] = useState<Drag | null>(null);
   const [projVersion, setProjVersion] = useState(0);
@@ -203,6 +207,9 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
         <button className={mode === 'frame' ? 'on' : ''} onClick={() => setMode('frame')} title="Glisser dans une vue : déplacer le dessin ; molette : échelle (double-clic sur une vue aussi)">
           <Icon name="pan" size={14} /> Cadrer
         </button>
+        <button className={mode === 'sheet' ? 'on' : ''} onClick={() => setMode(mode === 'sheet' ? 'edit' : 'sheet')} title="Dessiner et écrire directement sur la feuille (traits, rectangles, cercles, textes) et modifier la forme du cartouche">
+          <Icon name="pline" size={14} /> Dessiner sur la feuille
+        </button>
         <span className="le-sep" />
         <select value={addView} onChange={(e) => setAddView(e.target.value as LayoutViewport['view'])} title="Type de la vue à ajouter">
           {(Object.keys(VIEW_LABEL) as LayoutViewport['view'][]).filter((v) => has3d || v === 'plan' || v === 'custom').map((v) => (
@@ -244,6 +251,17 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
           <Icon name="close" size={12} /> Fermer
         </button>
       </div>
+      {mode === 'sheet' && (
+        <div className="le-toolbar le-sheet-tools">
+          {SHEET_TOOLS.map((t) => (
+            <button key={t.tool} className={tool === t.tool ? 'on' : ''} onClick={() => setTool(t.tool)} title={t.tip}>
+              <Icon name={t.icon} size={15} /> {t.label}
+            </button>
+          ))}
+          <span className="le-sep" />
+          <span className="le-note">Accrochage aux extrémités, milieux, centres et coins du cadre ; Maj = horizontal / vertical ; Ctrl+Z annule.</span>
+        </div>
+      )}
       <div className="le-body">
         <div
           className={`le-wrap mode-${mode}`}
@@ -263,12 +281,12 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
             )}
             {layout.viewports.map((v0) => {
               const v = live(v0);
-              const on = v.id === selId;
+              const on = v.id === selId && mode !== 'sheet';
               return (
                 <div
                   key={v.id}
                   className={`le-vp ${on ? 'sel' : ''}`}
-                  style={{ left: v.x * z, top: (H - v.y - v.h) * z, width: v.w * z, height: v.h * z }}
+                  style={{ left: v.x * z, top: (H - v.y - v.h) * z, width: v.w * z, height: v.h * z, ...(mode === 'sheet' && { pointerEvents: 'none' }) }}
                   onPointerDown={(e) => onDown(e, v0)}
                   onPointerMove={onMove}
                   onPointerUp={onUp}
@@ -285,6 +303,7 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
                 </div>
               );
             })}
+            {mode === 'sheet' && <SheetLayer app={app} layout={layout} z={z} tool={tool} textHeight={textHeight} sel={sheetSel} setSel={setSheetSel} put={put} toPaper={toPaper} />}
             {drag?.kind === 'add' && (
               <div
                 className="le-add"
@@ -294,8 +313,9 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
           </div>
         </div>
         <aside className="le-side">
+          {mode === 'sheet' && <SheetSettings app={app} layout={layout} tool={tool} textHeight={textHeight} setTextHeight={setTextHeight} sel={sheetSel} setSel={setSheetSel} put={put} />}
           <PageSettings app={app} layout={layout} patch={patch} remove={() => void remove()} />
-          {sel ? (
+          {mode === 'sheet' ? null : sel ? (
             <ViewportSettings
               app={app}
               layout={layout}
@@ -308,7 +328,7 @@ function Editor({ app, layout }: { app: AppHost; layout: PrintLayout }) {
             />
           ) : (
             <p className="le-tip">
-              Cliquez une vue pour régler son type, son échelle et ses calques. « Ajouter une vue » puis tracez un rectangle sur la feuille ; « Cadrer » (ou double-clic sur une vue) pour déplacer le dessin dedans et changer d’échelle à la molette. Ctrl + molette : zoom sur la feuille.
+              Cliquez une vue pour régler son type, son échelle et ses calques. « Ajouter une vue » puis tracez un rectangle sur la feuille ; « Cadrer » (ou double-clic sur une vue) pour déplacer le dessin dedans et changer d’échelle à la molette. « Dessiner sur la feuille » pour ajouter traits et textes ou modifier le cartouche. Ctrl + molette : zoom sur la feuille.
             </p>
           )}
         </aside>
@@ -393,7 +413,8 @@ function PageSettings({ app, layout, patch, remove }: { app: AppHost; layout: Pr
                   app.doc.putLayout(rest);
                 }
               }}
-              title="Cartouche de la feuille : standard, ou bloc du dessin à attributs (MODIFBLOC pour le personnaliser)"
+              disabled={!!layout.titleOnSheet}
+              title={layout.titleOnSheet ? 'Cartouche modifié sur la feuille (Dessiner sur la feuille › Cartouche d’origine pour en choisir un autre)' : 'Cartouche de la feuille : standard, ou bloc du dessin à attributs (MODIFBLOC pour le personnaliser)'}
             >
               <option value="">Standard (intégré)</option>
               {blockDefs(app).length > 0 && (

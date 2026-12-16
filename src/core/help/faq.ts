@@ -284,6 +284,13 @@ export const FAQ: FaqEntry[] = [
     cmds: ['GESTMEP', 'MISEENPAGE', 'IMPRIMERPRES', 'STYLESTRACE'],
   },
   {
+    id: 'presentation-dessin-feuille',
+    title: 'Dessiner, écrire et modifier le cartouche sur une présentation',
+    q: ['ecrire sur la presentation', 'ajouter un texte sur la feuille', 'dessiner sur la mise en page', 'modifier le cartouche', 'changer la forme du cartouche', 'ajouter une case au cartouche', 'deplacer le cartouche', 'espace papier'],
+    a: 'Dans l’éditeur de présentation, **Dessiner sur la feuille** affiche les outils **Choisir**, **Ligne**, **Polyligne**, **Rectangle**, **Cercle** et **Texte** : les objets sont posés en millimètres sur la feuille, par-dessus les vues, et imprimés avec elle (accrochage aux extrémités, milieux, centres et coins du cadre ; Maj = horizontal ou vertical). Avec **Choisir** : clic ou fenêtre pour choisir, glisser pour déplacer, poignées bleues pour étirer, Suppr pour effacer, double-clic sur un texte pour le modifier. **Rendre le cartouche modifiable** transforme le cartouche de la feuille en traits et textes ordinaires : changez sa forme, ajoutez ou effacez des cases ; les champs (%<TITRE>%, %<ECHELLE>%, %<DATE>%…) restent remplis. **Cartouche d’origine** revient au cartouche choisi.',
+    cmds: ['MISEENPAGE', 'GESTMEP'],
+  },
+  {
     id: 'mise-a-jour',
     title: 'Mettre à jour Xylform CAD et voir la version',
     q: ['quelle version j ai', 'mettre a jour le logiciel', 'nouvelle version disponible', 'quoi de neuf'],
@@ -443,6 +450,13 @@ export const FAQ: FaqEntry[] = [
     q: ['tout selectionner', 'selectionner les objets du meme calque', 'selection rapide', 'selectionner par couleur'],
     a: 'Ctrl+A (`TOUTSEL`) sélectionne tout. `SELECTSIMILAIRE` prend les objets de même type et de même calque, `SELECTRAPIDE` filtre par type, calque, couleur ou texte. Une fenêtre tirée de gauche à droite prend les objets entièrement dedans, de droite à gauche ceux qu’elle touche.',
     cmds: ['TOUTSEL', 'SELECTSIMILAIRE', 'SELECTRAPIDE'],
+  },
+  {
+    id: 'selection-precedente',
+    title: 'Reprendre la sélection précédente (option P)',
+    q: ['reprendre la derniere selection', 'selection precedente', 'reselectionner les memes objets', 'deplacer encore les memes objets', 'option p choisir les objets'],
+    a: 'À l’invite « Choisissez les objets » de n’importe quelle commande (`DEPLACER`, `COPIER`, `ROTATION`, `EFFACER`…), tapez **P** (Précédent) : le dernier jeu de sélection validé est repris (les objets supprimés depuis sont ignorés). Vous pouvez encore cliquer d’autres objets, puis Entrée pour valider. **TO** (Tout) prend tous les objets visibles.',
+    cmds: ['DEPLACER', 'COPIER', 'EFFACER'],
   },
   {
     id: 'onglets',

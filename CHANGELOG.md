@@ -5,6 +5,35 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.21.0 — 15 décembre 2026
+
+Xylform CAD 1.21.0 : reprendre la sélection précédente, et dessiner, écrire et modifier le
+cartouche directement sur les présentations.
+
+### Nouveautés
+
+- **Option Précédent (P)** à l'invite « Choisissez les objets » de toutes les commandes
+  (`DEPLACER`, `COPIER`, `ROTATION`, `EFFACER`…) : tapez **P** pour reprendre le dernier jeu de
+  sélection validé. Les objets supprimés depuis sont ignorés ; vous pouvez encore cliquer d'autres
+  objets avant Entrée. L'invite propose maintenant `[Tout/Précédent]`.
+- **Dessiner sur la feuille** : nouveau bouton de l'éditeur de présentation, avec les outils
+  Choisir, Ligne, Polyligne, Rectangle, Cercle et Texte. Les objets sont posés en millimètres sur la
+  feuille, par-dessus les vues, et sortent à l'impression et en PDF. Accrochage aux extrémités,
+  milieux, centres et coins du cadre ; Maj = horizontal ou vertical. Avec Choisir : clic, Maj+clic
+  ou fenêtre ; glisser pour déplacer ; poignées pour étirer ; Suppr pour effacer ; double-clic sur un
+  texte pour le modifier (texte, hauteur, alignement et gras aussi dans le panneau de droite). Les
+  textes acceptent les champs (`%<TITRE>%`, `%<DATE>%`…). Chaque modification s'annule par Ctrl+Z
+  et tout est enregistré dans le fichier .xcad.
+- **Cartouche modifiable** : « Rendre le cartouche modifiable » transforme le cartouche de la
+  feuille (standard ou bloc à attributs) en traits et textes ordinaires de la feuille : changez sa
+  forme, déplacez-le, ajoutez ou effacez des cases. Les champs restent remplis automatiquement et
+  les valeurs propres à la feuille sont gardées. Le cartouche suit le coin bas droit quand le
+  format change. « Cartouche d'origine » revient au cartouche choisi.
+- Aide par questions : fiches « Reprendre la sélection précédente (option P) » et « Dessiner,
+  écrire et modifier le cartouche sur une présentation ».
+
+---
+
 ## 1.20.0 — 12 décembre 2026
 
 Xylform CAD 1.20.0 : poser vite (contre un mur, en série) et compter ce qui est posé.
