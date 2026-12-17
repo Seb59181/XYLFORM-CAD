@@ -9,7 +9,7 @@ import type { AppHost } from '../../app/AppHost';
 import { evaluateNumber } from '../../core/commands/InputParser';
 import type { Vec3 } from '../../core/commands/types';
 import type { Entity, HatchPattern, NewEntity, PrimitiveOp, TextAlign, TextVAlign } from '../../core/document/Document';
-import { arcSweep, dimensionGeometry, entityArea, entityLabel, entityLength, normAngle } from '../../core/entities/geometry';
+import { arcSweep, CUSTOM_HATCHES, dimensionGeometry, entityArea, entityLabel, entityLength, normAngle } from '../../core/entities/geometry';
 import { attrDefs, attrValue } from '../../core/entities/underlay';
 import { useHost } from '../context';
 import { HistoryRows } from './History';
@@ -227,6 +227,11 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
               <option value="ANSI37">ANSI37</option>
               <option value="NET">Grille</option>
               <option value="GRADIENT">Dégradé</option>
+              {CUSTOM_HATCHES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
             </select>
           </Row>
           <Row label="Échelle">

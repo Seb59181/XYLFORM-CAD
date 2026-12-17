@@ -381,6 +381,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Rayon', cmd: 'COTRAYON' },
       { label: 'Diamètre', cmd: 'COTDIA' },
       { label: 'Coordonnée', cmd: 'COTORD' },
+      { label: 'Cotation rapide', cmd: 'COTRAP' },
       { label: 'Continue', cmd: 'COTCONTINUE' },
       { label: 'Ligne de base', cmd: 'COTLIGNEBASE' },
       { label: 'Cote 3D', cmd: 'COT3D', only3d: true },
