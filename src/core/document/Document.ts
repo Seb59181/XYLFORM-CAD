@@ -53,7 +53,7 @@ interface EntityBase {
 
 export type TextAlign = 'left' | 'center' | 'right';
 export type TextVAlign = 'baseline' | 'bottom' | 'middle' | 'top';
-export type HatchPattern = 'SOLID' | 'ANSI31' | 'ANSI37' | 'NET' | 'GRADIENT';
+export type HatchPattern = 'SOLID' | 'ANSI31' | 'ANSI37' | 'NET' | 'GRADIENT' | 'BOIS' | 'ISOLANT' | 'BETON' | 'BRIQUE' | 'SABLE' | 'ACIER';
 
 export type Entity =
   /** `guide` : ligne de construction, très longue, ni imprimée ni exportée. */

@@ -10,7 +10,7 @@ import { expandFields, hasFields } from '../core/fields';
 import { LINETYPE_IDS, LINETYPES } from '../core/linetypes';
 import type { Vec3 } from '../core/commands/types';
 import type { Entity, LayerDef, NewEntity, UnderlayDef } from '../core/document/Document';
-import { dimensionGeometry, dimensionLabel, measureScaleOf, splineBezier, splineFit, textLayout } from '../core/entities/geometry';
+import { CUSTOM_HATCHES, dimensionGeometry, dimensionLabel, hatchSegments, measureScaleOf, splineBezier, splineFit, textLayout } from '../core/entities/geometry';
 import { aciToHex, hexToAci } from './aci';
 import { attrValue, underlayEntities } from '../core/entities/underlay';
 
@@ -526,6 +526,21 @@ const HATCH_DEFS: Record<string, [number, number][]> = {
 
 function writeHatch(c: Ctx, e: Extract<AnyEntity, { type: 'HATCH' }>, owner: string): void {
   const w = c.w;
+  // motifs de matériaux (bois, béton…) : pas de définition DXF équivalente, ils sortent en traits
+  if (CUSTOM_HATCHES.some((m) => m.value === e.pattern)) {
+    for (const b of e.boundaries) {
+      if (b.length < 2) continue;
+      for (let i = 0; i < b.length; i++) {
+        head(c, 'LINE', e, owner, 'AcDbLine');
+        w.xyz(10, b[i]!), w.xyz(11, b[(i + 1) % b.length]!);
+      }
+    }
+    for (const sg of hatchSegments(e.boundaries, e.pattern, e.scale, e.angle)) {
+      head(c, 'LINE', e, owner, 'AcDbLine');
+      w.xyz(10, sg[0]!), w.xyz(11, sg[1]!);
+    }
+    return;
+  }
   const solid = e.pattern === 'SOLID' || e.pattern === 'GRADIENT' || !HATCH_DEFS[e.pattern];
   const z = e.boundaries[0]?.[0]?.z ?? 0;
   head(c, 'HATCH', e, owner, 'AcDbHatch');

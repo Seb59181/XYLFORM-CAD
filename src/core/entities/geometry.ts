@@ -1587,6 +1587,8 @@ const PATTERNS: Record<string, PatternFamily[]> = {
  * les contours intérieurs forment des îlots).
  */
 export function hatchSegments(boundaries: Vec3[][], pattern: string, patScale: number, patAngle: number, maxLines = 4000): Vec3[][] {
+  const custom = CUSTOM_HATCHES.find((c) => c.value === pattern);
+  if (custom && boundaries.length) return customHatchSegments(boundaries, custom, patScale, patAngle);
   const fams = PATTERNS[pattern];
   if (!fams || !boundaries.length) return [];
   const z = boundaries[0]![0]?.z ?? 0;
@@ -1628,6 +1630,166 @@ export function hatchSegments(boundaries: Vec3[][], pattern: string, patScale: n
     }
   }
   return out;
+}
+
+
+// ---------------------------------------------------------------------------
+// Motifs de matériaux (bois, isolant, béton, brique, sable, acier)
+// ---------------------------------------------------------------------------
+
+type Seg = [number, number, number, number];
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/** Nombre pseudo-aléatoire stable (0 à 1) d'après trois entiers : le motif est toujours le même. */
+function hash3(i: number, j: number, k: number): number {
+  const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/** Petite croix (un point) centrée en (x, y). */
+const dot = (x: number, y: number, r: number, a: number): Seg => [x - Math.cos(a) * r, y - Math.sin(a) * r, x + Math.cos(a) * r, y + Math.sin(a) * r];
+
+/** Motifs de matériaux : générés dans le repère du motif (u = unité du motif), puis découpés par les contours. */
+export const CUSTOM_HATCHES: { value: string; label: string; hint: string; angle: number; make: (b: Box, u: number) => Seg[] }[] = [
+  {
+    value: 'BOIS',
+    label: 'Bois',
+    hint: 'Fil du bois : traits longs irréguliers',
+    angle: 0,
+    make: (b, u) => {
+      const out: Seg[] = [];
+      const row = u * 0.8;
+      for (let j = Math.floor(b.y0 / row); j * row <= b.y1; j++) {
+        const y = j * row;
+        let x = b.x0 - u * 8 * hash3(j, 0, 1);
+        for (let k = 0; x < b.x1; k++) {
+          const on = u * (3 + 7 * hash3(j, k, 2)), off = u * (0.5 + 2 * hash3(j, k, 3));
+          out.push([x, y, x + on, y]);
+          x += on + off;
+        }
+      }
+      return out;
+    },
+  },
+  {
+    value: 'ISOLANT',
+    label: 'Isolant',
+    hint: 'Laine isolante : lignes en zigzag',
+    angle: 0,
+    make: (b, u) => {
+      const out: Seg[] = [];
+      const row = u * 2.2, half = u * 0.8;
+      for (let j = Math.floor(b.y0 / row); j * row <= b.y1 + row; j++) {
+        const y = j * row;
+        let k = 0;
+        for (let x = Math.floor(b.x0 / half) * half; x < b.x1; x += half, k++) out.push([x, y + (k % 2 ? half * 0.7 : -half * 0.7), x + half, y + (k % 2 ? -half * 0.7 : half * 0.7)]);
+      }
+      return out;
+    },
+  },
+  {
+    value: 'BETON',
+    label: 'Béton',
+    hint: 'Béton : petits triangles et points',
+    angle: 0,
+    make: (b, u) => {
+      const out: Seg[] = [];
+      const cell = u * 3.2;
+      for (let i = Math.floor(b.x0 / cell); i * cell <= b.x1; i++)
+        for (let j = Math.floor(b.y0 / cell); j * cell <= b.y1; j++) {
+          const cx = (i + 0.2 + 0.6 * hash3(i, j, 1)) * cell, cy = (j + 0.2 + 0.6 * hash3(i, j, 2)) * cell;
+          const a = hash3(i, j, 3) * Math.PI * 2, r = u * 0.55;
+          const p = [0, 1, 2].map((m) => [cx + Math.cos(a + (m * 2 * Math.PI) / 3) * r, cy + Math.sin(a + (m * 2 * Math.PI) / 3) * r] as const);
+          out.push([p[0]![0], p[0]![1], p[1]![0], p[1]![1]], [p[1]![0], p[1]![1], p[2]![0], p[2]![1]], [p[2]![0], p[2]![1], p[0]![0], p[0]![1]]);
+          out.push(dot((i + 0.15 + 0.7 * hash3(i, j, 4)) * cell, (j + 0.15 + 0.7 * hash3(i, j, 5)) * cell, u * 0.12, hash3(i, j, 6) * Math.PI));
+          out.push(dot((i + 0.15 + 0.7 * hash3(i, j, 7)) * cell, (j + 0.15 + 0.7 * hash3(i, j, 8)) * cell, u * 0.12, hash3(i, j, 9) * Math.PI));
+        }
+      return out;
+    },
+  },
+  {
+    value: 'BRIQUE',
+    label: 'Brique',
+    hint: 'Appareil de briques décalées',
+    angle: 0,
+    make: (b, u) => {
+      const out: Seg[] = [];
+      const h = u * 2, w = u * 4;
+      for (let j = Math.floor(b.y0 / h); j * h <= b.y1; j++) {
+        out.push([b.x0, j * h, b.x1, j * h]);
+        const off = j % 2 ? w / 2 : 0;
+        for (let i = Math.floor((b.x0 - off) / w); i * w + off <= b.x1; i++) out.push([i * w + off, j * h, i * w + off, (j + 1) * h]);
+      }
+      return out;
+    },
+  },
+  {
+    value: 'SABLE',
+    label: 'Sable / terre',
+    hint: 'Terre et remblai : semis de points',
+    angle: 0,
+    make: (b, u) => {
+      const out: Seg[] = [];
+      const cell = u * 1.3;
+      for (let i = Math.floor(b.x0 / cell); i * cell <= b.x1; i++)
+        for (let j = Math.floor(b.y0 / cell); j * cell <= b.y1; j++) out.push(dot((i + hash3(i, j, 1)) * cell, (j + hash3(i, j, 2)) * cell, u * 0.1, hash3(i, j, 3) * Math.PI));
+      return out;
+    },
+  },
+  {
+    value: 'ACIER',
+    label: 'Acier / métal',
+    hint: 'Métal : hachures à 45° en paires de traits',
+    angle: Math.PI / 4,
+    make: (b, u) => {
+      const out: Seg[] = [];
+      const row = u * 2.4;
+      for (let j = Math.floor(b.y0 / row); j * row <= b.y1; j++) out.push([b.x0, j * row, b.x1, j * row], [b.x0, j * row + u * 0.45, b.x1, j * row + u * 0.45]);
+      return out;
+    },
+  },
+];
+
+/** Partie d'un segment située à l'intérieur des contours (règle pair-impair), en un ou plusieurs morceaux. */
+function clipSegment(s: Seg, loops: Vec3[][], z: number, out: Vec3[][]): void {
+  const [ax, ay, bx, by] = s;
+  const dx = bx - ax, dy = by - ay;
+  const ts = [0, 1];
+  for (const l of loops) {
+    for (let k = 0; k < l.length; k++) {
+      const p = l[k]!, q = l[(k + 1) % l.length]!;
+      const ex = q.x - p.x, ey = q.y - p.y;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((p.x - ax) * ey - (p.y - ay) * ex) / den;
+      const v = ((p.x - ax) * dy - (p.y - ay) * dx) / den;
+      if (t > 0 && t < 1 && v >= 0 && v < 1) ts.push(t);
+    }
+  }
+  ts.sort((m, n) => m - n);
+  for (let i = 0; i + 1 < ts.length; i++) {
+    const t0 = ts[i]!, t1 = ts[i + 1]!;
+    if (t1 - t0 < 1e-9) continue;
+    const tm = (t0 + t1) / 2;
+    if (pointInLoops({ x: ax + dx * tm, y: ay + dy * tm, z }, loops)) out.push([{ x: ax + dx * t0, y: ay + dy * t0, z }, { x: ax + dx * t1, y: ay + dy * t1, z }]);
+  }
+}
+
+function customHatchSegments(boundaries: Vec3[][], pat: (typeof CUSTOM_HATCHES)[number], patScale: number, patAngle: number): Vec3[][] {
+  const z = boundaries[0]![0]?.z ?? 0;
+  const ang = pat.angle + patAngle, c = Math.cos(ang), sn = Math.sin(ang);
+  // contours ramenés dans le repère du motif (tournés de -angle)
+  const loops = boundaries.map((b) => b.map((p) => ({ x: p.x * c + p.y * sn, y: -p.x * sn + p.y * c, z })));
+  const box: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const l of loops) for (const p of l) (box.x0 = Math.min(box.x0, p.x)), (box.y0 = Math.min(box.y0, p.y)), (box.x1 = Math.max(box.x1, p.x)), (box.y1 = Math.max(box.y1, p.y));
+  const u = 3.175 * patScale;
+  if (!(u > 0) || !(box.x1 > box.x0)) return [];
+  // surface trop grande pour cette échelle : motif trop serré pour être utile, on s'abstient
+  if (((box.x1 - box.x0) * (box.y1 - box.y0)) / (u * u) > 120000) return [];
+  const inside: Vec3[][] = [];
+  for (const s of pat.make(box, u)) clipSegment(s, loops, z, inside);
+  // retour dans le repère du dessin
+  return inside.map((sg) => sg.map((p) => ({ x: p.x * c - p.y * sn, y: p.x * sn + p.y * c, z })));
 }
 
 /** Point dans le domaine hachuré (pair-impair). */

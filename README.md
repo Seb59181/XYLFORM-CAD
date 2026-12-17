@@ -420,6 +420,8 @@ Exemple : `BOITE` 60×40×20 → `ESQUISSE` sur le dessus → `CERCLE` → `APPU
   page entière ; onglets en bas de l'écran avec renommer, dupliquer, déplacer, imprimer, PDF.
   Depuis 1.22.0 : image (logo) dans le cartouche, mémorisable pour les nouvelles feuilles, et modèle
   « Cartouche société » avec case de logo ; option **D** (dernier objet) des invites de sélection.
+  Depuis 1.23.0 : cotation rapide `COTRAP` (série, base, total) et six motifs de hachures de
+  matériaux (bois, isolant, béton, brique, sable, acier).
   Depuis 1.16.0 : **Gestionnaire de mise en page** (`GESTMEP`, Sortie › Mise en page) : créer,
   renommer, dupliquer, supprimer et ordonner les présentations, et régler leur impression (sortie
   PDF ou imprimante, format et orientation du papier, unités, zone imprimée, ajuster au papier ou

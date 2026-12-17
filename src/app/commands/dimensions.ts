@@ -9,7 +9,7 @@ import { dimensionGeometry } from '../../core/entities/geometry';
 import { bulgeArc, isArcBulge } from '../../core/entities/bulge';
 import { add, dist, polar, scale, sub } from '../../core/math/affine';
 import type { AppHost } from '../AppHost';
-import { cmd, fmt, getKeyword, getPoint, getPointOrKeyword, is, kw, pickEntity, pickRequired } from './helpers';
+import { cmd, fmt, getKeyword, getPoint, getPointOrKeyword, is, kw, pickEntity, pickRequired, selectObjects } from './helpers';
 
 type Dim = Extract<Entity, { type: 'DIMENSION' }>;
 type NewDim = Omit<Dim, 'handle' | 'layer'>;
@@ -253,6 +253,101 @@ const chained = (baseline: boolean): CommandDefinition =>
   );
 
 
+// ---------------------------------------------------------------------------------------------
+// Cotation rapide
+// ---------------------------------------------------------------------------------------------
+
+export type QuickMode = 'chain' | 'base';
+
+/** Points à coter d'un objet : extrémités d'une ligne, sommets d'une polyligne, centre d'un cercle ou d'un arc, position d'un point. */
+export function quickPoints(e: Entity): Vec3[] {
+  switch (e.type) {
+    case 'LINE': return [e.start, e.end];
+    case 'POLYLINE': return e.points;
+    case 'CIRCLE': case 'ARC': return [e.center];
+    case 'POINT': return [e.position];
+    default: return [];
+  }
+}
+
+/**
+ * Cotes rapides d'un ensemble de points, d'après la position de la ligne de cote : au-dessus ou en
+ * dessous de l'ensemble → cotes horizontales, à gauche ou à droite → verticales (dedans : selon la plus grande
+ * dimension). `chain` : cotes mises bout à bout sur une seule ligne ; `base` : toutes depuis le premier
+ * point, lignes de cote empilées. `total` ajoute la cote d'ensemble au-delà.
+ */
+export function quickDimensions(pts: Vec3[], at: Vec3, mode: QuickMode, total: boolean, gap: number, textHeight: number, force?: 'h' | 'v'): NewEntity[] {
+  if (pts.length < 2) return [];
+  const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
+  const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+  const outX = at.x < minX || at.x > maxX, outY = at.y < minY || at.y > maxY;
+  let horizontal: boolean;
+  if (force) horizontal = force === 'h';
+  else if (outY && !outX) horizontal = true;
+  else if (outX && !outY) horizontal = false;
+  else horizontal = maxX - minX >= maxY - minY;
+  const axis = (p: Vec3) => (horizontal ? p.x : p.y);
+  // un point par position (tolérance 1e-6), triés le long de l'axe de cotation
+  const sorted = [...pts].sort((a, b) => axis(a) - axis(b));
+  const uniq: Vec3[] = [];
+  for (const p of sorted) if (!uniq.length || axis(p) - axis(uniq[uniq.length - 1]!) > 1e-6) uniq.push(p);
+  if (uniq.length < 2) return [];
+  const rotation = horizontal ? 0 : Math.PI / 2;
+  const lineAt = horizontal ? at.y : at.x;
+  const outward = Math.sign(horizontal ? at.y - (minY + maxY) / 2 : at.x - (minX + maxX) / 2) || 1;
+  const place = (k: number): Vec3 => (horizontal ? { x: 0, y: lineAt + outward * gap * k, z: at.z } : { x: lineAt + outward * gap * k, y: 0, z: at.z });
+  const mk = (a: Vec3, b: Vec3, k: number): NewEntity => {
+    const o = place(k);
+    return { type: 'DIMENSION', dimType: 'linear', p1: a, p2: b, rotation, textHeight, offsetPoint: horizontal ? { x: (a.x + b.x) / 2, y: o.y, z: o.z } : { x: o.x, y: (a.y + b.y) / 2, z: o.z } } as NewEntity;
+  };
+  const out: NewEntity[] = [];
+  if (mode === 'chain') for (let i = 0; i + 1 < uniq.length; i++) out.push(mk(uniq[i]!, uniq[i + 1]!, 0));
+  else for (let i = 1; i < uniq.length; i++) out.push(mk(uniq[0]!, uniq[i]!, i - 1));
+  if (total && uniq.length > 2) out.push(mk(uniq[0]!, uniq[uniq.length - 1]!, mode === 'chain' ? 1 : uniq.length - 1));
+  return out;
+}
+
+const quickDim = cmd('QDIM', 'COTRAP', ['COTATIONRAPIDE', 'QCOTE'], 'Cotation rapide : cote d’un coup les points des objets choisis (en série ou depuis une base, avec cote d’ensemble)', async (ctx, app) => {
+  const hs = await selectObjects(ctx, 'Choisissez les objets à coter', (e) => quickPoints(e).length > 0);
+  const pts = hs.flatMap((h) => quickPoints(app.doc.get(h)!));
+  if (pts.length < 2) {
+    ctx.print('Il faut au moins deux points à coter.');
+    return;
+  }
+  let mode: QuickMode = 'chain';
+  let total = false;
+  let force: 'h' | 'v' | undefined;
+  const gap = () => (app.sysvars.DIMDLI > 0 ? app.sysvars.DIMDLI : 2.2 * app.sysvars.DIMTXT) * 1.6;
+  for (;;) {
+    const r = await getPointOrKeyword(ctx, `Spécifiez l’emplacement de la ligne de cote [${mode === 'chain' ? 'Série' : 'Base'}${total ? ', avec total' : ''}] (Série/Base/Total/Horizontal/Vertical)`, {
+      noRubberBand: true,
+      keywords: [kw('Chain', 'Série', 'S', 'Cotes bout à bout'), kw('Base', 'Base', 'B', 'Toutes depuis le premier point'), kw('Total', 'Total', 'T', 'Ajoute ou retire la cote d’ensemble'), kw('Horizontal', 'Horizontal', 'H'), kw('Vertical', 'Vertical', 'V')],
+      preview: (p) => {
+        // aperçu : première cote seulement (le reste se voit une fois posé)
+        const ds = quickDimensions(pts, p, mode, total, gap(), app.sysvars.DIMTXT, force);
+        return ds[0] ? preview(ds[0] as NewDim) : [];
+      },
+    });
+    if (r.keyword === 'Chain') mode = 'chain';
+    else if (r.keyword === 'Base') mode = 'base';
+    else if (r.keyword === 'Total') total = !total;
+    else if (r.keyword === 'Horizontal') force = 'h';
+    else if (r.keyword === 'Vertical') force = 'v';
+    else if (r.point) {
+      const ds = quickDimensions(pts, r.point, mode, total, gap(), app.sysvars.DIMTXT, force);
+      if (!ds.length) {
+        ctx.print('Aucune cote à poser : les points sont alignés sur la même position.');
+        return;
+      }
+      app.doc.transaction('Cotation rapide', () => {
+        for (const d of ds) app.addEntity(d);
+      });
+      ctx.print(`${ds.length} cote(s) posée(s).`);
+      return;
+    }
+  }
+});
+
 const ARROWS = [
   { value: 'closed', label: 'Pleine (fermée)' },
   { value: 'open', label: 'Ouverte' },
@@ -399,4 +494,4 @@ const dimAssoc = cmd('DIMASSOC', 'COTASSOC', ['CASSOC'], 'Cotes associatives : l
   ctx.print(v === 'On' ? 'Les nouvelles cotes suivent les objets cotés.' : 'Les nouvelles cotes restent figées.');
 });
 
-export const dimensionCommands: CommandDefinition[] = [dimStyle, dimProps, dimAssoc, dimAngular, dimArc, dimOrdinate, chained(false), chained(true)];
+export const dimensionCommands: CommandDefinition[] = [quickDim, dimStyle, dimProps, dimAssoc, dimAngular, dimArc, dimOrdinate, chained(false), chained(true)];

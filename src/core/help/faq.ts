@@ -466,6 +466,20 @@ export const FAQ: FaqEntry[] = [
     cmds: ['MISEENPAGE', 'CARTOUCHE'],
   },
   {
+    id: 'cotation-rapide',
+    title: 'Coter vite plusieurs points d’un coup (cotation rapide)',
+    q: ['cotation rapide', 'coter tous les points', 'cotes en serie automatiques', 'coter une piece en un clic', 'qdim', 'toutes les cotes d un coup', 'cote d ensemble'],
+    a: '`COTRAP` : choisissez les objets (lignes, polylignes, cercles, points), puis cliquez l’emplacement de la ligne de cote. Au-dessus ou en dessous, les cotes sont horizontales ; à gauche ou à droite, verticales. Options : **Série** (cotes bout à bout), **Base** (toutes depuis le premier point, lignes empilées), **Total** (ajoute la cote d’ensemble), **Horizontal** / **Vertical** pour forcer le sens. Tout se pose en une seule opération, annulable d’un seul Ctrl+Z.',
+    cmds: ['COTRAP', 'COTCONTINUE', 'COTLIGNEBASE'],
+  },
+  {
+    id: 'hachures-matieres',
+    title: 'Hachures de matériaux (bois, béton, isolant, brique…)',
+    q: ['hachures bois', 'hachure beton', 'hachure isolant', 'hachure brique', 'motif de materiau', 'hachurer en bois', 'hachures acier metal', 'hachures sable terre'],
+    a: '`HACHURES` → option **Motif** : en plus de Plein, ANSI31, ANSI37, Grille et Dégradé, six motifs de matériaux : **Bois** (fil du bois), **Isolant** (zigzag), **Béton** (triangles et points), **Brique** (appareil décalé), **Sable** (semis de points) et **Acier** (paires de traits à 45°). Échelle et angle se règlent comme les autres motifs (ruban, panneau Propriétés). À l’export DXF, ces motifs sortent en traits.',
+    cmds: ['HACHURES'],
+  },
+  {
     id: 'onglets',
     title: 'Travailler sur plusieurs dessins',
     q: ['ouvrir plusieurs dessins', 'onglets de dessin', 'plusieurs vues en meme temps', 'fenetres de vue'],

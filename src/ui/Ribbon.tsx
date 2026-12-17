@@ -6,6 +6,7 @@ import { createPortal, flushSync } from 'react-dom';
 import type { AppHost, VisualStyle, Workspace } from '../app/AppHost';
 import type { StandardView } from '../render/CadViewport';
 import type { HatchPattern } from '../core/document/Document';
+import { CUSTOM_HATCHES } from '../core/entities/geometry';
 import { useApp, useHost, useInteraction } from './context';
 import { Icon } from './icons';
 import { useLayerTip } from './LayerTip';
@@ -324,6 +325,7 @@ const TABS: Tab[] = [
           { label: 'Angulaire', icon: 'dimangular', cmd: 'COTANG', tip: 'Angle entre deux lignes (ou côtés de polyligne), d’un arc, d’un cercle ou par sommet et deux points' },
           { label: 'Longueur d’arc', icon: 'dimarc', cmd: 'COTARC' },
           { label: 'Ordonnée', icon: 'dimordinate', cmd: 'COTORD', tip: 'Abscisse ou ordonnée d’un point depuis une origine (option Origine)' },
+          { label: 'Cotation rapide', icon: 'dimcontinue', cmd: 'COTRAP', tip: 'Choisissez des objets : toutes leurs cotes sont posées d’un coup (série, base, total)' },
           { label: 'En série', icon: 'dimcontinue', cmd: 'COTCONTINUE', tip: 'Cotes à la suite de la dernière cote : cliquez les points suivants' },
           { label: 'Ligne de base', icon: 'dimbaseline', cmd: 'COTLIGNEBASE', tip: 'Cotes empilées depuis la même origine que la dernière cote' },
           { label: 'Cote 3D', icon: 'dimaligned', cmd: 'COT3D', tip: 'Cote entre deux points de l’espace (arêtes, sommets de solides) ; texte toujours face à l’écran' },
@@ -1453,6 +1455,11 @@ function HatchSettings() {
           <option value="ANSI37">ANSI37 (quadrillage 45°)</option>
           <option value="NET">Grille</option>
           <option value="GRADIENT">Dégradé</option>
+          {CUSTOM_HATCHES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
         </select>
       </label>
       <NumField label="Échelle" value={sv.HPSCALE} min={0.0001} onChange={(v) => set({ HPSCALE: v })} />

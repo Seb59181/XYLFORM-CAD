@@ -5,6 +5,26 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.23.0 — 17 décembre 2026
+
+Xylform CAD 1.23.0 : coter d'un coup, et hachurer en bois, béton, isolant…
+
+### Nouveautés
+
+- **Cotation rapide** (`COTRAP`) : choisissez des objets (lignes, polylignes, cercles, points), puis
+  cliquez l'emplacement de la ligne de cote : toutes les cotes sont posées d'un coup, horizontales
+  (au-dessus ou en dessous) ou verticales (à gauche ou à droite). Options **Série** (bout à bout),
+  **Base** (toutes depuis le premier point, lignes empilées), **Total** (cote d'ensemble),
+  **Horizontal** et **Vertical**. Une seule opération annulable ; entrée dans le menu Cotation et le
+  ruban.
+- **Motifs de hachures de matériaux** : Bois, Isolant, Béton, Brique, Sable / terre et Acier,
+  dans la commande `HACHURES` (option Motif), dans le ruban et dans le panneau Propriétés. Ils
+  respectent contours, îlots, échelle et angle, sont stables d'un calcul à l'autre, s'impriment,
+  s'exportent en PDF/SVG et sortent en traits dans le DXF.
+- Aide par questions : fiches « Coter vite plusieurs points d'un coup » et « Hachures de matériaux ».
+
+---
+
 ## 1.22.0 — 17 décembre 2026
 
 Xylform CAD 1.22.0 : un logo dans le cartouche, le dernier objet d'un mot, la taille des flèches à portée de main.

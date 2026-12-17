@@ -13,6 +13,7 @@ import {
   arcSweep,
   circleFromThreePoints,
   closedLoop,
+  CUSTOM_HATCHES,
   curvePoints,
   dimensionGeometry,
   ellipsePoints,
@@ -449,6 +450,7 @@ const PATTERNS: { kw: ReturnType<typeof kw>; value: HatchPattern }[] = [
   { kw: kw('ANSI37', 'ANSI37', 'A37', 'Quadrillage à 45°'), value: 'ANSI37' },
   { kw: kw('NET', 'Grille', 'G', 'Quadrillage orthogonal'), value: 'NET' },
   { kw: kw('GRADIENT', 'Dégradé', 'D', 'Dégradé de couleur'), value: 'GRADIENT' },
+  ...CUSTOM_HATCHES.map((c) => ({ kw: kw(c.value, c.label.split(' ')[0]!, c.value.slice(0, 2), c.hint), value: c.value as HatchPattern })),
 ];
 
 const hatch = cmd('HATCH', 'HACHURES', ['H', 'BHATCH'], 'Remplit une zone fermée de hachures, d’un aplat ou d’un dégradé', async (ctx, app) => {
