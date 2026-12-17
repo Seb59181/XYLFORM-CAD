@@ -5,6 +5,30 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.22.0 — 17 décembre 2026
+
+Xylform CAD 1.22.0 : un logo dans le cartouche, le dernier objet d'un mot, la taille des flèches à portée de main.
+
+### Nouveautés
+
+- **Image (logo) dans le cartouche** : dans l'éditeur de feuille (Dessiner sur la feuille),
+  « Ajouter une image… » pose un PNG ou un JPEG dans la case de gauche du cartouche, centré et à
+  ses proportions. Le fond transparent est respecté. Position et largeur se règlent en mm ; elle
+  s'affiche dans l'aperçu, sort à l'impression et en PDF (avec sa transparence), et suit
+  l'enregistrement du dessin. « Logo des nouvelles feuilles » le mémorise sur ce poste, hors du
+  dessin : chaque nouvelle feuille le reprend.
+- **Cartouche société** : nouveau modèle de cartouche 180 × 40 mm (commande `CARTOUCHE`) avec une
+  case de logo à gauche, le titre et le repère au centre, trois lignes d'adresse, la référence,
+  puis l'échelle, la date, la feuille et l'indice à droite.
+- **Option Dernier (D)** à l'invite « Choisissez les objets » de toutes les commandes : tapez **D**
+  pour choisir le dernier objet créé. Elle s'ajoute aux objets cliqués et à **P** (Précédent).
+- **Taille des flèches** dans le ruban de cotation, à côté de la hauteur du texte (elle se règle
+  aussi par style de cote dans `STYLECOTE`, et par cote avec `PROPCOTE`).
+- Aide par questions : fiche « Mettre un logo (une image) dans le cartouche » ; la fiche
+  « Reprendre la sélection précédente » parle maintenant de D.
+
+---
+
 ## 1.21.0 — 15 décembre 2026
 
 Xylform CAD 1.21.0 : reprendre la sélection précédente, et dessiner, écrire et modifier le

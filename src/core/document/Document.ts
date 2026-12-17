@@ -347,6 +347,17 @@ export interface LayoutViewport {
 }
 
 /** Présentation : feuille à imprimer (format, cadre, cartouche) portant une ou plusieurs vues du dessin. */
+/** Image posée sur la feuille d'une présentation (logo du cartouche…) : PNG ou JPEG, en mm papier (x, y = coin bas gauche). */
+export interface SheetImage {
+  id: string;
+  /** Image en URL de données (PNG ou JPEG, réduite à l'import). */
+  src: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface PrintLayout {
   id: string;
   name: string;
@@ -374,6 +385,8 @@ export interface PrintLayout {
   sheet?: Entity[];
   /** Cartouche converti en objets de la feuille (modifiable) : le cartouche d'origine n'est plus tracé. */
   titleOnSheet?: boolean;
+  /** Images posées sur la feuille (logo du cartouche…), sous le cadre et les objets de la feuille. */
+  images?: SheetImage[];
 }
 
 /**

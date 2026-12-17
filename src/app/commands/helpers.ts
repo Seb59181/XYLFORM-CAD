@@ -68,6 +68,17 @@ export async function getString(ctx: CommandContext, message: string, defaultVal
 
 const KW_ALL = kw('All', 'Tout', 'TO', 'Tous les objets visibles');
 const KW_PREVIOUS = kw('Previous', 'Précédent', 'P', 'Reprend le dernier jeu de sélection');
+const KW_LAST = kw('Last', 'Dernier', 'D', 'Choisit le dernier objet créé');
+
+/** Dernier objet créé du dessin (le plus récent des objets sélectionnables, acceptés par le filtre). */
+export function lastCreated(app: Pick<AppHost, 'doc'>, filter?: (h: string) => boolean): string | null {
+  const all = app.doc.all();
+  for (let i = all.length - 1; i >= 0; i--) {
+    const e = all[i]!;
+    if (app.doc.isPickable(e) && (!filter || filter(e.handle))) return e.handle;
+  }
+  return null;
+}
 
 /** Dernier jeu de sélection validé, par dessin (option « Précédent » des invites de sélection). */
 const lastSets = new WeakMap<object, string[]>();
@@ -89,7 +100,7 @@ export function previousSelection(app: Pick<AppHost, 'doc'>, filter?: (h: string
 /**
  * Sélection d'objets : présélection (PICKFIRST) sinon prompt « Choisissez les objets »
  * (clics, fenêtre, capture), validé par Entrée. « P » (Précédent) ajoute le dernier jeu de
- * sélection validé, « TO » (Tout) prend tous les objets visibles.
+ * sélection validé, « D » (Dernier) le dernier objet créé, « TO » (Tout) prend tous les objets visibles.
  */
 export async function selectObjects(ctx: CommandContext, message = 'Choisissez les objets', filter?: (e: Entity) => boolean, allowNone = false): Promise<string[]> {
   const app = host(ctx);
@@ -101,7 +112,7 @@ export async function selectObjects(ctx: CommandContext, message = 'Choisissez l
   }
   app.selection.clear();
   for (;;) {
-    const r = await ask(ctx, { kind: 'selection', message, keywords: [KW_ALL, KW_PREVIOUS], filter: f, allowNone });
+    const r = await ask(ctx, { kind: 'selection', message, keywords: [KW_ALL, KW_PREVIOUS, KW_LAST], filter: f, allowNone });
     if (r.kind === 'selection') return rememberSelection(app, r.value);
     if (r.kind === 'keyword' && r.value === 'All') {
       const all = app.doc.all().filter((e) => app.doc.isPickable(e) && (!filter || filter(e))).map((e) => e.handle);
@@ -115,6 +126,16 @@ export async function selectObjects(ctx: CommandContext, message = 'Choisissez l
         const added = prev.filter((h) => !app.selection.has(h)).length;
         app.selection.add(prev);
         ctx.print(`${prev.length} trouvé(s)${added < prev.length ? ` (${prev.length - added} déjà choisi(s))` : ''}, ${app.selection.size} au total`);
+      }
+      continue;
+    }
+    if (r.kind === 'keyword' && r.value === 'Last') {
+      const h = lastCreated(app, f);
+      if (!h) ctx.print('Aucun objet à choisir.');
+      else {
+        const was = app.selection.has(h);
+        app.selection.add([h]);
+        ctx.print(`1 trouvé${was ? ' (déjà choisi)' : ''}, ${app.selection.size} au total`);
       }
       continue;
     }

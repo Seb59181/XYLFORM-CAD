@@ -74,7 +74,10 @@ export function itemsBounds(items: PdfItem[]): Box | null {
   };
   for (const it of items) {
     if (it.kind === 'path') for (const [x, y] of it.pts) add(x, y);
-    else if (it.kind === 'clip') {
+    else if (it.kind === 'image') {
+      add(it.x, it.y);
+      add(it.x + it.w, it.y + it.h);
+    } else if (it.kind === 'clip') {
       if (!it.items.length) continue;
       add(it.rect[0], it.rect[1]);
       add(it.rect[2], it.rect[3]);
@@ -141,6 +144,7 @@ export function applyPageSetup(l: Pick<PrintLayout, 'format' | 'landscape' | 'se
         return { ...it, pts: it.pts.map(([x, y]) => [X(x), Y(y)] as [number, number]), ...(w !== undefined ? { width: w } : {}), ...(it.dash ? { dash: it.dash.map((d) => d * k) } : {}) };
       }
       if (it.kind === 'text') return { ...it, x: X(it.x), y: Y(it.y), size: it.size * k };
+      if (it.kind === 'image') return { ...it, x: X(it.x), y: Y(it.y), w: it.w * k, h: it.h * k };
       return { ...it, rect: [X(it.rect[0]), Y(it.rect[1]), X(it.rect[2]), Y(it.rect[3])], items: map(it.items) };
     });
   return { w: p.paper.w, h: p.paper.h, items: map(page.items) };

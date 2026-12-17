@@ -66,7 +66,35 @@ export function compactTitleBlock(): NewEntity[] {
   return out;
 }
 
+/**
+ * Cartouche « société » 180 × 40 mm : case de logo à gauche (l'image se pose dans l'éditeur de
+ * feuille), titre et repère au centre, bloc d'adresse, référence en bas ; échelle, date, feuille
+ * et indice à droite.
+ */
+export function companyTitleBlock(): NewEntity[] {
+  const xa = -180, xl = -135, xc = -35, mid = (xl + xc) / 2;
+  const out: NewEntity[] = [frame(xa, 0, 0, 40)];
+  out.push(line(xl, 0, xl, 40), line(xc, 0, xc, 40));
+  out.push(line(xl, 28, xc, 28), line(xl, 11, xc, 11));
+  out.push(line(xc, 30, 0, 30), line(xc, 20, 0, 20), line(xc, 10, 0, 10));
+  // centre : titre, repère, adresse, référence
+  out.push(attr(mid, 36.3, 5, 'TITRE', 'Titre du plan', fieldCode('TITRE'), { align: 'center', bold: true }));
+  out.push(attr(mid, 30.6, 2.4, 'SOUSTITRE', 'Repère / désignation', '', { align: 'center' }));
+  out.push(attr(mid, 24.5, 2.4, 'ADRESSE1', 'Société (ligne 1)', '', { align: 'center' }));
+  out.push(attr(mid, 20.5, 2.4, 'ADRESSE2', 'Adresse (ligne 2)', '', { align: 'center' }));
+  out.push(attr(mid, 16.5, 2.4, 'ADRESSE3', 'Contact (ligne 3)', '', { align: 'center' }));
+  out.push(attr(mid, 5.5, 6, 'NUMERO', 'Référence du plan', fieldCode('NUMERO'), { align: 'center' }));
+  // droite : échelle, date, feuille, indice
+  const rx = xc / 2;
+  out.push(label(xc + 1.5, 39, 'Échelle'), attr(rx, 33.5, 3, 'ECHELLE', 'Échelle', fieldCode('ECHELLE'), { align: 'center' }));
+  out.push(label(xc + 1.5, 29, 'Date'), attr(rx, 23.5, 2.6, 'DATE', 'Date', fieldCode('DATE'), { align: 'center' }));
+  out.push(label(xc + 1.5, 19, 'Feuille'), attr(rx, 13.5, 2.6, 'FOLIO', 'Feuille', `${fieldCode('FEUILLE')} / ${fieldCode('NBFEUILLES')}`, { align: 'center' }));
+  out.push(label(xc + 1.5, 9, 'Indice'), attr(rx, 3.8, 3.4, 'INDICE', 'Indice', fieldCode('INDICE'), { align: 'center', bold: true }));
+  return out;
+}
+
 export const TITLE_BLOCK_MODELS: { name: string; label: string; make: () => NewEntity[] }[] = [
   { name: 'Cartouche', label: 'Standard 180 × 40 mm', make: standardTitleBlock },
   { name: 'Cartouche réduit', label: 'Réduit 120 × 25 mm', make: compactTitleBlock },
+  { name: 'Cartouche société', label: 'Société 180 × 40 mm (case de logo à gauche)', make: companyTitleBlock },
 ];

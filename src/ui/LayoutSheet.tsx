@@ -8,7 +8,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppHost } from '../app/AppHost';
-import { LAYOUT_MARGIN } from '../app/layouts';
+import { LAYOUT_MARGIN, defaultLogo, setDefaultLogo } from '../app/layouts';
+import { loadImageSource, removeImage, updateImage, withImage } from '../app/sheetImages';
 import { paperSize } from '../app/drawing';
 import {
   addSheetObjects,
@@ -387,6 +388,67 @@ export function SheetSettings({
             <Icon name="titleblock" size={14} /> Rendre le cartouche modifiable
           </button>
         </>
+      )}
+      <h4>Images (logo du cartouche)</h4>
+      <p className="le-note">Posez le logo de votre société dans la case du cartouche : PNG ou JPEG, fond transparent respecté. Il sort à l’impression et en PDF.</p>
+      <button
+        onClick={async () => {
+          const f = await app.ui.openFile('.png,.jpg,.jpeg,.webp,image/*');
+          if (!f) return;
+          try {
+            const im = await loadImageSource(new Uint8Array(await f.arrayBuffer()), f.type);
+            put(withImage(layout, im.src, im.pw, im.ph).layout, 'Feuille : image');
+          } catch {
+            app.ui.toast('Cette image ne peut pas être lue (PNG ou JPEG attendu).', 'error');
+          }
+        }}
+        title="Ajoute une image (logo) dans le cartouche de la feuille"
+      >
+        <Icon name="image" size={14} /> Ajouter une image…
+      </button>
+      {(layout.images ?? []).map((im, i) => (
+        <div key={im.id} className="le-image">
+          <div className="le-row2">
+            <img src={im.src} alt={`Image ${i + 1}`} style={{ maxWidth: 64, maxHeight: 40, background: '#fff', border: '1px solid #556' }} />
+            <button className="le-danger" onClick={() => put(removeImage(layout, im.id), 'Feuille : image retirée')} title="Retire l’image de cette feuille">
+              Retirer
+            </button>
+          </div>
+          <div className="le-row2">
+            <label className="le-field">
+              <span>X (mm)</span>
+              <input type="number" step={1} value={Math.round(im.x * 10) / 10} onChange={(e) => Number.isFinite(Number(e.target.value)) && put(updateImage(layout, im.id, { x: Number(e.target.value) }), 'Feuille : image')} />
+            </label>
+            <label className="le-field">
+              <span>Y (mm)</span>
+              <input type="number" step={1} value={Math.round(im.y * 10) / 10} onChange={(e) => Number.isFinite(Number(e.target.value)) && put(updateImage(layout, im.id, { y: Number(e.target.value) }), 'Feuille : image')} />
+            </label>
+          </div>
+          <div className="le-row2">
+            <label className="le-field">
+              <span>Largeur (mm)</span>
+              <input type="number" min={1} step={1} value={Math.round(im.w * 10) / 10} onChange={(e) => Number(e.target.value) > 0 && put(updateImage(layout, im.id, { w: Number(e.target.value) }, true), 'Feuille : image')} />
+            </label>
+            <label className="le-field">
+              <span>Hauteur (mm)</span>
+              <input type="number" min={1} step={1} value={Math.round(im.h * 10) / 10} onChange={(e) => Number(e.target.value) > 0 && put(updateImage(layout, im.id, { h: Number(e.target.value) }, true), 'Feuille : image')} />
+            </label>
+          </div>
+          <button
+            onClick={() => {
+              setDefaultLogo({ src: im.src, ratio: im.w / im.h });
+              app.ui.toast('Logo mémorisé sur ce poste : les nouvelles feuilles le reprendront.', 'success');
+            }}
+            title="Les nouvelles feuilles reprennent ce logo dans leur cartouche (réglage de ce poste, jamais enregistré dans le dessin partagé)"
+          >
+            Logo des nouvelles feuilles
+          </button>
+        </div>
+      ))}
+      {defaultLogo() && (
+        <button onClick={() => (setDefaultLogo(null), app.ui.toast('Logo des nouvelles feuilles retiré.', 'info'))} title="Les nouvelles feuilles n’auront plus de logo">
+          Oublier le logo mémorisé
+        </button>
       )}
       <h4>Objets choisis ({chosen.length})</h4>
       {text && (

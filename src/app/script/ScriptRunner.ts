@@ -586,7 +586,8 @@ export class ScriptRunner {
     }
     // un mot-clé de l'invite reste prioritaire (Tout, options…)
     const u = norm(t);
-    if (spec.keywords?.some((k) => [k.global, k.local, k.alias, k.local.replace(/[a-zé-ü]/g, '')].some((x) => x && norm(x) === u))) return null;
+    // (Précédent et Dernier de l'invite interactive ne comptent pas : les scripts ont leurs propres DERNIER et PRECEDENT, plus précis)
+    if (spec.keywords?.some((k) => k.global !== 'Last' && k.global !== 'Previous' && [k.global, k.local, k.alias, k.local.replace(/[a-zé-ü]/g, '')].some((x) => x && norm(x) === u))) return null;
     const isLast = u === 'DERNIER' || u === 'LAST';
     const isPrev = u === 'PRECEDENT' || u === 'PREVIOUS';
     if (spec.kind === 'selection') {

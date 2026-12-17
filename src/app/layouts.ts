@@ -8,7 +8,7 @@
  * l'aperçu (SVG), à l'impression et à l'export PDF, en respectant l'ordre de tracé.
  */
 import type { Vec3 } from '../core/commands/types';
-import type { DrawingDocument, Entity, LayoutViewport, PaperFormat, PrintLayout, UnderlayDef } from '../core/document/Document';
+import type { DrawingDocument, Entity, LayoutViewport, PaperFormat, PrintLayout, SheetImage, UnderlayDef } from '../core/document/Document';
 import { chainResolvers, expandFields, fieldKey, fieldResolver, hasFields, type FieldResolver } from '../core/fields';
 import { attrDefs, underlayEntities } from '../core/entities/underlay';
 import { findPlotStyle, type PlotStyle } from '../core/plotStyles';
@@ -25,6 +25,7 @@ import { computeView, paperShort, paperSize, VIEWS, type ViewGeometry, type View
 import { HlrCancelled } from './meshHlr';
 import { drawingUnit } from './printCheck';
 import { applyPageSetup } from './pageSetup';
+import { prepareImages } from './imageDecode';
 import { moveSheetObject, sheetEntities, TITLE_PREFIX } from './sheetObjects';
 
 type P2 = [number, number];
@@ -437,6 +438,8 @@ export function layoutPage(app: AppHost, l: PrintLayout, opts: { editor?: boolea
   const [w, h] = paperSize(l.format, l.landscape);
   const items: PdfItem[] = [];
   for (const vp of l.viewports) items.push(...viewportItems(app, l, vp, opts));
+  // images (logo…) : sous le cadre et le cartouche, dont les traits restent visibles par-dessus
+  for (const im of l.images ?? []) items.push({ kind: 'image', src: im.src, x: im.x, y: im.y, w: im.w, h: im.h });
   items.push(...frameItems(app, l, opts.pageNo ?? '1/1'));
   // objets dessinés sur la feuille (et cartouche modifiable), par-dessus les vues
   const sheet = sheetEntities(app, l, opts.pageNo ?? '1/1');
@@ -451,8 +454,49 @@ export async function layoutPages(app: AppHost, layouts: PrintLayout[], opts: { 
     layouts.flatMap((l) => l.viewports),
     opts,
   );
+  await prepareImages(layouts.flatMap((l) => (l.images ?? []).map((im) => im.src)));
   // chaque feuille est placée sur le papier de sa mise en page (échelle, zone, centrage)
   return layouts.map((l, i) => applyPageSetup(l, layoutPage(app, l, { pageNo: `${i + 1}/${layouts.length}` })));
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Images de la feuille (logo du cartouche) : placement et logo mémorisé sur ce poste
+// ---------------------------------------------------------------------------------------------
+
+const LOGO_KEY = 'xylform.layout.logo';
+let imgCounter = 0;
+export const newImageId = () => `I${Date.now().toString(36)}${(imgCounter++).toString(36)}`;
+
+/**
+ * Rectangle d'un logo : centré dans la case de gauche du cartouche (45 × 40 mm, marge de 3 mm,
+ * proportions gardées), ou dans le coin bas gauche de la zone utile si la feuille n'a pas de cadre.
+ */
+export function logoSlot(l: Pick<PrintLayout, 'format' | 'landscape' | 'frame'>, ratio: number): { x: number; y: number; w: number; h: number } {
+  const [W] = paperSize(l.format, l.landscape);
+  const cellW = 45, cellH = 40, pad = 3;
+  const boxW = cellW - 2 * pad, boxH = cellH - 2 * pad;
+  const w = Math.min(boxW, boxH * ratio), h = w / ratio;
+  const x0 = l.frame ? W - LAYOUT_MARGIN - LAYOUT_TITLE_W : LAYOUT_MARGIN;
+  return { x: x0 + (cellW - w) / 2, y: LAYOUT_MARGIN + (cellH - h) / 2, w, h };
+}
+
+/** Logo mémorisé sur ce poste (repris par chaque nouvelle feuille), ou null. */
+export function defaultLogo(): { src: string; ratio: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LOGO_KEY) ?? 'null');
+    return v && typeof v.src === 'string' && v.ratio > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function setDefaultLogo(logo: { src: string; ratio: number } | null): void {
+  try {
+    if (logo) localStorage.setItem(LOGO_KEY, JSON.stringify(logo));
+    else localStorage.removeItem(LOGO_KEY);
+  } catch {
+    /* stockage plein ou refusé : le logo reste simplement sur la feuille */
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -482,6 +526,8 @@ export function newLayout(app: AppHost, opts: { format?: PaperFormat; landscape?
     mono: true,
     viewports: [],
   };
+  const logo = typeof localStorage === 'undefined' ? null : defaultLogo();
+  if (logo) l.images = [{ id: newImageId(), src: logo.src, ...logoSlot(l, logo.ratio) } as SheetImage];
   const a = layoutArea(l);
   const views = opts.views?.length ? opts.views : ['plan' as const];
   // grille : 1 vue = toute la zone, 2 = côte à côte, 3-4 = 2 × 2
@@ -722,6 +768,11 @@ export function pageSvg(page: PdfPage, opts: { background?: string } = {}): stri
         parts.push(`<clipPath id="${id}"><rect x="${f3(x0)}" y="${f3(Y(y1))}" width="${f3(x1 - x0)}" height="${f3(y1 - y0)}"/></clipPath><g clip-path="url(#${id})">`);
         emit(it.items);
         parts.push('</g>');
+        continue;
+      }
+      if (it.kind === 'image') {
+        flush();
+        parts.push(`<image href="${esc(it.src)}" x="${f3(it.x)}" y="${f3(Y(it.y + it.h))}" width="${f3(it.w)}" height="${f3(it.h)}" preserveAspectRatio="none"/>`);
         continue;
       }
       if (it.kind === 'text') {
