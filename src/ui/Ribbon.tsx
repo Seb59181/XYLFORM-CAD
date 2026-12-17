@@ -1472,6 +1472,7 @@ function DimSettings() {
   return (
     <div className="rb-form">
       <NumField label="Hauteur du texte" value={sv.DIMTXT} min={0.01} onChange={(v) => set({ DIMTXT: v })} />
+      <NumField label="Taille des flèches" value={sv.DIMASZ} min={0} step={0.5} onChange={(v) => set({ DIMASZ: v })} />
       <label className="rb-field">
         <span>Style</span>
         <select

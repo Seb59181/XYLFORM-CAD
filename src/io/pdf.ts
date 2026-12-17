@@ -7,6 +7,8 @@
 export type PdfItem =
   | { kind: 'path'; pts: [number, number][]; closed?: boolean; stroke?: string; width?: number; dash?: number[]; fill?: string }
   | { kind: 'text'; x: number; y: number; size: number; text: string; angle?: number; align?: 'left' | 'center' | 'right'; color?: string; widthFactor?: number }
+  /** Image (URL de données) : coin bas gauche x, y et taille w, h en mm. Elle n'est écrite dans le PDF que si ses pixels ont été enregistrés (registerPdfImage). */
+  | { kind: 'image'; src: string; x: number; y: number; w: number; h: number }
   /** Éléments découpés par un rectangle (fenêtre d'une présentation) : x0, y0, x1, y1 en mm. */
   | { kind: 'clip'; rect: [number, number, number, number]; items: PdfItem[] };
 
@@ -18,6 +20,20 @@ export interface PdfPage {
 }
 
 const PT = 72 / 25.4;
+
+/** Pixels décodés d'une image : RVB (3 octets par pixel) et transparence (1 octet par pixel, facultative), en chaînes d'octets. */
+export interface PdfImageData {
+  pw: number;
+  ph: number;
+  rgb: string;
+  alpha?: string;
+}
+const imageData = new Map<string, PdfImageData>();
+/** Enregistre les pixels d'une image pour l'écriture PDF (décodage fait par l'application, avec le navigateur). */
+export function registerPdfImage(src: string, data: PdfImageData): void {
+  imageData.set(src, data);
+}
+export const hasPdfImage = (src: string): boolean => imageData.has(src);
 
 /** Largeurs Helvetica (1/1000 em) des caractères ASCII 32 à 126. */
 const HELV = [
@@ -87,15 +103,28 @@ function escapeText(s: string): string {
   return out;
 }
 
-function contentOf(page: PdfPage): string {
+function usedImages(items: PdfItem[], into: Set<string>): void {
+  for (const it of items) {
+    if (it.kind === 'image') {
+      if (imageData.has(it.src)) into.add(it.src);
+    } else if (it.kind === 'clip') usedImages(it.items, into);
+  }
+}
+
+function contentOf(page: PdfPage, imgs: Map<string, number>): string {
   const out: string[] = ['1 J 1 j'];
-  const st = { stroke: '', fill: '', width: -1, dash: '' };
+  const st = { stroke: '', fill: '', width: -1, dash: '', imgs };
   emitItems(page.items, out, st);
   return out.join('\n');
 }
 
-function emitItems(items: PdfItem[], out: string[], st: { stroke: string; fill: string; width: number; dash: string }): void {
+function emitItems(items: PdfItem[], out: string[], st: { stroke: string; fill: string; width: number; dash: string; imgs: Map<string, number> }): void {
   for (const it of items) {
+    if (it.kind === 'image') {
+      const k = st.imgs.get(it.src);
+      if (k !== undefined) out.push(`q ${n(it.w * PT)} 0 0 ${n(it.h * PT)} ${n(it.x * PT)} ${n(it.y * PT)} cm /Im${k} Do Q`);
+      continue;
+    }
     if (it.kind === 'clip') {
       const [x0, y0, x1, y1] = it.rect;
       out.push(`q ${n(x0 * PT)} ${n(y0 * PT)} ${n((x1 - x0) * PT)} ${n((y1 - y0) * PT)} re W n`);
@@ -148,12 +177,37 @@ export function writePdf(pages: PdfPage[], title = 'Xylform CAD'): Uint8Array {
   const d = new Date();
   const pad = (v: number) => String(v).padStart(2, '0');
   add(`<< /Title (${escapeText(title)}) /Creator (Xylform CAD) /Producer (Xylform CAD) /CreationDate (D:${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}) >>`);
+  // images : objets placés après les pages (une image + son masque de transparence éventuel)
+  const used = new Set<string>();
+  for (const p of pages) usedImages(p.items, used);
+  const imgs = new Map<string, number>();
+  const imgObjs: string[] = [];
+  const base = 4 + pages.length * 2; // numéro (0 → 1) du premier objet image = base + 1
+  for (const src of used) {
+    const d = imageData.get(src)!;
+    const k = imgs.size;
+    imgs.set(src, k);
+    const num = base + imgObjs.length + 1;
+    const mask = d.alpha !== undefined;
+    imgObjs.push(`<< /Type /XObject /Subtype /Image /Width ${d.pw} /Height ${d.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8${mask ? ` /SMask ${num + 1} 0 R` : ''} /Length ${d.rgb.length} >>\nstream\n${d.rgb}\nendstream`);
+    if (mask) imgObjs.push(`<< /Type /XObject /Subtype /Image /Width ${d.pw} /Height ${d.ph} /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${d.alpha!.length} >>\nstream\n${d.alpha}\nendstream`);
+  }
+  // numéros des objets image par nom (/Im0…)
+  const imgRef: string[] = [];
+  {
+    let at = base + 1;
+    for (const src of used) {
+      imgRef.push(`/Im${imgRef.length} ${at} 0 R`);
+      at += imageData.get(src)!.alpha !== undefined ? 2 : 1;
+    }
+  }
   // page i : contenu = objet 5 + 2i, page = objet 6 + 2i
   pages.forEach((p, i) => {
-    const content = contentOf(p);
+    const content = contentOf(p, imgs);
     objs[4 + i * 2] = `<< /Length ${latin1Length(content)} >>\nstream\n${content}\nendstream`;
-    objs[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(p.w * PT)} ${n(p.h * PT)}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`;
+    objs[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(p.w * PT)} ${n(p.h * PT)}] /Resources << /Font << /F1 3 0 R >>${imgRef.length ? ` /XObject << ${imgRef.join(' ')} >>` : ''} >> /Contents ${5 + i * 2} 0 R >>`;
   });
+  objs.push(...imgObjs);
   let pdf = '%PDF-1.4\n%âãÏÓ\n';
   const offsets: number[] = [];
   objs.forEach((o, i) => {

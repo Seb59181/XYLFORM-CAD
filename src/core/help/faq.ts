@@ -455,8 +455,15 @@ export const FAQ: FaqEntry[] = [
     id: 'selection-precedente',
     title: 'Reprendre la sélection précédente (option P)',
     q: ['reprendre la derniere selection', 'selection precedente', 'reselectionner les memes objets', 'deplacer encore les memes objets', 'option p choisir les objets'],
-    a: 'À l’invite « Choisissez les objets » de n’importe quelle commande (`DEPLACER`, `COPIER`, `ROTATION`, `EFFACER`…), tapez **P** (Précédent) : le dernier jeu de sélection validé est repris (les objets supprimés depuis sont ignorés). Vous pouvez encore cliquer d’autres objets, puis Entrée pour valider. **TO** (Tout) prend tous les objets visibles.',
+    a: 'À l’invite « Choisissez les objets » de n’importe quelle commande (`DEPLACER`, `COPIER`, `ROTATION`, `EFFACER`…), tapez **P** (Précédent) : le dernier jeu de sélection validé est repris (les objets supprimés depuis sont ignorés). Vous pouvez encore cliquer d’autres objets, puis Entrée pour valider. **D** (Dernier) prend le dernier objet créé, très pratique juste après avoir dessiné ; **TO** (Tout) prend tous les objets visibles.',
     cmds: ['DEPLACER', 'COPIER', 'EFFACER'],
+  },
+  {
+    id: 'logo-cartouche',
+    title: 'Mettre un logo (une image) dans le cartouche',
+    q: ['logo dans le cartouche', 'ajouter une image au cartouche', 'image sur la feuille', 'logo societe sur le plan', 'cartouche avec logo', 'logo par defaut nouvelles feuilles'],
+    a: 'Ouvrez la présentation (`MISEENPAGE`), puis **Dessiner sur la feuille** : le panneau de droite propose **Ajouter une image…** (PNG ou JPEG, le fond transparent est respecté). L’image se place au centre de la case de gauche du cartouche ; réglez sa position et sa largeur (les proportions sont gardées). Elle sort à l’impression et en PDF. **Logo des nouvelles feuilles** le mémorise sur ce poste (jamais dans un fichier partagé) : chaque nouvelle feuille le reprend. Le modèle **Cartouche société** (`CARTOUCHE`) offre une case de logo à gauche, le titre, le repère, trois lignes d’adresse, la référence, l’échelle, la date, la feuille et l’indice.',
+    cmds: ['MISEENPAGE', 'CARTOUCHE'],
   },
   {
     id: 'onglets',
