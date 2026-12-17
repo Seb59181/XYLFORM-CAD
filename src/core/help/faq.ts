@@ -480,6 +480,13 @@ export const FAQ: FaqEntry[] = [
     cmds: ['HACHURES'],
   },
   {
+    id: 'assistant-ia',
+    title: 'Demander à un assistant IA (option)',
+    q: ['assistant ia', 'intelligence artificielle', 'demander a l ia', 'cle api', 'aide avec ia', 'poser une question libre', 'je ne trouve pas la commande'],
+    a: 'Dans l’aide (`AIDE`), sous la question, **Demander à l’IA** envoie votre question à un service d’IA et affiche sa réponse avec des boutons pour lancer les commandes citées. C’est facultatif : **Configurer l’assistant** demande votre propre clé d’accès (et le modèle). La clé reste sur cet ordinateur, jamais dans un dessin. Seuls votre question, la liste des commandes du logiciel et quelques fiches d’aide sont envoyées, **rien de votre dessin**. Une réponse d’IA peut se tromper : vérifiez-la. **Effacer la clé** retire l’assistant.',
+    cmds: ['AIDE', 'QUESTION'],
+  },
+  {
     id: 'onglets',
     title: 'Travailler sur plusieurs dessins',
     q: ['ouvrir plusieurs dessins', 'onglets de dessin', 'plusieurs vues en meme temps', 'fenetres de vue'],

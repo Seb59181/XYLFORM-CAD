@@ -4985,3 +4985,9 @@ code {
   fill: #d2691e;
   stroke: none;
 }
+
+/* Assistant d'aide par IA (option) */
+.help-ai { margin: 6px 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.help-ai-bar { display: flex; align-items: center; gap: 10px; }
+.help-ai-config { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border, #3a4452); border-radius: 6px; }
+.help-ai-note { margin: 0; font-size: 12px; opacity: 0.8; }
