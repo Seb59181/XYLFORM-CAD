@@ -17,6 +17,7 @@ import { useApp } from './context';
 import { desktop } from '../io/desktop';
 import { APP_VERSION } from '../app/changelog';
 import { askHelp, SHORTCUTS, SYNTAX, type HelpAnswer } from '../app/help';
+import { AI_DEFAULT_MODEL, askAi, readAiConfig, writeAiConfig, type AiAnswer } from '../app/aiHelp';
 
 let modalOpen = false;
 /** Vrai quand une boîte de dialogue ou un menu capte le clavier. */
@@ -825,6 +826,91 @@ function AnswerCard({ a, onRun }: { a: HelpAnswer; onRun: (cmd: string) => void 
   );
 }
 
+/** Assistant d'aide par IA (option) : clé personnelle gardée sur ce poste, la question et la liste des commandes sont seules envoyées. */
+function AiAssistant({ question, onRun }: { question: string; onRun: (cmd: string) => void }) {
+  const app = useApp();
+  const [cfg, setCfg] = useState(() => readAiConfig());
+  const [editing, setEditing] = useState(false);
+  const [key, setKey] = useState(cfg?.key ?? '');
+  const [model, setModel] = useState(cfg?.model ?? AI_DEFAULT_MODEL);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [ans, setAns] = useState<AiAnswer | null>(null);
+  const ask = async () => {
+    if (!cfg) return setEditing(true);
+    setBusy(true), setErr(''), setAns(null);
+    try {
+      setAns(await askAi(app.registry, question, cfg));
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="help-ai">
+      <div className="help-ai-bar">
+        <button className="btn" disabled={busy || !question.trim()} onClick={ask} title="Envoie votre question (et la liste des commandes, pas votre dessin) au service d’IA avec votre clé">
+          {busy ? 'Réflexion…' : '✦ Demander à l’IA'}
+        </button>
+        <button className="help-answer-link" onClick={() => setEditing(!editing)}>
+          {cfg ? 'Réglages de l’assistant' : 'Configurer l’assistant'}
+        </button>
+      </div>
+      {editing && (
+        <div className="help-ai-config">
+          <p className="help-ai-note">Option facultative. Collez votre clé d’accès au service d’IA : elle reste sur cet ordinateur (jamais dans un dessin). Seules votre question, la liste des commandes et quelques fiches d’aide sont envoyées.</p>
+          <input className="modal-input" type="password" placeholder="Clé d’accès" value={key} onChange={(e) => setKey(e.target.value)} />
+          <input className="modal-input" placeholder="Modèle" value={model} onChange={(e) => setModel(e.target.value)} />
+          <div className="help-answer-actions">
+            <button
+              className="btn primary"
+              onClick={() => {
+                writeAiConfig(key.trim() ? { key, model } : null);
+                setCfg(readAiConfig());
+                setEditing(false);
+              }}
+            >
+              Enregistrer
+            </button>
+            {cfg && (
+              <button
+                className="btn"
+                onClick={() => {
+                  writeAiConfig(null);
+                  setCfg(null), setKey(''), setAns(null);
+                  setEditing(false);
+                }}
+              >
+                Effacer la clé
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {err && <div className="help-answer-unsure">{err}</div>}
+      {ans && (
+        <div className="help-answer-card">
+          <div className="help-answer-title">Réponse de l’assistant</div>
+          <div className="help-answer-source">Générée par une IA : vérifiez avant d’agir</div>
+          <div className="help-answer-text">
+            <RichText text={ans.text} onRun={onRun} />
+          </div>
+          {ans.cmds.length > 0 && (
+            <div className="help-answer-actions">
+              {ans.cmds.map((c, i) => (
+                <button key={c} className={`btn${i === 0 ? ' primary' : ''}`} onClick={() => onRun(c)}>
+                  ▶ {c}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HelpDialog({ question, onClose }: { question?: string; onClose: () => void }) {
   const app = useApp();
   const [filter, setFilter] = useState(question ?? '');
@@ -870,6 +956,7 @@ function HelpDialog({ question, onClose }: { question?: string; onClose: () => v
               }
             }}
           />
+          {result && <AiAssistant question={query} onRun={run} />}
           {result && (
             <div className="help-answer">
               {main ? (

@@ -5,6 +5,23 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.24.0 — 17 décembre 2026
+
+Xylform CAD 1.24.0 : un assistant d'aide par IA, en option.
+
+### Nouveautés
+
+- **Assistant d'aide par IA (facultatif)** : dans l'aide, « Demander à l'IA » répond à une question
+  libre et propose des boutons pour lancer les commandes citées (seules les commandes qui existent
+  vraiment sont proposées). « Configurer l'assistant » demande votre propre clé d'accès et le
+  modèle ; la clé reste sur cet ordinateur, hors des dessins. Seuls la question, la liste des
+  commandes et quelques fiches d'aide sont envoyées : rien du dessin. Messages clairs en cas de clé
+  refusée, de quota atteint, de modèle inconnu ou de réseau coupé. Sans clé, l'aide fonctionne
+  comme avant.
+- Aide par questions : fiche « Demander à un assistant IA (option) ».
+
+---
+
 ## 1.23.0 — 17 décembre 2026
 
 Xylform CAD 1.23.0 : coter d'un coup, et hachurer en bois, béton, isolant…
