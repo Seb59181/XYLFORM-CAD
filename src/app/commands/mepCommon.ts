@@ -8,6 +8,7 @@ import type { Entity, NewEntity } from '../../core/document/Document';
 import { centroid, inside, openingSpan, roomLabel, signedArea, wallAt, wallGeometry, wallOutline } from '../../core/mep/building';
 import type { DeviceInput } from '../../core/mep/elec';
 import type { OpeningInput, RoomInput, WallInput } from '../../core/mep/heatloss';
+import type { DuctInput } from '../../core/mep/ducts';
 import type { PipeInput } from '../../core/mep/pipes';
 import { MEP_MODULE, type DeviceInfo, type MepInfo, type OpeningInfo, type RoomInfo, type TrayInfo, type WallInfo } from '../../core/mep/types';
 import { MM_PER_UNIT, type LengthUnit } from '../../io/exporters/PrintPreparation';
@@ -42,6 +43,10 @@ export const LAYERS = {
   trays: ['Électricité-Chemins', '#e2a847'],
   schema: ['Électricité-Schémas', '#d0d7de'],
   model: ['Métier-3D', '#8fa3b8'],
+  ductFittings: ['Ventilation-Raccords', '#56ccf2'],
+  clashes: ['Métier-Conflits', '#ff5252'],
+  reservations: ['Métier-Réservations', '#ffb74d'],
+  diagrams: ['Métier-Schémas', '#d0d7de'],
 } as const;
 
 /** Calque créé au besoin (nom, couleur). */
@@ -58,6 +63,7 @@ export function mepObjects(app: AppHost, all = app.visible()) {
   const openings: { e: Poly; info: OpeningInfo }[] = [];
   const rooms: (RoomInput & { e: Poly })[] = [];
   const pipes: (PipeInput & { e: Poly })[] = [];
+  const ducts: (DuctInput & { e: Poly })[] = [];
   const devices: (DeviceInput & { e: Poly | Insert })[] = [];
   const trays: { e: Poly; info: TrayInfo }[] = [];
   for (const e of all) {
@@ -73,10 +79,11 @@ export function mepObjects(app: AppHost, all = app.visible()) {
     } else if (m.kind === 'opening') openings.push({ e, info: m });
     else if (m.kind === 'room') rooms.push({ handle: e.handle, points: e.points, info: m, e });
     else if (m.kind === 'pipe') pipes.push({ handle: e.handle, points: e.points, info: m, e });
+    else if (m.kind === 'duct') ducts.push({ handle: e.handle, points: e.points, info: m, e });
     else if (m.kind === 'device') devices.push({ handle: e.handle, at: symbolCenter(e.points), info: m, e });
     else if (m.kind === 'tray') trays.push({ e, info: m });
   }
-  return { walls, openings, rooms, pipes, devices, trays };
+  return { walls, openings, rooms, pipes, ducts, devices, trays };
 }
 
 /** Centre de la boîte englobante d'un symbole. */

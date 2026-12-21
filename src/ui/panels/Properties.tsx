@@ -15,6 +15,8 @@ import { useHost } from '../context';
 import { HistoryRows } from './History';
 import { IFC_CLASSES, type IfcClass } from '../../core/bim';
 import { applyMepFields, MEP_TITLES, mepFields } from '../../app/commands/mep';
+import { dynFields, setDynParams } from '../../app/commands/dynblocks';
+import { dynFamily, dynSummary } from '../../core/dynblocks';
 import { OPENING_LABELS } from '../../core/mep/building';
 import { MATERIALS } from '../../core/materials';
 import { ANNOT_SCALES, scaleChoice } from '../../app/commands/dimensions';
@@ -376,9 +378,9 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
       const def = app.doc.underlays[e.ref];
       return (
         <>
-          <Row label="Fond de plan">
+          <Row label={e.dyn ? 'Bloc dynamique' : 'Fond de plan'}>
             <span className="pp-ro" title={def?.path ?? def?.fileName}>
-              {def ? `${def.name} (${def.kind.toUpperCase()}${def.loaded ? '' : ', déchargé'})` : 'Définition absente'}
+              {e.dyn ? dynSummary(e.dyn) : def ? `${def.name} (${def.kind.toUpperCase()}${def.loaded ? '' : ', déchargé'})` : 'Définition absente'}
             </span>
           </Row>
           <PointRows label="Insertion" p={e.position} set={(position) => set({ position })} />
@@ -753,6 +755,32 @@ function MepRows({ app, e }: { app: AppHost; e: Entity }) {
   );
 }
 
+/** Paramètres d'un bloc dynamique (largeur, hauteur, variantes), appliqués en direct. */
+function DynRows({ app, e }: { app: AppHost; e: Entity }) {
+  const fields = dynFields(e);
+  if (!fields) return null;
+  const commit = (key: string, v: unknown) => setDynParams(app, e.handle, { [key]: v as number | string });
+  return (
+    <>
+      {fields.map((f) => (
+        <Row key={f.key} label={f.label}>
+          {f.type === 'select' ? (
+            <select className="pp-input" value={String(f.value)} onChange={(ev) => commit(f.key, ev.target.value)}>
+              {f.options!.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <NumInput value={Number(f.value)} onCommit={(v) => commit(f.key, v)} />
+          )}
+        </Row>
+      ))}
+    </>
+  );
+}
+
 export function PropertiesPanel() {
   const app = useHost(['selection', 'doc', 'settings']);
   const doc = app.doc;
@@ -838,6 +866,11 @@ export function PropertiesPanel() {
       {shown.length === 1 && !!app.settings.metier && first.mep && mepFields(app, first) && (
         <Section title={`Métier — ${first.mep.kind === 'opening' ? OPENING_LABELS[first.mep.type] : MEP_TITLES[first.mep.kind]}`}>
           <MepRows app={app} e={first} />
+        </Section>
+      )}
+      {shown.length === 1 && first.type === 'UNDERLAY' && first.dyn && (
+        <Section title={`Bloc dynamique — ${dynFamily(first.dyn.family)?.label ?? first.dyn.family}`}>
+          <DynRows app={app} e={first} />
         </Section>
       )}
       {shown.length === 1 && first.type === '3DSOLID' && first.history && (

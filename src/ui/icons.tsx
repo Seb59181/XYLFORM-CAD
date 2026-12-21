@@ -1952,6 +1952,72 @@ export const ICONS: Record<string, JSX.Element> = {
       {label('W', 13, 25, 9, '#fff')}
     </>
   ),
+  'mep-duct': (
+    <>
+      <path d="M3 8h17v17" stroke="#2d9cdb" strokeWidth={7} strokeLinecap="butt" strokeLinejoin="miter" fill="none" />
+      <path d="M3 8h17v17" stroke="#bfe3f7" strokeWidth={1.2} fill="none" />
+      <path d="M26 6l3 2-3 2" stroke={A} />
+    </>
+  ),
+  'mep-sizing': (
+    <>
+      <circle cx={11} cy={16} r={8} stroke="#2f80ed" strokeWidth={2.5} fill="none" />
+      <path d="M5 16h12M15 14l2 2-2 2M7 14l-2 2 2 2" stroke={A} />
+      {label('Δp', 24, 25, 8)}
+    </>
+  ),
+  'mep-emitter': (
+    <>
+      <rect x={4} y={8} width={24} height={16} rx={1.5} fill="#2b323c" stroke="#e8743b" />
+      <path d="M9 8v16M14 8v16M19 8v16M24 8v16" stroke="#e8743b" />
+      <path d="M8 5c1-1 1-2 0-3M16 5c1-1 1-2 0-3M24 5c1-1 1-2 0-3" stroke={A} />
+    </>
+  ),
+  'mep-clash': (
+    <>
+      <path d="M2 12h28" stroke="#2f80ed" strokeWidth={4} />
+      <path d="M12 2v28" stroke="#f2994a" strokeWidth={4} />
+      <circle cx={12} cy={12} r={6} stroke="#ff5252" strokeWidth={2} fill="none" />
+    </>
+  ),
+  'mep-dqe': (
+    <>
+      <path d="M6 4h20v24H6z" fill="#2b323c" />
+      <path d="M6 10h20M6 16h20M6 22h20M14 4v24" />
+      {label('€', 22, 26, 9, '#7bd389')}
+    </>
+  ),
+  'mep-diagram': (
+    <>
+      <rect x={3} y={12} width={8} height={8} fill={F3} />
+      <path d="M11 14h6v-6h8M11 18h6v6h8" stroke="#e8743b" />
+      <rect x={24} y={5} width={5} height={6} fill="none" />
+      <rect x={24} y={21} width={5} height={6} fill="none" />
+    </>
+  ),
+  'mep-note': (
+    <>
+      <path d="M7 3h13l6 6v20H7z" fill="#2b323c" />
+      <path d="M20 3v6h6" />
+      <path d="M10 14h12M10 18h12M10 22h8" stroke={A} />
+      {label('PDF', 16, 11, 6, '#ff8a80')}
+    </>
+  ),
+  'dynblock': (
+    <>
+      <path d="M5 8v18M22 8v18" />
+      <path d="M5 26a17 17 0 0 1 17-17" stroke={A} strokeDasharray="2 2" fill="none" />
+      <path d="M5 9h17" stroke={A} strokeWidth={2} />
+      <path d="M24 4l4 4-4 4M2 30h28" stroke="#7bd389" />
+    </>
+  ),
+  'revisions': (
+    <>
+      <rect x={3} y={5} width={26} height={22} fill="#2b323c" />
+      <path d="M3 11h26M3 17h26M3 23h26M9 5v22" />
+      {label('B', 6, 15, 7, '#f2c94c')}
+    </>
+  ),
   'mep-pipe': (
     <>
       <path d="M3 9h16a5 5 0 0 1 5 5v15" stroke="#2f80ed" strokeWidth={5} strokeLinecap="butt" />

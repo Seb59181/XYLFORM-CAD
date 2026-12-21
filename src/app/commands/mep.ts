@@ -10,7 +10,8 @@ import { DEVICES, DEVICE_TYPES } from '../../core/mep/elec';
 import { CEILING_B, DEFAULT_CLIMATE, FLOOR_B, heatLoss, lossSummary, type Climate } from '../../core/mep/heatloss';
 import { MATERIALS_TH, OPENING_U, PAROIS, resistance, uValue, type Paroi } from '../../core/mep/parois';
 import { applySlope, countFittings, detectFittings, NETWORKS, PIPE_SERIES, pathLength, sizeLabel } from '../../core/mep/pipes';
-import type { CeilingType, FloorType, MepInfo, OpeningInfo, OpeningType, RoomInfo, WallInfo, WallSide } from '../../core/mep/types';
+import { countDuctFittings, detectDuctFittings, DUCT_NETWORK_IDS, DUCT_NETWORKS, ductLayer, sectionLabel } from '../../core/mep/ducts';
+import type { CeilingType, FloorType, MepInfo, PipeInfo, OpeningInfo, OpeningType, RoomInfo, WallInfo, WallSide } from '../../core/mep/types';
 import { detectBoundary } from '../../core/entities/edit';
 import { fitColumns, tableToCsv, type TableData } from '../../core/tables';
 import { baseName, saveFile } from '../../io/fileAccess';
@@ -476,9 +477,19 @@ export function mepFields(app: AppHost, e: Entity): FormField[] | null {
       { key: 'material', label: 'Matériau', type: 'select', value: m.material, options: Object.entries(PIPE_SERIES).map(([k, s]) => ({ value: k, label: s.label })) },
       { key: 'size', label: 'Diamètre ext. × épaisseur (mm)', type: 'select', value: sizeLabel(m.de, m.ep), options: (series?.sizes ?? [[m.de, m.ep]]).map(([d, t]) => ({ value: sizeLabel(d, t), label: sizeLabel(d, t) })) },
       { key: 'slope', label: 'Pente (%)', type: 'number', value: m.slope, min: 0, max: 20, step: 0.5 },
+      { key: 'flow', label: 'Débit de calcul (l/h)', type: 'number', value: m.flow ?? 0, min: 0, step: 10 },
       { key: 'length', label: 'Longueur (m), lecture seule', type: 'text', value: fr(pathLength(e.type === 'POLYLINE' ? e.points : []) * toM(app)) },
     ];
   }
+  if (m.kind === 'duct')
+    return [
+      { key: 'network', label: 'Réseau', type: 'select', value: m.network, options: DUCT_NETWORK_IDS.map((n) => ({ value: n, label: DUCT_NETWORKS[n].label })) },
+      { key: 'shape', label: 'Section', type: 'select', value: m.shape, options: [{ value: 'round', label: 'Ronde' }, { value: 'rect', label: 'Rectangulaire' }] },
+      { key: 'w', label: m.shape === 'round' ? 'Diamètre (mm)' : 'Largeur (mm)', type: 'number', value: m.w, min: 50, step: m.shape === 'round' ? 5 : 50 },
+      ...(m.shape === 'rect' ? [{ key: 'h', label: 'Hauteur (mm)', type: 'number' as const, value: m.h, min: 50, step: 50 }] : []),
+      { key: 'flow', label: 'Débit d’air (m³/h)', type: 'number', value: m.flow ?? 0, min: 0, step: 5 },
+      { key: 'length', label: 'Longueur (m), lecture seule', type: 'text', value: fr(pathLength(e.type === 'POLYLINE' ? e.points : []) * toM(app)) },
+    ];
   if (m.kind === 'tray' && e.type === 'POLYLINE') {
     const ax = ribbonAxis(e.points);
     return [
@@ -533,9 +544,20 @@ export function applyMepFields(app: AppHost, e: Entity, v: Record<string, unknow
       const fit = de && sizes.some(([d, t]) => d === de && t === ep) ? [de, ep!] : (sizes.find(([d]) => d >= m.de) ?? sizes[sizes.length - 1] ?? [m.de, m.ep]);
       const network = v.network as typeof m.network;
       const slope = Math.max(0, Number(v.slope) || 0);
-      const info = { ...m, network, material, de: fit[0]!, ep: fit[1]!, slope };
+      const flow = Math.max(0, Number(v.flow) || 0);
+      const info: PipeInfo = { ...m, network, material, de: fit[0]!, ep: fit[1]!, slope, flow };
+      if (!flow) delete info.flow;
       const pts = slope !== m.slope ? applySlope(e.points, slope) : e.points;
       app.doc.replaceEntity(e.handle, { mep: info, points: pts, ...(network !== m.network ? { layer: app.doc.addLayer(`Plomberie-${network}`, NETWORKS[network].color) } : {}) } as Partial<NewEntity>);
+    } else if (m.kind === 'duct') {
+      const shape = v.shape === 'rect' ? 'rect' : 'round';
+      const w = Math.max(20, Number(v.w) || m.w);
+      const h = shape === 'round' ? w : Math.max(20, Number(v.h ?? m.h) || m.h);
+      const flow = Math.max(0, Number(v.flow) || 0);
+      const network = (v.network ?? m.network) as typeof m.network;
+      const info = { ...m, network, shape, w, h, flow } as typeof m;
+      if (!flow) delete info.flow;
+      app.doc.replaceEntity(e.handle, { mep: info, ...(network !== m.network ? { layer: app.doc.addLayer(ductLayer(network), DUCT_NETWORKS[network].color) } : {}) } as Partial<NewEntity>);
     } else if (m.kind === 'tray') {
       const ax = ribbonAxis(e.points);
       const w = fromMm(app, Number(v.width) || 0);
@@ -544,7 +566,7 @@ export function applyMepFields(app: AppHost, e: Entity, v: Record<string, unknow
   });
 }
 
-export const MEP_TITLES: Record<MepInfo['kind'], string> = { wall: 'Mur', opening: 'Ouverture', room: 'Pièce', label: 'Étiquette', pipe: 'Tuyau', tray: 'Chemin de câbles', device: 'Appareil électrique', model3d: 'Volume de la maquette' };
+export const MEP_TITLES: Record<MepInfo['kind'], string> = { wall: 'Mur', opening: 'Ouverture', room: 'Pièce', label: 'Étiquette', pipe: 'Tuyau', duct: 'Gaine de ventilation', tray: 'Chemin de câbles', device: 'Appareil électrique', model3d: 'Volume de la maquette' };
 
 /** Ouvre le formulaire des données métier d'un objet ; vrai si modifié. */
 export async function editMep(app: AppHost, e: Entity): Promise<boolean> {
@@ -597,6 +619,10 @@ export function takeoff(app: AppHost): string[][] {
   for (const [key, L] of [...pipeLen].sort()) rows.push(['Plomberie, chauffage', key, fr(L), 'm']);
   const tol = Math.max(fromMm(app, 5), 1e-6);
   for (const [key, n] of [...countFittings(detectFittings(o.pipes, tol))].sort()) rows.push(['Raccords', key, String(n), 'u']);
+  const ductLen = new Map<string, number>();
+  for (const d of o.ducts) add(ductLen, `Gaine ${DUCT_NETWORKS[d.info.network].label.toLowerCase()} ${d.info.shape === 'round' ? 'ronde' : 'rectangulaire'} ${sectionLabel(d.info)}`, pathLength(d.points) * k);
+  for (const [key, L] of [...ductLen].sort()) rows.push(['Ventilation', key, fr(L), 'm']);
+  for (const [key, n] of [...countDuctFittings(detectDuctFittings(o.ducts, tol))].sort()) rows.push(['Ventilation', `Raccord ${key}`, String(n), 'u']);
   const trayLen = new Map<string, number>();
   for (const t of o.trays) {
     const ax = ribbonAxis(t.e.points);

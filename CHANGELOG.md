@@ -5,6 +5,62 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.25.0 — 21 décembre 2026
+
+Xylform CAD 1.25.0 : la ventilation, les calculs de réseaux et les livrables du module métier ; blocs dynamiques et indices de révision ; une notice complète.
+
+### Nouveautés — module métier
+
+- **Gaines de ventilation 3D** (`GAINE`) : rondes (Ø80 à Ø630) ou rectangulaires, réseaux soufflage,
+  reprise, extraction, air neuf et rejet, hauteur d'axe en faux plafond, piquage en partant d'une
+  gaine existante, montées et descentes verticales. `RACCORDS` trouve leurs coudes, tés,
+  réductions et transitions rond / rectangulaire ; `MAQUETTE3D` les montre en volume (coudes
+  fermés, réductions et transitions modélisées) ; `METRES` compte longueurs et raccords.
+- **Dimensionnement des réseaux** (`DIMENSIONNER`) : débit saisi, calculé d'après la puissance
+  (chauffage) ou d'après les points de puisage desservis (eau sanitaire, simultanéité) ; vitesse,
+  pertes de charge linéaires et singulières, diamètre ou section conseillés, application en un clic ;
+  capacité des évacuations selon leur pente ; tableau ou CSV.
+- **Émetteurs de chauffage** (`EMETTEURS`) : radiateurs à panneaux (type, hauteur, longueur) ou
+  plancher chauffant (pas de pose, température de surface, longueur de tube, boucles) choisis
+  d'après les déperditions de chaque pièce et le régime d'eau ; débits d'eau ; étiquettes des pièces.
+- **Détection des conflits** (`CONFLITS`) : réseaux trop proches, réseau dans un mur, contre une
+  poutre ou un poteau ; les traversées de murs donnent les **réservations** à prévoir (diamètre) ;
+  repérage sur le plan et tableau.
+- **Devis quantitatif estimatif** (`DQE`) : à partir du métré, lots numérotés, prix unitaires gardés
+  sur le poste, TVA ; **classeur tableur .xlsx** à formules (les totaux suivent les prix saisis dans
+  le tableur), CSV ou tableau dans le dessin.
+- **Schémas de principe** (`SCHEMAPRINCIPE`) du chauffage (générateur, collecteur, émetteurs,
+  puissances, débits) et de la ventilation (caisson, bouches, débits), dessinés dans le plan.
+- **Note de calcul PDF** (`NOTECALCUL`) : hypothèses, déperditions par pièce et par paroi,
+  émetteurs, dimensionnement, électricité, conflits et réservations, schémas de principe, métré ;
+  pages A4 numérotées, parties au choix.
+- Propriétés métier : débit de calcul des tuyaux, réseau, section et débit des gaines.
+
+### Nouveautés — dessin
+
+- **Blocs dynamiques** (`BLOCDYN`, `MODIFDYN`) : porte (largeur, sens, poussant / tirant, un ou deux
+  vantaux), fenêtre (vantaux, coulissant, fixe), table et chaises, lit, radiateur, escalier droit,
+  bouche de ventilation. Les dimensions et variantes se changent à tout moment dans la palette
+  Propriétés, par double-clic ou pour plusieurs copies à la fois.
+- **Tableau des indices de révision** (`INDICES`) au-dessus du cartouche des présentations : indice
+  suivant proposé (A, B, C…), date, modification, auteur ; le champ INDICE du cartouche suit ;
+  les fenêtres de la feuille se décalent pour lui laisser la place.
+
+### Notice
+
+- **Notice d'utilisation complète** (`docs/NOTICE.md`) : 18 chapitres, du premier trait au dossier
+  d'exécution, raccourcis, dépannage, et index de toutes les commandes (tenu à jour par les tests).
+  Elle alimente aussi l'aide `F1`.
+- Aide par questions : fiches sur les gaines, le dimensionnement, les émetteurs, les conflits, le
+  DQE, les notes de calcul, les blocs dynamiques et les indices de révision.
+
+### Contrôle
+
+- Contrôle complet de la 1.24.0 avant ces ajouts (compilation, 470 tests, 112 tests du noyau 3D,
+  construction, essai réel dans le navigateur) : aucun défaut relevé.
+
+---
+
 ## 1.24.0 — 17 décembre 2026
 
 Xylform CAD 1.24.0 : un assistant d'aide par IA, en option.

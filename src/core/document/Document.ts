@@ -6,6 +6,7 @@
  * du journal ne copie donc que des références (les maillages et les formes B-rep, conservées
  * dans le worker du noyau, ne sont jamais dupliqués).
  */
+import type { DynRef } from '../dynblocks';
 import { sanitizeFrame, type NamedUcs, type UcsFrame } from '../ucs';
 import type { PlotStyle } from '../plotStyles';
 import { planDrawOrder, type DrawOrderMove } from '../drawOrder';
@@ -172,7 +173,7 @@ export type Entity =
    * valeurs des attributs de cette copie (par étiquette).
    * `bounds` recopie l'emprise locale de la définition (cadre, désignation, zoom).
    */
-  | (EntityBase & { type: 'UNDERLAY'; ref: string; position: Vec3; scale: number; rotation: number; mirrored?: boolean; bounds: Bounds; attrs?: Record<string, string> });
+  | (EntityBase & { type: 'UNDERLAY'; ref: string; position: Vec3; scale: number; rotation: number; mirrored?: boolean; bounds: Bounds; attrs?: Record<string, string>; dyn?: DynRef });
 
 /** Définition d'attribut de bloc (ATTDEF). */
 export interface AttrDef {
@@ -387,6 +388,16 @@ export interface PrintLayout {
   titleOnSheet?: boolean;
   /** Images posées sur la feuille (logo du cartouche…), sous le cadre et les objets de la feuille. */
   images?: SheetImage[];
+  /** Indices de révision (du plus ancien au plus récent), tracés en tableau au-dessus du cartouche. */
+  revisions?: Revision[];
+}
+
+/** Indice de révision d'une feuille : indice (A, B…), date, objet de la modification, auteur. */
+export interface Revision {
+  index: string;
+  date: string;
+  description: string;
+  author?: string;
 }
 
 /**
@@ -473,6 +484,8 @@ export interface UnderlayDef {
   units?: number;
   /** Date de chargement (ms). */
   loadedAt: number;
+  /** Bloc dynamique : définition générée pour une famille (voir core/dynblocks), masquée des listes de blocs. */
+  dyn?: string;
 }
 
 export type EntityType = Entity['type'];
