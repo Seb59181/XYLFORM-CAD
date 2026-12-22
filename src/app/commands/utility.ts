@@ -9,6 +9,7 @@ import { arcSweep, curvePoints, entityArea, entityBBox, entityLabel, entityLengt
 import { add, angleXY, dist, sub, translation } from '../../core/math/affine';
 import type { StandardView } from '../../render/CadViewport';
 import type { AppHost, VisualStyle } from '../AppHost';
+import type { RenderEnvironment } from '../../core/render';
 import { cmd, DEG, fmt, fmtPt, getKeyword, getPoint, getPointOrKeyword, getString, isBody, kw, pickEntity, pickRequired, selectObjects } from './helpers';
 
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
@@ -100,11 +101,37 @@ function applyScene(app: AppHost, v: NamedView): void {
   }
 }
 
+/** Ambiance (soleil, brouillard) d'une scène, ou null si elle n'en a pas ou qu'elle est déjà en place. */
+function sceneEnv(app: AppHost, v: NamedView): RenderEnvironment | null {
+  if (!v.sun && !v.fog) return null;
+  const env = { ...app.doc.renderEnv, ...(v.sun ? { sun: v.sun } : {}), ...(v.fog ? { fog: v.fog } : {}) };
+  return JSON.stringify(env.sun) === JSON.stringify(app.doc.renderEnv.sun) && JSON.stringify(env.fog) === JSON.stringify(app.doc.renderEnv.fog) ? null : env;
+}
+
+/**
+ * Pendant une transition : l'heure du soleil glisse de l'ancienne à la nouvelle (les ombres
+ * tournent avec la caméra), sur le chemin le plus court dans la journée.
+ */
+function sunStepper(app: AppHost, env: RenderEnvironment): ((e: number) => void) | undefined {
+  const a = app.doc.renderEnv.sun, b = env.sun;
+  if (!a || !b || !b.enabled) return undefined;
+  const from = a.enabled ? a.minutes : b.minutes;
+  let d = b.minutes - from;
+  if (d > 720) d -= 1440;
+  if (d < -720) d += 1440;
+  return (e) => {
+    const m = (((from + d * e) % 1440) + 1440) % 1440;
+    app.viewport?.previewRender({ lights: app.doc.lights, env: { ...env, sun: { ...b, minutes: Math.round(m) } } });
+  };
+}
+
 /** Rappelle une vue nommée (cadrage, projection, style visuel, calques et coupe d'une scène). */
 export function restoreNamedView(app: AppHost, name: string): boolean {
   const v = app.doc.namedView(name);
   if (!v || !app.viewport) return false;
   applyScene(app, v);
+  const env = sceneEnv(app, v);
+  if (env) app.doc.setSceneRender(env);
   app.viewport.setViewState(v.view);
   return true;
 }
@@ -114,8 +141,17 @@ export async function transitionToNamedView(app: AppHost, name: string, ms: numb
   const v = app.doc.namedView(name);
   if (!v || !app.viewport) return false;
   applyScene(app, v);
+  const env = sceneEnv(app, v);
+  const step = env ? sunStepper(app, env) : undefined;
   // la transition peut être interrompue (clic, autre vue) : on n'attend pas plus que prévu
-  await Promise.race([app.viewport.transitionTo(v.view, ms), new Promise((r) => setTimeout(r, ms + 300))]);
+  try {
+    await Promise.race([app.viewport.transitionTo(v.view, ms, step), new Promise((r) => setTimeout(r, ms + 300))]);
+  } finally {
+    if (env) {
+      app.doc.setSceneRender(env);
+      app.viewport?.previewRender(null);
+    }
+  }
   return true;
 }
 
@@ -129,6 +165,8 @@ export function saveNamedView(app: AppHost, name: string): boolean {
     workspace: app.settings.workspace,
     layersOn: app.doc.layers.filter((l) => l.visible).map((l) => l.name),
     section: app.doc.activeSection,
+    ...(app.doc.renderEnv.sun ? { sun: app.doc.renderEnv.sun } : {}),
+    ...(app.doc.renderEnv.fog ? { fog: app.doc.renderEnv.fog } : {}),
   });
   return true;
 }

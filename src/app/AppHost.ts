@@ -151,6 +151,8 @@ export interface Settings {
   appearance: Appearance;
   /** Réglages des arêtes par style (ARETES) : Réaliste, Ombré, Croquis. */
   edgeStyles?: Partial<Record<EdgeStyleKey, Partial<EdgeStyle>>>;
+  /** Onglets de scènes en haut de la vue 3D (vues nommées), affichés par défaut. */
+  sceneTabs?: boolean;
   /** Menu sur mesure dans la barre de menus (vide = masqué). */
   customMenu: { label: string; items: string[] };
 }
@@ -318,7 +320,7 @@ export interface ViewportApi {
   getViewState(): ViewState;
   setViewState(v: ViewState): void;
   /** Transition animée vers un cadrage (mode Présentation). */
-  transitionTo(v: ViewState, ms?: number): Promise<void>;
+  transitionTo(v: ViewState, ms?: number, onStep?: (e: number) => void): Promise<void>;
   /** Zone du viewport (plein écran de la présentation) et canevas WebGL (vidéo, GIF). */
   readonly container: HTMLElement;
   readonly canvas: HTMLCanvasElement;

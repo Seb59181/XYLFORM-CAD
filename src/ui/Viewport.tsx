@@ -6,7 +6,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Interaction } from '../app/Interaction';
 import { SKETCH_PAPER } from '../core/edgeStyle';
-import { restoreNamedView, saveNamedView, STYLE_LABEL, VIEW_LABEL } from '../app/commands/utility';
+import { restoreNamedView, saveNamedView, STYLE_LABEL, transitionToNamedView, VIEW_LABEL } from '../app/commands/utility';
 import { openDroppedFile } from '../app/commands/files';
 import { requestPlacement } from '../app/commands/biblio';
 import { BIBLIO_DRAG, defaultSettings, resolveFavorite, type BiblioDrag } from '../app/biblio';
@@ -154,7 +154,7 @@ export function Viewport() {
         vp.setViewState(v);
         detectView();
       },
-      transitionTo: (v, ms) => vp.transitionTo(v, ms).then(detectView),
+      transitionTo: (v, ms, onStep) => vp.transitionTo(v, ms, onStep).then(detectView),
       container: vp.container,
       canvas: vp.canvas,
       renderFrame: () => vp.renderFrame(),
@@ -248,6 +248,7 @@ export function Viewport() {
       <div className={`viewport ${drag ? 'drop' : ''} ${aux.length ? 'active-pane' : ''}`} ref={ref} style={{ gridArea: 'main' }}>
         {ready && <Overlay />}
         {ready && <ViewportControls viewName={viewName} />}
+        {ready && ws === '3d' && <SceneTabs />}
         {vpObj && ws === '3d' && <NavCube vp={vpObj} onViewChanged={() => detectRef.current()} />}
         {ready && <NavBar />}
         {ready && <DynamicInput />}
@@ -452,6 +453,60 @@ function DynamicInput() {
   );
 }
 
+/**
+ * Onglets de scènes en haut de la vue 3D : un clic rappelle la scène avec une transition animée
+ * (caméra, style, calques, coupe, heure du soleil et brouillard) ; clic droit : mettre à jour,
+ * renommer, supprimer ; « + » enregistre la vue courante comme nouvelle scène.
+ */
+function SceneTabs() {
+  const app = useHost(['settings', 'doc']);
+  const [current, setCurrent] = useState<string | null>(null);
+  const views = app.doc.namedViews;
+  if (app.settings.sceneTabs === false || !views.length) return null;
+  const go = (name: string) => {
+    setCurrent(name);
+    void transitionToNamedView(app, name, 1100);
+  };
+  const add = () => {
+    let i = views.length + 1;
+    while (app.doc.namedView(`Scène ${i}`)) i++;
+    void app.ui.prompt('Nouvelle scène', `Scène ${i}`, 'Nom de la scène').then((n) => {
+      if (n && saveNamedView(app, n)) setCurrent(n.trim());
+    });
+  };
+  const menu = (e: React.MouseEvent, name: string) => {
+    e.preventDefault();
+    app.ui.contextMenu(e.clientX, e.clientY, [
+      { label: 'Mettre à jour avec la vue actuelle', action: () => saveNamedView(app, name) && app.ui.toast(`Scène « ${name} » mise à jour.`) },
+      {
+        label: 'Renommer…',
+        action: () =>
+          void app.ui.prompt('Renommer la scène', name, 'Nom').then((n) => {
+            const v = app.doc.namedView(name);
+            if (!n || !v || n.trim() === name) return;
+            app.doc.deleteNamedView(name);
+            app.doc.putNamedView({ ...v, name: n.trim() });
+          }),
+      },
+      { label: 'Supprimer', action: () => app.doc.deleteNamedView(name) },
+      { separator: true, label: '' },
+      { label: 'Masquer les onglets de scènes', action: () => app.set('sceneTabs', false) },
+    ]);
+  };
+  return (
+    <div className={`scene-tabs ${lightBackground(app) ? 'on-light' : ''}`} onMouseDown={(e) => e.stopPropagation()}>
+      {views.map((v) => (
+        <button key={v.name} className={v.name === current ? 'on' : ''} onClick={() => go(v.name)} onContextMenu={(e) => menu(e, v.name)} title="Clic : aller à la scène (transition animée) — clic droit : mettre à jour, renommer, supprimer">
+          {v.name}
+        </button>
+      ))}
+      <button className="scene-add" onClick={add} title="Nouvelle scène : enregistre la vue, le style, les calques, la coupe, le soleil et le brouillard">
+        +
+      </button>
+    </div>
+  );
+}
+
 function ViewportControls({ viewName }: { viewName: string }) {
   const app = useHost(['settings', 'doc']);
   const [menu, setMenu] = useState<null | 'main' | 'view' | 'style'>(null);
@@ -506,6 +561,7 @@ function ViewportControls({ viewName }: { viewName: string }) {
           {item('Perspective', () => app.set('projection', 'perspective'), app.settings.projection === 'perspective')}
           {item('Parallèle', () => app.set('projection', 'orthographic'), app.settings.projection === 'orthographic')}
           {item('Grille', () => app.toggle('grid'), app.settings.grid)}
+          {item('Onglets de scènes', () => app.set('sceneTabs', app.settings.sceneTabs === false), app.settings.sceneTabs !== false)}
           {item('Passer en 2D', () => app.set('workspace', '2d'))}
         </div>
       )}

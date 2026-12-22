@@ -18,7 +18,8 @@ import type { HoleSpec } from '../geometry/holes';
 import type { Linetype } from '../linetypes';
 import type { TableRef } from '../tables';
 import { assocPoint } from '../entities/geometry';
-import { DEFAULT_RENDER_ENV, type LightDef, type RenderEnvironment, type TextureDef, type TextureMapping } from '../render';
+import { DEFAULT_RENDER_ENV, type FogSettings, type LightDef, type RenderEnvironment, type TextureDef, type TextureMapping } from '../render';
+import type { SunSettings } from '../sun';
 import type { BimInfo } from '../bim';
 import type { MepInfo } from '../mep/types';
 
@@ -540,6 +541,9 @@ export interface NamedView {
   /** Scène : calques visibles (les autres masqués au rappel) et plan de coupe actif (null = aucun). */
   layersOn?: string[];
   section?: string | null;
+  /** Scène : soleil (lieu, date, heure) et brouillard enregistrés avec la vue (Xylform CAD ≥ 1.27). */
+  sun?: SunSettings;
+  fog?: FogSettings;
 }
 
 /** Plan de coupe enregistré (PLANCOUPE) : la matière du côté de `normal` reste visible. */
@@ -1171,6 +1175,16 @@ export class DrawingDocument {
     if (patch.env) this.renderEnv = patch.env;
     this.renderVersion++;
     if (!this.openTx) this.emit();
+  }
+
+  /**
+   * Soleil et brouillard rappelés par une scène : réglage de vue, sans étape d'annulation (comme
+   * le cadrage de la scène). Le dessin est marqué modifié pour que l'état soit enregistré.
+   */
+  setSceneRender(env: RenderEnvironment): void {
+    this.renderEnv = env;
+    this.renderVersion++;
+    this.emit();
   }
 
   /** Incrémenté quand les lumières, l'ambiance ou les textures changent. */

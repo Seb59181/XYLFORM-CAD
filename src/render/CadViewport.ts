@@ -1134,7 +1134,7 @@ export class CadViewport {
    * Transition animée vers un cadrage (mode Présentation) : la cible glisse, la direction de
    * visée tourne, la hauteur visible et le « haut » s'interpolent. Résolue à la fin.
    */
-  transitionTo(s: ViewStateLike, ms = 1200): Promise<void> {
+  transitionTo(s: ViewStateLike, ms = 1200, onStep?: (e: number) => void): Promise<void> {
     if (this.animation !== null) cancelAnimationFrame(this.animation), (this.animation = null);
     if (ms <= 0) {
       this.setViewState(s);
@@ -1160,6 +1160,7 @@ export class CadViewport {
         const up = u0.clone().lerp(u1, e);
         if (up.lengthSq() < 1e-9) up.copy(u1);
         this.applyViewState({ projection: s.projection, target, position: target.clone().add(off), up: up.normalize(), halfHeight: a.halfHeight + (s.halfHeight - a.halfHeight) * e });
+        onStep?.(e);
         this.renderNow();
         if (t < 1) this.animation = requestAnimationFrame(step);
         else {
