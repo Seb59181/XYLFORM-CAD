@@ -10,6 +10,7 @@ plan** DWG/DXF/PDF/images, export **STL** et **3MF** avec contrôle d'imprimabil
 filetage réel, charnières imprimables, raccords PVC…
 
 Licence **MIT** (voir [LICENSE](LICENSE)). Nouveautés : [CHANGELOG.md](CHANGELOG.md).
+**Notice d'utilisation complète** (18 chapitres et index de toutes les commandes) : [docs/NOTICE.md](docs/NOTICE.md).
 
 ## Télécharger (Windows)
 
@@ -250,24 +251,50 @@ Avant chaque export STL / 3MF (case cochée par défaut), et à la demande avec 
   dans la vue ; les faces posées sur le plateau ne comptent pas ;
 - l'unité proposée est celle du dessin ; le fichier est toujours écrit en millimètres.
 
-### Module métier : génie climatique, plomberie, électricité (1.11.0)
+### Module métier : génie climatique, plomberie, ventilation, électricité (1.11.0, étendu en 1.25.0)
 
 Désactivé par défaut. **Outils › Options… › Module métier** l'active : l'onglet et le menu **Métier**
-apparaissent ; décoché, rien n'en est visible.
+apparaissent ; décoché, rien n'en est visible. Le détail de chaque étape est au chapitre 15 de la
+[notice](docs/NOTICE.md).
 
 1. **Mur** (`MUR`) : cliquez les points de l'axe, `C` pour fermer. `P` règle l'épaisseur, la hauteur,
    le type de paroi et la composition (U). Les angles se coupent en onglet tout seuls.
 2. **Porte / Fenêtre** : cliquez sur le mur (pour une porte, du côté où elle s'ouvre).
 3. **Pièce** (`LOCAL`) : cliquez dans chaque pièce, choisissez l'usage et la consigne.
 4. **Climat** puis **Déperditions** : pertes par pièce (NF EN 12831), tableau ou CSV.
-5. **Tuyau** (`TUYAU`) : réseau (`R`), diamètre et hauteur (`P`) ; les évacuations prennent leur pente
-   seules. **Raccords** liste les coudes, tés et réductions.
-6. **Appareil** (prises, points lumineux, tableau…), **Affecter un circuit** (`CIRCUIT`, option Auto),
+5. **Émetteurs** (`EMETTEURS`) : radiateurs à panneaux ou plancher chauffant choisis d'après les
+   déperditions et le régime d'eau (75/65 à 45/35) ; puissances, longueurs, pas de pose, débits.
+6. **Tuyau** (`TUYAU`) : réseau (`R`), diamètre et hauteur (`P`) ; les évacuations prennent leur pente
+   seules. **Gaine** (`GAINE`) : ventilation ronde ou rectangulaire, en faux plafond, piquages.
+   **Raccords** liste les coudes, tés, réductions et transitions des tuyaux et des gaines.
+7. **Dimensionner** (`DIMENSIONNER`) : débit (saisi, d'après la puissance ou les points de puisage),
+   vitesse, pertes de charge, diamètre conseillé, **Appliquer** pour le prendre.
+8. **Appareil** (prises, points lumineux, tableau…), **Affecter un circuit** (`CIRCUIT`, option Auto),
    **Circuits** (contrôle NF C 15-100) et **Unifilaire**.
-7. **Maquette 3D** et **Métré** pour la vue en volume et les quantités.
+9. **Conflits** (`CONFLITS`) : réseaux trop proches, dans un mur, contre une poutre ; réservations
+   aux traversées de murs, repérées sur le plan.
+10. **Maquette 3D**, **Métré** et **Devis** (`DQE`) : volumes, quantités, devis quantitatif estimatif
+    en classeur tableur `.xlsx` à formules.
+11. **Schéma de principe** (`SCHEMAPRINCIPE`) et **Note de calcul** PDF (`NOTECALCUL`) pour le dossier.
 
-Les valeurs climatiques et les règles électriques sont des valeurs usuelles résumées : elles ne
-remplacent pas les textes des normes pour un dossier réel.
+Les valeurs climatiques, les règles électriques, les puissances des radiateurs et les critères de
+dimensionnement sont des valeurs usuelles résumées : elles ne remplacent pas les textes des normes,
+les DTU et les catalogues des fabricants pour un dossier réel.
+
+### Blocs dynamiques (1.25)
+
+`BLOCDYN` (onglet **Insertion › Blocs › Bloc dynamique**) pose des symboles paramétrés : porte,
+fenêtre, table et chaises, lit, radiateur, escalier droit, bouche de ventilation. Réglez largeur,
+épaisseur du mur, sens d'ouverture, vantaux, nombre de chaises… puis cliquez les points de pose
+(`R` pour la rotation). Une copie posée se modifie à tout moment : section **Bloc dynamique** de la
+palette Propriétés, double-clic, ou `MODIFDYN` pour plusieurs copies d'un coup.
+
+### Indices de révision du cartouche (1.25)
+
+`INDICES` (onglet **Sortie › Présentations › Indices**) ajoute un indice (A, B, C… proposé, date du
+jour, modification, auteur), modifie ou supprime le dernier. Le tableau des indices se place
+au-dessus du cartouche de la présentation ouverte (ou de toutes), le plus récent en haut, et le
+champ INDICE du cartouche prend le dernier indice.
 
 ### Bibliothèques de symboles (1.12.0, onglets personnalisables en 1.17.0)
 
@@ -515,6 +542,10 @@ npm.cmd test           # tests unitaires : commandes, DXF, contraintes, édition
 npm.cmd run test:occ   # tests d'intégration du noyau OpenCascade (≈ 10 s)
 npm.cmd run typecheck  # TypeScript strict
 ```
+
+Après l'ajout d'une commande, l'index de la notice se régénère avec
+`set NOTICE_WRITE=1 && npx.cmd vitest run tests/notice.test.ts` (un test vérifie qu'il est à jour et
+que toutes les commandes citées dans la notice existent).
 
 ## Organisation du code
 

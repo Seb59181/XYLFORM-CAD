@@ -8,6 +8,7 @@
  *   - désignation d'objets, d'arêtes et de faces de solides ;
  *   - poignées, survol, double-clic (modification), menu contextuel.
  */
+import { editDyn } from './commands/dynblocks';
 import { isWorld, toLocal, toWorld } from '../core/ucs';
 import * as THREE from 'three';
 import { promptAxis, type PromptSpec, type Vec3 } from '../core/commands/types';
@@ -1375,6 +1376,8 @@ export class Interaction {
     this.app.selection.set([hit.handle]);
     if (ent.type === 'TEXT') {
       void editTextEntity(this.app, ent);
+    } else if (ent.type === 'UNDERLAY' && ent.dyn) {
+      void editDyn(this.app, ent);
     } else if (ent.type === 'UNDERLAY' && attrDefs(this.app.doc.underlays[ent.ref]).some((a) => !a.constant)) {
       void editAttributes(this.app, ent);
     } else if (ent.type === 'DIMENSION') {

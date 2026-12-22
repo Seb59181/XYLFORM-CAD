@@ -2,12 +2,14 @@
  * Module métier — MAQUETTE3D : volumes 3D des objets métier, régénérés à la demande.
  *   Murs : contour extrudé sur la hauteur, ouvertures soustraites (allège, hauteur).
  *   Tuyaux : tubes au diamètre extérieur, rotules aux coudes, couleur du réseau.
+ *   Gaines : tubes ronds ou caissons rectangulaires, réductions et transitions aux jonctions.
  *   Chemins de câbles : profil en U sur la hauteur d'aile.
  */
 import type { CommandContext, Vec3 } from '../../core/commands';
 import type { NewEntity } from '../../core/document/Document';
 import { frame, ribbonAxis, ribbonOutline, wallPoint } from '../../core/mep/building';
 import { NETWORKS } from '../../core/mep/pipes';
+import { detectDuctFittings, DUCT_NETWORKS, sectionLabel } from '../../core/mep/ducts';
 import type { SolidResult } from '../../kernel/protocol';
 import type { AppHost } from '../AppHost';
 import { attachOpenings, fromMm, layer, LAYERS, mepCmd, mepObjects } from './mepCommon';
@@ -77,11 +79,85 @@ export function tubeMesh(points: Vec3[], r: number, sides = 16): { positions: Fl
   return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx) };
 }
 
+/** Repère d'un segment : axe z, largeur u (horizontale), hauteur w. */
+function segBasis(d: Vec3) {
+  const l = Math.hypot(d.x, d.y, d.z) || 1;
+  const z = { x: d.x / l, y: d.y / l, z: d.z / l };
+  let u = Math.abs(z.z) < 0.9 ? { x: -z.y, y: z.x, z: 0 } : { x: 1, y: 0, z: 0 };
+  const lu = Math.hypot(u.x, u.y, u.z) || 1;
+  u = { x: u.x / lu, y: u.y / lu, z: u.z / lu };
+  const w = { x: z.y * u.z - z.z * u.y, y: z.z * u.x - z.x * u.z, z: z.x * u.y - z.y * u.x };
+  return { z, u, w };
+}
+
+/** Point du contour d'une section (ronde ou rectangulaire) dans la direction θ. */
+function sectionPoint(shape: 'round' | 'rect', w: number, h: number, t: number): [number, number] {
+  const c = Math.cos(t), s = Math.sin(t);
+  if (shape === 'round') return [(w / 2) * c, (w / 2) * s];
+  const k = 1 / Math.max(Math.abs(c) / (w / 2), Math.abs(s) / (h / 2));
+  return [k * c, k * s];
+}
+
+/**
+ * Maillage d'une gaine : ronde = tube à rotules ; rectangulaire = caissons par tronçon, prolongés
+ * d'une demi-section aux sommets intérieurs pour fermer les coudes.
+ */
+export function ductMesh(points: Vec3[], shape: 'round' | 'rect', w: number, h: number): { positions: Float64Array; indices: Uint32Array } {
+  if (shape === 'round') return tubeMesh(points, w / 2, 20);
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const ext = Math.max(w, h) / 2;
+  for (let s = 1; s < points.length; s++) {
+    const a0 = points[s - 1]!, b0 = points[s]!;
+    const d = { x: b0.x - a0.x, y: b0.y - a0.y, z: b0.z - a0.z };
+    const L = Math.hypot(d.x, d.y, d.z);
+    if (L < 1e-9) continue;
+    const B = segBasis(d);
+    const ea = s > 1 ? ext : 0, eb = s < points.length - 1 ? ext : 0;
+    const a = { x: a0.x - B.z.x * ea, y: a0.y - B.z.y * ea, z: a0.z - B.z.z * ea };
+    const b = { x: b0.x + B.z.x * eb, y: b0.y + B.z.y * eb, z: b0.z + B.z.z * eb };
+    const base = pos.length / 3;
+    for (const c of [a, b])
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        const x = (i * w) / 2, y = (j * h) / 2;
+        pos.push(c.x + B.u.x * x + B.w.x * y, c.y + B.u.y * x + B.w.y * y, c.z + B.u.z * x + B.w.z * y);
+      }
+    const q = (p0: number, p1: number, p2: number, p3: number) => idx.push(base + p0, base + p1, base + p2, base + p0, base + p2, base + p3);
+    q(0, 3, 2, 1);
+    q(4, 5, 6, 7);
+    q(0, 1, 5, 4);
+    q(1, 2, 6, 5);
+    q(2, 3, 7, 6);
+    q(3, 0, 4, 7);
+  }
+  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx) };
+}
+
+/** Réduction ou transition : tronc de la section A (en `at`) à la section B, longueur L le long de `dir`. */
+export function transitionMesh(at: Vec3, dir: Vec3, A: { shape: 'round' | 'rect'; w: number; h: number }, Bs: { shape: 'round' | 'rect'; w: number; h: number }, L: number, n = 24): { positions: Float64Array; indices: Uint32Array } {
+  const B = segBasis(dir);
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const ring = (c: Vec3, s: typeof A) => {
+    for (let i = 0; i < n; i++) {
+      const [x, y] = sectionPoint(s.shape, s.w, s.h, (2 * Math.PI * i) / n + Math.PI / n);
+      pos.push(c.x + B.u.x * x + B.w.x * y, c.y + B.u.y * x + B.w.y * y, c.z + B.u.z * x + B.w.z * y);
+    }
+  };
+  ring(at, A);
+  ring({ x: at.x + B.z.x * L, y: at.y + B.z.y * L, z: at.z + B.z.z * L }, Bs);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    idx.push(i, j, n + j, i, n + j, n + i);
+  }
+  return { positions: Float64Array.from(pos), indices: Uint32Array.from(idx) };
+}
+
 async function release(app: AppHost, ids: string[]): Promise<void> {
   if (ids.length) await app.kernel.call({ op: 'release', shapeIds: ids }).catch(() => undefined);
 }
 
-async function buildModel(ctx: CommandContext, app: AppHost): Promise<{ walls: number; pipes: number; trays: number; failed: number }> {
+async function buildModel(ctx: CommandContext, app: AppHost): Promise<{ walls: number; pipes: number; ducts: number; trays: number; failed: number }> {
   const o = mepObjects(app);
   const ops = attachOpenings(o.walls, o.openings);
   const lay = layer(app, LAYERS.model);
@@ -90,8 +166,9 @@ async function buildModel(ctx: CommandContext, app: AppHost): Promise<{ walls: n
   const task = app.beginTask('Maquette 3D…');
   try {
     let i = 0;
+    const total = o.walls.length + o.pipes.length + o.ducts.length + o.trays.length;
     for (const w of o.walls) {
-      task.progress(i++ / (o.walls.length + o.pipes.length + o.trays.length));
+      task.progress(i++ / total);
       try {
         const z0 = w.geom.a.z;
         const mine = ops.filter((x) => x.wall === w.handle);
@@ -119,7 +196,7 @@ async function buildModel(ctx: CommandContext, app: AppHost): Promise<{ walls: n
       }
     }
     for (const p of o.pipes) {
-      task.progress(i++ / (o.walls.length + o.pipes.length + o.trays.length));
+      task.progress(i++ / total);
       try {
         const m = tubeMesh(p.points, fromMm(app, p.info.de / 2));
         const r = await app.solid(ctx, { op: 'meshBody', positions: m.positions, indices: m.indices, closed: false });
@@ -129,8 +206,38 @@ async function buildModel(ctx: CommandContext, app: AppHost): Promise<{ walls: n
         ctx.print(`Tuyau ignoré : ${(err as Error).message}`);
       }
     }
+    for (const d of o.ducts) {
+      task.progress(i++ / total);
+      try {
+        const m = ductMesh(d.points, d.info.shape, fromMm(app, d.info.w), fromMm(app, d.info.h));
+        const r = await app.solid(ctx, { op: 'meshBody', positions: m.positions, indices: m.indices, closed: d.info.shape === 'rect' && d.points.length === 2 });
+        made.push({ r, name: `Gaine ${d.info.network} ${sectionLabel(d.info)}`, patch: { layer: lay, color: DUCT_NETWORKS[d.info.network].color, mep: { kind: 'model3d', source: d.handle } } as Partial<NewEntity> });
+      } catch (err) {
+        failed++;
+        ctx.print(`Gaine ignorée : ${(err as Error).message}`);
+      }
+    }
+    // réductions et transitions entre gaines raccordées bout à bout
+    for (const f of detectDuctFittings(o.ducts, Math.max(fromMm(app, 5), 1e-6))) {
+      if (f.type !== 'reduction' && f.type !== 'transition') continue;
+      const big = f.sections[0]!, small = f.sections[f.sections.length - 1]!;
+      const target = f.ducts.map((h) => o.ducts.find((d) => d.handle === h)!).find((d) => d && d.info.w === small.w && d.info.h === small.h && d.info.shape === small.shape);
+      if (!target) continue;
+      const near = Math.hypot(target.points[0]!.x - f.at.x, target.points[0]!.y - f.at.y, target.points[0]!.z - f.at.z) < Math.hypot(target.points[target.points.length - 1]!.x - f.at.x, target.points[target.points.length - 1]!.y - f.at.y, target.points[target.points.length - 1]!.z - f.at.z);
+      const p0 = near ? target.points[0]! : target.points[target.points.length - 1]!;
+      const p1 = near ? target.points[1]! : target.points[target.points.length - 2]!;
+      const dir = { x: p1.x - p0.x, y: p1.y - p0.y, z: p1.z - p0.z };
+      const L = fromMm(app, Math.max(100, 1.5 * Math.abs(Math.max(big.w, big.h) - Math.max(small.w, small.h))));
+      try {
+        const m = transitionMesh(f.at, dir, { shape: big.shape, w: fromMm(app, big.w), h: fromMm(app, big.h) }, { shape: small.shape, w: fromMm(app, small.w), h: fromMm(app, small.h) }, L);
+        const r = await app.solid(ctx, { op: 'meshBody', positions: m.positions, indices: m.indices, closed: false });
+        made.push({ r, name: `${f.type === 'transition' ? 'Transition' : 'Réduction'} ${sectionLabel(big)}/${sectionLabel(small)}`, patch: { layer: lay, color: DUCT_NETWORKS[f.network].color, mep: { kind: 'model3d', source: target.handle } } as Partial<NewEntity> });
+      } catch {
+        failed++;
+      }
+    }
     for (const t of o.trays) {
-      task.progress(i++ / (o.walls.length + o.pipes.length + o.trays.length));
+      task.progress(i++ / total);
       try {
         const ax = ribbonAxis(t.e.points);
         if (!ax) continue;
@@ -158,13 +265,13 @@ async function buildModel(ctx: CommandContext, app: AppHost): Promise<{ walls: n
       app.doc.replaceEntity(h, m.patch);
     }
   });
-  return { walls: o.walls.length, pipes: o.pipes.length, trays: o.trays.length, failed };
+  return { walls: o.walls.length, pipes: o.pipes.length, ducts: o.ducts.length, trays: o.trays.length, failed };
 }
 
-const model3d = mepCmd('MEPMODEL3D', 'MAQUETTE3D', ['MAQUETTE', 'MODELE3DMETIER'], 'Volumes 3D des murs (ouvertures soustraites), des tuyaux et des chemins de câbles, sur le calque Métier-3D ; relancer la commande les régénère', async (ctx, app) => {
+const model3d = mepCmd('MEPMODEL3D', 'MAQUETTE3D', ['MAQUETTE', 'MODELE3DMETIER'], 'Volumes 3D des murs (ouvertures soustraites), des tuyaux, des gaines (coudes, réductions et transitions compris) et des chemins de câbles, sur le calque Métier-3D ; relancer la commande les régénère', async (ctx, app) => {
   const s = await buildModel(ctx, app);
-  if (!s.walls && !s.pipes && !s.trays) throw new Error('Aucun mur, tuyau ni chemin de câbles dans le dessin.');
-  ctx.print(`Maquette 3D : ${s.walls} mur(s), ${s.pipes} tuyau(x), ${s.trays} chemin(s) de câbles${s.failed ? `, ${s.failed} en échec` : ''}. Passez en espace 3D pour la voir.`);
+  if (!s.walls && !s.pipes && !s.ducts && !s.trays) throw new Error('Aucun mur, tuyau, gaine ni chemin de câbles dans le dessin.');
+  ctx.print(`Maquette 3D : ${s.walls} mur(s), ${s.pipes} tuyau(x), ${s.ducts} gaine(s), ${s.trays} chemin(s) de câbles${s.failed ? `, ${s.failed} en échec` : ''}. Passez en espace 3D pour la voir.`);
 });
 
 export const mepModelCommands = [model3d];

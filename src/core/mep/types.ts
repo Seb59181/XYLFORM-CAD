@@ -66,6 +66,8 @@ export interface RoomInfo {
   /** Renouvellement d'air (vol/h), ou débit imposé (m³/h) si `flow` > 0. */
   airChange: number;
   flow: number;
+  /** Émetteur choisi par EMETTEURS (texte, puissance installée en W, débit d'eau en l/h). */
+  emitter?: { kind: 'radiator' | 'floor'; text: string; power: number; flow: number };
 }
 
 export interface LabelInfo {
@@ -85,6 +87,27 @@ export interface PipeInfo {
   ep: number;
   /** Pente (%) des réseaux gravitaires, 0 sinon. */
   slope: number;
+  /** Débit de calcul (l/h), 0 ou absent = non renseigné (DIMENSIONNER). */
+  flow?: number;
+}
+
+/** Réseaux aérauliques : soufflage, reprise, extraction, air neuf, rejet. */
+export type DuctNetwork = 'SOU' | 'REP' | 'EXT' | 'AN' | 'REJ';
+
+/**
+ * Gaine de ventilation : axe 3D (polyligne ouverte, altitude = axe de la gaine), section ronde
+ * (Ø = `w`) ou rectangulaire (`w` × `h`, en mm).
+ */
+export interface DuctInfo {
+  kind: 'duct';
+  network: DuctNetwork;
+  shape: 'round' | 'rect';
+  /** Diamètre (ronde) ou largeur (rectangulaire), mm. */
+  w: number;
+  /** Hauteur (rectangulaire), mm ; égale à `w` pour une gaine ronde. */
+  h: number;
+  /** Débit d'air de calcul (m³/h), 0 ou absent = non renseigné. */
+  flow?: number;
 }
 
 /** Chemin de câbles : contour fermé autour de l'axe (largeur lue sur le contour), hauteur de l'aile. */
@@ -112,7 +135,7 @@ export interface Model3dInfo {
   source: string;
 }
 
-export type MepInfo = WallInfo | OpeningInfo | RoomInfo | LabelInfo | PipeInfo | TrayInfo | DeviceInfo | Model3dInfo;
+export type MepInfo = WallInfo | OpeningInfo | RoomInfo | LabelInfo | PipeInfo | DuctInfo | TrayInfo | DeviceInfo | Model3dInfo;
 export type MepKind = MepInfo['kind'];
 
 /** Clé de module des commandes et de l'interface métier. */

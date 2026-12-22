@@ -251,6 +251,22 @@ const TABS: Tab[] = [
           { label: 'Modifier le bloc', icon: 'block', cmd: 'MODIFBLOC', tip: 'Modifie un bloc sur place ; FERMERBLOC met à jour toutes ses copies' },
           { label: 'Fermer le bloc', icon: 'check', cmd: 'FERMERBLOC' },
           { label: 'Mes composants', icon: 'components', cmd: 'MESCOMPOSANTS', tip: 'Vos symboles de la bibliothèque : ajouter un bloc du dessin, insérer, retirer' },
+          {
+            label: 'Bloc dynamique',
+            icon: 'dynblock',
+            cmd: 'BLOCDYN',
+            tip: 'Symboles paramétrés : porte, fenêtre, table et chaises, lit, radiateur, escalier, bouche de ventilation ; dimensions et variantes modifiables à tout moment (BLOCDYN)',
+            menu: [
+              { label: 'Porte', icon: 'dynblock', cmd: ['BLOCDYN', 'PO'] },
+              { label: 'Fenêtre', icon: 'dynblock', cmd: ['BLOCDYN', 'FE'] },
+              { label: 'Table et chaises', icon: 'dynblock', cmd: ['BLOCDYN', 'TA'] },
+              { label: 'Lit', icon: 'dynblock', cmd: ['BLOCDYN', 'LI'] },
+              { label: 'Radiateur', icon: 'dynblock', cmd: ['BLOCDYN', 'RA'] },
+              { label: 'Escalier droit', icon: 'dynblock', cmd: ['BLOCDYN', 'ES'] },
+              { label: 'Bouche de ventilation', icon: 'dynblock', cmd: ['BLOCDYN', 'BO'] },
+              { label: 'Modifier un bloc dynamique', icon: 'dynblock', cmd: 'MODIFDYN' },
+            ],
+          },
         ],
       },
       {
@@ -760,6 +776,7 @@ const TABS: Tab[] = [
         ],
         small: [
           { label: 'Cartouche', icon: 'titleblock', cmd: 'CARTOUCHE', tip: 'Cartouche à champs (bloc modifiable) pour les présentations, valeurs par feuille' },
+          { label: 'Indices', icon: 'revisions', cmd: 'INDICES', tip: 'Tableau des indices de révision au-dessus du cartouche : indice, date, modification, auteur ; le champ INDICE suit (INDICES)' },
           { label: 'Propriétés', icon: 'list', cmd: 'PROPSDESSIN', tip: 'Titre, projet, client, auteur, indice… qui remplissent le cartouche et les champs' },
           { label: 'Gabarits', icon: 'template', cmd: 'GABARITS', tip: 'Nouveau dessin à partir d’un gabarit ; ENREGGABARIT enregistre le dessin comme gabarit' },
           { label: 'Styles de tracé', icon: 'printer', cmd: 'STYLESTRACE', tip: 'Noir et blanc, gris, couleurs, ou vos styles : par calque, ne pas imprimer, tramé, noir, épaisseur' },
@@ -858,6 +875,14 @@ const TABS: Tab[] = [
         ],
       },
       {
+        title: 'Ventilation',
+        large: [{ label: 'Gaine', icon: 'mep-duct', cmd: 'GAINE', tip: 'Gaine de ventilation 3D ronde ou rectangulaire (soufflage, reprise, extraction, air neuf, rejet) ; coudes, tés, réductions et transitions trouvés tout seuls (GAINE)' }],
+        small: [
+          { label: 'Dimensionner', icon: 'mep-sizing', cmd: 'DIMENSIONNER', tip: 'Débits, vitesses, pertes de charge et diamètres conseillés des tuyaux et des gaines ; application en un clic (DIMENSIONNER)' },
+          { label: 'Émetteurs', icon: 'mep-emitter', cmd: 'EMETTEURS', tip: 'Radiateurs ou plancher chauffant choisis d’après les déperditions de chaque pièce (EMETTEURS)' },
+        ],
+      },
+      {
         title: 'Électricité',
         large: [
           {
@@ -900,7 +925,19 @@ const TABS: Tab[] = [
           { label: 'Maquette 3D', icon: 'mep-model3d', cmd: 'MAQUETTE3D', tip: 'Volumes 3D des murs (avec leurs ouvertures), des tuyaux et des chemins de câbles, régénérés à la demande (MAQUETTE3D)' },
           { label: 'Métré', icon: 'mep-takeoff', cmd: 'METRES', tip: 'Quantitatif : murs, surfaces des pièces, longueurs de tuyaux par réseau et diamètre, raccords, appareils ; tableau ou CSV' },
         ],
-        small: [{ label: 'Propriétés métier', icon: 'mep-props', cmd: 'PROPMETIER', tip: 'Modifie les données métier de l’objet choisi (épaisseur, U, consigne, diamètre, circuit…)' }],
+        small: [
+          { label: 'Propriétés métier', icon: 'mep-props', cmd: 'PROPMETIER', tip: 'Modifie les données métier de l’objet choisi (épaisseur, U, consigne, diamètre, circuit…)' },
+          { label: 'Conflits', icon: 'mep-clash', cmd: 'CONFLITS', tip: 'Réseaux trop proches, dans un mur ou contre une poutre ; réservations aux traversées de murs (CONFLITS)' },
+          { label: 'Devis (DQE)', icon: 'mep-dqe', cmd: 'DQE', tip: 'Devis quantitatif estimatif à partir du métré : prix unitaires, TVA, classeur tableur .xlsx (DQE)' },
+        ],
+      },
+      {
+        title: 'Livrables',
+        large: [{ label: 'Note de calcul', icon: 'mep-note', cmd: 'NOTECALCUL', tip: 'Note de calcul PDF : hypothèses, déperditions, émetteurs, réseaux, électricité, conflits, schémas, métré (NOTECALCUL)' }],
+        small: [
+          { label: 'Schéma de principe', icon: 'mep-diagram', cmd: 'SCHEMAPRINCIPE', tip: 'Schéma de principe du chauffage ou de la ventilation dessiné dans le plan (SCHEMAPRINCIPE)' },
+          { label: 'Unifilaire', icon: 'mep-singleline', cmd: 'UNIFILAIRE', tip: 'Schéma unifilaire du tableau électrique' },
+        ],
       },
     ],
   },

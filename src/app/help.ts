@@ -6,6 +6,7 @@
  */
 import readme from '../../README.md?raw';
 import changelog from '../../CHANGELOG.md?raw';
+import notice from '../../docs/NOTICE.md?raw';
 import type { CommandRegistry } from '../core/commands';
 import { FAQ } from '../core/help/faq';
 import { fold, TextIndex, type SearchFields, type SearchHit } from '../core/help/textSearch';
@@ -170,7 +171,12 @@ export function helpIndex(registry: CommandRegistry, locate: HelpLocator | undef
       fields: { title: `${c.localName} ${c.description ?? ''}`, keys: `${c.name} ${aliases.join(' ')} ${where ?? ''}`, boost: 1, exact: [c.localName, c.name, ...aliases] },
     });
   }
-  for (const g of guideAnswers()) {
+  // guide (README) puis notice d'utilisation (sans son index des commandes, déjà indexées une par une)
+  const seenGuide = new Set<string>();
+  const cut = notice.indexOf('## Index des commandes');
+  for (const g of [...guideAnswers(), ...guideAnswers(cut > 0 ? notice.slice(0, cut) : notice).map((x) => ({ ...x, title: x.title.replace(/^\d+(\.\d+)*\.?\s*/, '') }))]) {
+    if (seenGuide.has(fold(g.title))) continue;
+    seenGuide.add(fold(g.title));
     entries.push({ item: { kind: 'guide', title: g.title, text: g.text, cmds: citedCommands(g.text, registry), source: SOURCE.guide }, fields: { title: g.title, body: g.text, boost: 0.8 } });
   }
   for (const n of newsAnswers()) {

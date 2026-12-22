@@ -18,6 +18,62 @@ export interface FaqEntry {
 
 export const FAQ: FaqEntry[] = [
   {
+    id: 'gaines-ventilation',
+    title: 'Dessiner des gaines de ventilation (VMC, double flux)',
+    q: ['comment dessiner une gaine de ventilation', 'tracer un reseau de vmc', 'gaine rectangulaire en faux plafond', 'piquage sur une gaine', 'conduit de soufflage extraction'],
+    a: 'Activez le module métier (`OPTIONS`), puis `GAINE` : `R` choisit le réseau (soufflage, reprise, extraction, air neuf, rejet), `P` la section ronde ou rectangulaire et la hauteur d’axe. Cliquez le tracé ; partir d’une gaine existante fait un piquage, `V` monte ou descend. `RACCORDS` liste coudes, tés, réductions et transitions, `MAQUETTE3D` montre le réseau en volume.',
+    cmds: ['GAINE', 'RACCORDS', 'MAQUETTE3D'],
+  },
+  {
+    id: 'dimensionner',
+    title: 'Calculer les diamètres et les pertes de charge',
+    q: ['quel diametre de tuyau choisir', 'calculer les pertes de charge', 'dimensionner une gaine', 'vitesse dans un tuyau', 'debit de chauffage', 'section de gaine pour un debit'],
+    a: '`DIMENSIONNER` : choisissez les tuyaux et gaines (Entrée = tous), option **Débit** pour saisir le débit, la puissance de chauffage ou les points de puisage desservis. Le tableau donne vitesse, pertes linéaires et singulières, perte totale et diamètre conseillé ; **Appliquer** change les sections. Les évacuations sont vérifiées selon leur pente.',
+    cmds: ['DIMENSIONNER', 'PROPMETIER'],
+  },
+  {
+    id: 'emetteurs',
+    title: 'Choisir les radiateurs ou le plancher chauffant',
+    q: ['quelle taille de radiateur', 'choisir un radiateur par piece', 'dimensionner un plancher chauffant', 'puissance des radiateurs', 'radiateur basse temperature pompe a chaleur'],
+    a: 'Après `DEPERDITIONS`, lancez `EMETTEURS` : radiateurs à panneaux (type, hauteur) ou plancher chauffant, régime d’eau (75/65 à 45/35) et marge. Chaque pièce reçoit l’émetteur le plus petit qui couvre son besoin, avec son débit ; l’étiquette de la pièce l’affiche.',
+    cmds: ['EMETTEURS', 'DEPERDITIONS', 'SCHEMAPRINCIPE'],
+  },
+  {
+    id: 'conflits',
+    title: 'Trouver les conflits entre réseaux, murs et poutres',
+    q: ['detection des conflits', 'mes tuyaux se croisent', 'gaine qui traverse une poutre', 'reservations dans les murs', 'synthese des reseaux collisions'],
+    a: '`CONFLITS` compare en 3D tuyaux, gaines et chemins de câbles : réseaux trop proches (écart réglable), réseau dans un mur, contre une poutre ou un poteau (solide nommé « poutre » ou « poteau », ou classé avec `CLASSEIFC`). Les traversées de murs sont repérées comme **réservations** avec leur diamètre.',
+    cmds: ['CONFLITS', 'CLASSEIFC', 'MAQUETTE3D'],
+  },
+  {
+    id: 'dqe',
+    title: 'Faire un devis quantitatif (DQE) dans un tableur',
+    q: ['faire un devis', 'dqe vers excel', 'chiffrer les travaux', 'exporter le metre dans un tableur', 'prix unitaires'],
+    a: '`DQE` reprend le métré (`METRES`) par lots numérotés. **Prix** saisit les prix unitaires HT (gardés sur ce poste), **Tva** le taux, **Xlsx** écrit un classeur tableur à formules : changez un prix dans le tableur et les totaux suivent. **Csv** et **Tableau** donnent la même chose en texte ou dans le dessin.',
+    cmds: ['DQE', 'METRES'],
+  },
+  {
+    id: 'note-calcul',
+    title: 'Sortir une note de calcul et des schémas de principe',
+    q: ['note de calcul pdf', 'rapport thermique', 'schema de principe chauffage', 'synoptique ventilation', 'dossier technique'],
+    a: '`NOTECALCUL` écrit un PDF : hypothèses, déperditions, émetteurs, dimensionnement, électricité, conflits, schémas de principe et métré (parties au choix). `SCHEMAPRINCIPE` dessine le schéma du chauffage ou de la ventilation dans le plan, pour une présentation. Titre, projet et auteur viennent de `PROPSDESSIN`.',
+    cmds: ['NOTECALCUL', 'SCHEMAPRINCIPE', 'PROPSDESSIN'],
+  },
+  {
+    id: 'blocs-dynamiques',
+    title: 'Poser une porte, une fenêtre ou un meuble réglable (blocs dynamiques)',
+    q: ['bloc dynamique', 'changer la largeur d une porte', 'symbole porte fenetre reglable', 'poser une table avec chaises', 'modifier un bloc sans le redessiner'],
+    a: '`BLOCDYN` pose une porte, une fenêtre, une table et ses chaises, un lit, un radiateur, un escalier ou une bouche de ventilation aux dimensions choisies. Ensuite, sélectionnez-le : la palette Propriétés (section **Bloc dynamique**) change largeur, sens, vantaux… en direct ; double-clic ou `MODIFDYN` pour plusieurs copies.',
+    cmds: ['BLOCDYN', 'MODIFDYN'],
+  },
+  {
+    id: 'indices-revision',
+    title: 'Ajouter un indice de révision au cartouche',
+    q: ['indice de revision', 'tableau des modifications du plan', 'passer le plan a l indice b', 'historique des revisions cartouche'],
+    a: '`INDICES` › **Ajouter** propose l’indice suivant (A, B, C…), la date, la modification et l’auteur. Le tableau des indices se place au-dessus du cartouche, le plus récent en haut, et le champ INDICE du cartouche suit. **Modifier** et **Supprimer** agissent sur le dernier indice.',
+    cmds: ['INDICES', 'CARTOUCHE', 'MISEENPAGE'],
+  },
+  {
     id: 'export-impression',
     title: 'Exporter en STL ou 3MF pour l’imprimante 3D',
     q: ['comment exporter en stl', 'exporter pour imprimer en 3d', 'enregistrer en 3mf pour le trancheur', 'fichier pour imprimante 3d'],

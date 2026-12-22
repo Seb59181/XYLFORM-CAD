@@ -304,4 +304,79 @@ const templates = cmd('TEMPLATES', 'GABARITS', ['GABARIT', 'NOUVEAUDEPUIS', 'NEW
   }
 });
 
-export const templateCommands = [drawingProps, field, titleBlock, saveTemplate, templates];
+// ---------------------------------------------------------------------------------------------
+// Indices de révision
+// ---------------------------------------------------------------------------------------------
+
+/** Indice suivant : A → B … Z → AA ; 0 → 1 ; vide → A. */
+export function nextIndex(prev: string | undefined): string {
+  const p = (prev ?? '').trim().toUpperCase();
+  if (!p) return 'A';
+  if (/^\d+$/.test(p)) return String(Number(p) + 1);
+  const chars = p.split('');
+  for (let i = chars.length - 1; i >= 0; i--) {
+    const c = chars[i]!;
+    if (c >= 'A' && c < 'Z') {
+      chars[i] = String.fromCharCode(c.charCodeAt(0) + 1);
+      return chars.join('');
+    }
+    if (c === 'Z') chars[i] = 'A';
+    else return p + 'A';
+  }
+  return 'A' + chars.join('');
+}
+
+const today = () => new Date().toLocaleDateString('fr-FR');
+
+const revisions = cmd('REVISIONS', 'INDICES', ['INDICESREVISION', 'TABLEAUREVISIONS', 'TABLEAUINDICES'], 'Indices de révision du cartouche : ajouter un indice (A, B, C… avec date, modification, auteur), modifier ou supprimer le dernier ; tableau au-dessus du cartouche des présentations, champ INDICE mis à jour', async (ctx, app) => {
+  let layouts = targetLayouts(app);
+  if (!layouts.length) {
+    const l = newLayout(app, {});
+    app.doc.putLayout(l, 'Présentation');
+    layouts = [l];
+    ctx.print(`Présentation « ${l.name} » créée.`);
+  }
+  const scope = layouts.length === 1 ? `« ${layouts[0]!.name} »` : `les ${layouts.length} présentations`;
+  const ref = layouts[0]!;
+  const list = ref.revisions ?? [];
+  for (const r of list) ctx.print(`Ind. ${r.index} — ${r.date} — ${r.description}${r.author ? ` (${r.author})` : ''}`);
+  if (!list.length) ctx.print(`Aucun indice pour ${scope}.`);
+  const k = await getKeyword(ctx, `Indices de ${scope}`, [kw('Add', 'Ajouter', 'A', 'Nouvel indice'), ...(list.length ? [kw('Edit', 'Modifier', 'M', 'Modifier le dernier indice'), kw('Delete', 'Supprimer', 'S', 'Supprimer le dernier indice')] : []), kw('Exit', 'Quitter', 'Q')], 'Add');
+  if (k === 'Exit') return;
+  const last = list[list.length - 1];
+  if (k === 'Delete') {
+    app.doc.transaction('Indices de révision', () => {
+      for (const l of layouts) {
+        const cur = app.doc.printLayout(l.id) ?? l;
+        app.doc.putLayout({ ...cur, revisions: (cur.revisions ?? []).slice(0, -1) });
+      }
+    });
+    ctx.print(`Indice ${last?.index} supprimé.`);
+    return;
+  }
+  const edit = k === 'Edit';
+  const v = await app.ui.form({
+    title: edit ? `Indice ${last!.index}` : 'Nouvel indice de révision',
+    intro: 'Le tableau des indices se place au-dessus du cartouche (8 derniers indices) ; le champ %<INDICE>% du cartouche prend le dernier indice.',
+    fields: [
+      { key: 'index', label: 'Indice', type: 'text', value: edit ? last!.index : nextIndex(last?.index) },
+      { key: 'date', label: 'Date', type: 'text', value: edit ? last!.date : today() },
+      { key: 'description', label: 'Modification', type: 'text', value: edit ? last!.description : list.length ? '' : 'Première diffusion' },
+      { key: 'author', label: 'Par', type: 'text', value: edit ? (last!.author ?? '') : (app.doc.props.AUTEUR ?? '') },
+    ],
+    ok: edit ? 'Enregistrer' : 'Ajouter',
+  });
+  if (!v) return;
+  const rev = { index: String(v.index ?? '').trim() || nextIndex(last?.index), date: String(v.date ?? '').trim() || today(), description: String(v.description ?? '').trim(), ...(String(v.author ?? '').trim() ? { author: String(v.author).trim() } : {}) };
+  app.doc.transaction('Indices de révision', () => {
+    for (const l of layouts) {
+      const cur = app.doc.printLayout(l.id) ?? l;
+      const revs = cur.revisions ?? [];
+      const next = edit && revs.length ? [...revs.slice(0, -1), rev] : [...revs, rev];
+      app.doc.putLayout(clearTitleBlock(app, { ...cur, frame: true, revisions: next }));
+    }
+  });
+  ctx.print(`Indice ${rev.index} ${edit ? 'modifié' : 'ajouté'} pour ${scope}.`);
+});
+
+export const templateCommands = [drawingProps, field, titleBlock, revisions, saveTemplate, templates];

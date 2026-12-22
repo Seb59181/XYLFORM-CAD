@@ -25,7 +25,7 @@ export type { StoredComponent };
 
 const blockable = (e: Entity) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY' && !(e.type === 'LINE' && e.guide);
 
-export const blockDefs = (app: AppHost) => Object.values(app.doc.underlays).filter((d) => d.kind === 'block');
+export const blockDefs = (app: AppHost) => Object.values(app.doc.underlays).filter((d) => d.kind === 'block' && !d.dyn);
 const blockByName = (app: AppHost, name: string) => blockDefs(app).find((d) => d.name.toLowerCase() === name.trim().toLowerCase());
 
 function newBlockId(app: AppHost): string {

@@ -322,6 +322,8 @@ export function layoutResolver(app: AppHost, l: PrintLayout, pageNo = '1/1'): Fi
         return l.author || undefined;
       case 'DATE':
         return l.date || undefined;
+      case 'INDICE':
+        return l.revisions?.length ? l.revisions[l.revisions.length - 1]!.index : undefined;
       case 'FEUILLE':
         return l.sheetNo || pageNo.split('/')[0];
       case 'NBFEUILLES':
@@ -370,9 +372,9 @@ export function titleBlockEntities(app: AppHost, l: PrintLayout, def: UnderlayDe
  */
 export function clearTitleBlock(app: AppHost, l: PrintLayout): PrintLayout {
   const def = titleBlockDef(app, l);
-  if (!def || !l.frame) return l;
-  const [W] = paperSize(l.format, l.landscape);
-  const left = W - LAYOUT_MARGIN + def.bounds.min.x, top = LAYOUT_MARGIN + def.bounds.max.y + 8;
+  if ((!def && !l.revisions?.length) || !l.frame) return l;
+  const box = titleBox(app, l);
+  const left = box.x0, top = box.y1 + revisionTableHeight(l) + 8;
   let changed = false;
   const viewports = l.viewports.map((v) => {
     if (v.y >= top || v.x + v.w <= left) return v;
@@ -382,6 +384,53 @@ export function clearTitleBlock(app: AppHost, l: PrintLayout): PrintLayout {
     return { ...v, y: top, h: y1 - top };
   });
   return changed ? { ...l, viewports } : l;
+}
+
+/** Emprise du cartouche sur la feuille (mm papier) : bloc choisi ou cartouche standard. */
+export function titleBox(app: AppHost, l: PrintLayout): { x0: number; y0: number; x1: number; y1: number } {
+  const [W] = paperSize(l.format, l.landscape);
+  const M = LAYOUT_MARGIN;
+  const def = titleBlockDef(app, l);
+  if (def) return { x0: W - M + def.bounds.min.x, y0: M, x1: W - M, y1: M + def.bounds.max.y };
+  const tw = Math.min(LAYOUT_TITLE_W, W - 2 * M);
+  return { x0: W - M - tw, y0: M, x1: W - M, y1: M + LAYOUT_TITLE_H };
+}
+
+/** Nombre de lignes d'indices affichées (les plus récentes) et hauteur d'une ligne (mm). */
+export const REVISION_ROWS = 8;
+export const REVISION_ROW_H = 5;
+
+/** Hauteur du tableau des indices (en-tête compris), 0 sans indice. */
+export const revisionTableHeight = (l: Pick<PrintLayout, 'revisions'>) => (l.revisions?.length ? (Math.min(REVISION_ROWS, l.revisions.length) + 1) * REVISION_ROW_H : 0);
+
+/** Tableau des indices de révision, posé sur le cartouche : en-tête en bas, indice le plus récent en haut. */
+export function revisionItems(app: AppHost, l: PrintLayout): PdfItem[] {
+  const revs = (l.revisions ?? []).slice(-REVISION_ROWS);
+  if (!revs.length || !l.frame) return [];
+  const b = titleBox(app, l);
+  const items: PdfItem[] = [];
+  const x0 = b.x0, x1 = b.x1, w = x1 - x0;
+  const cols = [x0, x0 + Math.min(12, w * 0.08), x0 + Math.min(34, w * 0.22), x1 - Math.min(26, w * 0.18), x1];
+  const rh = REVISION_ROW_H;
+  const H = (revs.length + 1) * rh;
+  const y0 = b.y1, y1 = b.y1 + H;
+  const stroke = (pts: [number, number][], width = 0.25, closed = false): PdfItem => ({ kind: 'path', pts, stroke: BLACK, width, closed });
+  items.push(stroke([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0.5, true));
+  for (let i = 1; i <= revs.length; i++) items.push(stroke([[x0, y0 + i * rh], [x1, y0 + i * rh]], i === 1 ? 0.35 : 0.18));
+  for (const x of cols.slice(1, -1)) items.push(stroke([[x, y0], [x, y1]]));
+  const fit = (t: string, size: number, room: number) => {
+    let s = size;
+    while (s > 1.4 && pdfTextWidth(t, s) > room) s -= 0.1;
+    return s;
+  };
+  const row = (y: number, cells: string[], size: number) =>
+    cells.forEach((t, i) => {
+      const room = cols[i + 1]! - cols[i]! - 2;
+      items.push({ kind: 'text', x: i === 2 ? cols[i]! + 1.2 : (cols[i]! + cols[i + 1]!) / 2, y: y + rh / 2 - size * 0.35, size: fit(t, size, room), text: t, align: i === 2 ? 'left' : 'center', color: BLACK });
+    });
+  row(y0, ['Ind.', 'Date', 'Modification', 'Par'], 2);
+  revs.forEach((r, i) => row(y0 + (revs.length - i) * rh, [r.index, r.date, r.description, r.author ?? ''], 2.2));
+  return items;
 }
 
 /** Cadre et cartouche de la feuille. */
@@ -396,6 +445,8 @@ export function frameItems(app: AppHost, l: PrintLayout, pageNo: string): PdfIte
   items.push(rect(M, M, W - M, H - M, 0.7));
   // repères de centrage
   items.push(line(W / 2, 0, W / 2, M, 0.5), line(W / 2, H - M, W / 2, H, 0.5), line(0, H / 2, M, H / 2, 0.5), line(W - M, H / 2, W, H / 2, 0.5));
+  // tableau des indices de révision, au-dessus du cartouche
+  items.push(...revisionItems(app, l));
   // cartouche converti en objets de la feuille : tracé avec eux (layoutPage)
   if (l.titleOnSheet) return items;
   // cartouche du dessin (bloc à attributs et champs)
