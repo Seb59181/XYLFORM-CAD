@@ -15,7 +15,9 @@ import { defaultLight, LIGHT_PRESETS, newTextureId, reliefPercent, sanitizeLight
 import { libraryTexture, libraryUrl, type LibraryTexture } from '../../core/textureLibrary';
 import { baseName, saveFile } from '../../io/fileAccess';
 import type { AppHost, RaytraceSettings } from '../AppHost';
-import { cmd, fmt, getAngle, getDistance, getKeyword, getPoint, isBody, kw, selectObjects } from './helpers';
+import { cmd, fmt, getAngle, getDistance, getKeyword, getNumber, getPoint, getString, isBody, kw, selectObjects } from './helpers';
+import { formatMinutes, parseMinutes, sanitizeSun, SUN_PLACES, sunDirection } from '../../core/sun';
+import { fogOf, sanitizeFog, sunOf } from '../../core/render';
 
 type Solid = Extract<Entity, { type: '3DSOLID' }>;
 
@@ -419,4 +421,82 @@ const raytrace = cmd('RAYTRACE', 'RAYONS', ['LANCERRAYONS', 'RENDUPHOTO', 'RENDU
   await openRaytrace(ctx, app);
 });
 
-export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace];
+
+/** Ouvre la fenêtre « Style de la vue » sur un onglet ; OK enregistre soleil et brouillard dans le dessin. */
+async function viewStyle(ctx: CommandContext, app: AppHost, tab: 'edges' | 'sun' | 'fog'): Promise<void> {
+  if (app.settings.workspace !== '3d') return ctx.print('Le style de la vue se règle dans l’espace 3D (bouton 3D de la barre de titre).');
+  const r = await app.ui.viewStylePanel(tab);
+  app.viewport?.previewRender(null);
+  if (!r) return;
+  const before = app.doc.renderEnv;
+  if (JSON.stringify(before.sun) !== JSON.stringify(r.env.sun) || JSON.stringify(before.fog) !== JSON.stringify(r.env.fog)) app.doc.setRender({ env: r.env }, 'Soleil et brouillard');
+  const s = sunOf(app.doc.renderEnv);
+  if (s.enabled) {
+    const d = sunDirection(s);
+    ctx.print(`Soleil : ${s.place}, ${s.date.split('-').reverse().join('/')} à ${formatMinutes(s.minutes)} — hauteur ${fmt(d.elevation)}°, azimut ${Math.round(d.azimuth)}°.`);
+  }
+}
+
+const edgesCmd = cmd('EDGESTYLE', 'ARETES', ['STYLEARETES', 'PROFILS'], 'Arêtes du style visuel : affichage, couleur, arêtes cachées, profils épais, dépassements, main levée', (ctx, app) => viewStyle(ctx, app, 'edges'), { transparent: true });
+
+const sunCmd = cmd('SUNSTUDY', 'SOLEIL', ['OMBRES', 'ENSOLEILLEMENT'], 'Soleil réel : lieu, date, heure ; ombres en direct dans la vue 3D', (ctx, app) => viewStyle(ctx, app, 'sun'), { transparent: true });
+
+const fogCmd = cmd('FOG', 'BROUILLARD', ['BRUME'], 'Brouillard de profondeur de la vue 3D', (ctx, app) => viewStyle(ctx, app, 'fog'), { transparent: true });
+
+/** REGLERSOLEIL : réglage du soleil réel à la ligne de commande (scripts). */
+const sunLine = cmd('SUNSET', 'REGLERSOLEIL', ['SOLEILHEURE'], 'Soleil réel à la ligne de commande : activer, heure, date, lieu, nord', async (ctx, app) => {
+  let s = sanitizeSun(sunOf(app.doc.renderEnv));
+  for (;;) {
+    const k = await getKeyword(
+      ctx,
+      `Soleil ${s.enabled ? 'activé' : 'désactivé'} (${s.place}, ${s.date}, ${formatMinutes(s.minutes)}, nord ${s.north}°)`,
+      [kw('On', 'Activer', 'A'), kw('Off', 'Désactiver', 'D'), kw('Time', 'Heure', 'H'), kw('Date', 'Date', 'DA'), kw('Place', 'Lieu', 'L'), kw('North', 'Nord', 'N'), kw('Shadows', 'Ombres', 'O', 'Ombres en direct dans les styles sans rendu'), kw('Exit', 'Quitter', 'Q')],
+      'Exit',
+    );
+    if (k === 'Exit') break;
+    if (k === 'On' || k === 'Off') s = { ...s, enabled: k === 'On' };
+    else if (k === 'Time') {
+      const t = await getString(ctx, 'Heure locale (hh:mm)', formatMinutes(s.minutes));
+      const m = t === null ? null : parseMinutes(t);
+      if (m === null) ctx.print('Heure illisible (exemple : 14:30).');
+      else s = { ...s, minutes: m, enabled: true };
+    } else if (k === 'Date') {
+      const t = await getString(ctx, 'Date (jj/mm/aaaa ou aaaa-mm-jj)', s.date);
+      const a = t?.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+      const iso = a ? `${a[3]}-${a[2]!.padStart(2, '0')}-${a[1]!.padStart(2, '0')}` : t?.trim();
+      if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) && !Number.isNaN(Date.parse(iso))) s = { ...s, date: iso, enabled: true };
+      else ctx.print('Date illisible (exemple : 21/06/2026).');
+    } else if (k === 'Place') {
+      const t = await getString(ctx, `Ville (${SUN_PLACES.slice(0, 6).map((p) => p.name).join(', ')}…) ou latitude,longitude`, s.place);
+      const ll = t?.trim().match(/^(-?\d+(?:[.,]\d+)?)\s*[;,]\s*(-?\d+(?:[.,]\d+)?)$/);
+      const p = SUN_PLACES.find((x) => x.name.toLowerCase() === t?.trim().toLowerCase());
+      if (p) s = { ...s, place: p.name, latitude: p.latitude, longitude: p.longitude, utcOffset: p.utcOffset };
+      else if (ll) s = { ...s, place: 'Personnalisé', latitude: Number(ll[1]!.replace(',', '.')), longitude: Number(ll[2]!.replace(',', '.')) };
+      else ctx.print('Lieu inconnu : choisissez une ville de la liste ou tapez latitude,longitude.');
+    } else if (k === 'North') {
+      const n = await getNumber(ctx, 'Angle du nord (°, sens horaire depuis le haut du plan)', { defaultValue: s.north });
+      if (typeof n === 'number') s = { ...s, north: n };
+    } else if (k === 'Shadows') s = { ...s, liveShadows: !s.liveShadows };
+    s = sanitizeSun(s);
+    app.doc.setRender({ env: { ...app.doc.renderEnv, sun: s } }, 'Soleil');
+  }
+  if (s.enabled) {
+    const d = sunDirection(s);
+    ctx.print(`Soleil : hauteur ${fmt(d.elevation)}°, azimut ${Math.round(d.azimuth)}°${d.elevation < 0 ? ' (sous l’horizon)' : ''}.`);
+  }
+});
+
+/** REGLERBROUILLARD : brouillard à la ligne de commande (scripts). */
+const fogLine = cmd('FOGSET', 'REGLERBROUILLARD', [], 'Brouillard à la ligne de commande : activer, début, fin', async (ctx, app) => {
+  let f = sanitizeFog(fogOf(app.doc.renderEnv));
+  const k = await getKeyword(ctx, `Brouillard ${f.on ? 'activé' : 'désactivé'} (${f.start} % → ${f.end} %)`, [kw('On', 'Activer', 'A'), kw('Off', 'Désactiver', 'D')], f.on ? 'Off' : 'On');
+  f = { ...f, on: k === 'On' };
+  if (f.on) {
+    const a = await getNumber(ctx, 'Début (% de la profondeur du modèle)', { defaultValue: f.start, allowNegative: true });
+    const b = await getNumber(ctx, 'Fin (%)', { defaultValue: f.end });
+    f = { ...f, start: typeof a === 'number' ? a : f.start, end: typeof b === 'number' ? b : f.end };
+  }
+  app.doc.setRender({ env: { ...app.doc.renderEnv, fog: sanitizeFog(f) } }, 'Brouillard');
+});
+
+export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine];

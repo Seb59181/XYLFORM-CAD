@@ -5,6 +5,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Interaction } from '../app/Interaction';
+import { SKETCH_PAPER } from '../core/edgeStyle';
 import { restoreNamedView, saveNamedView, STYLE_LABEL, VIEW_LABEL } from '../app/commands/utility';
 import { openDroppedFile } from '../app/commands/files';
 import { requestPlacement } from '../app/commands/biblio';
@@ -310,11 +311,24 @@ function Marker({ kind, x, y }: { kind: SnapKind; x: number; y: number }) {
   }
 }
 
+/** Fond effectif de la vue (apparence choisie, blanc du style Technique, papier du Croquis). */
+function viewBackground(app: ReturnType<typeof useApp>): string {
+  const a = app.settings.appearance;
+  const ws = app.settings.workspace;
+  const st = app.settings.visualStyle;
+  return (ws === '2d' ? a.bg2d : a.bg3d) || (st === 'technical' ? '#ffffff' : st === 'sketch' && ws === '3d' ? SKETCH_PAPER : '#212830');
+}
+
+/** Fond clair : textes de la vue en sombre. */
+function lightBackground(app: ReturnType<typeof useApp>): boolean {
+  const c = new THREE.Color(viewBackground(app));
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45;
+}
+
 /** Réticule selon PERSONNALISER › Apparence : couleur (auto = contraste avec le fond), longueur, cible. */
 function crosshairLook(app: ReturnType<typeof useApp>): { color: string; arm: number; pb: number } {
   const a = app.settings.appearance;
-  const bg = (app.settings.workspace === '2d' ? a.bg2d : a.bg3d) || (app.settings.visualStyle === 'technical' ? '#ffffff' : '#212830');
-  const c = new THREE.Color(bg);
+  const c = new THREE.Color(viewBackground(app));
   const light = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45;
   const size = Math.max(2, Math.min(100, a.crosshairSize || 100));
   return { color: a.crosshairColor || (light ? '#1c2530' : '#e6edf3'), arm: size >= 100 ? 4000 : size * 20, pb: Math.max(2, Math.min(15, a.pickbox || 5)) };
@@ -466,7 +480,7 @@ function ViewportControls({ viewName }: { viewName: string }) {
   );
   if (app.settings.workspace === '2d')
     return (
-      <div className="vp-controls" onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`vp-controls ${lightBackground(app) ? 'on-light' : ''}`} onMouseDown={(e) => e.stopPropagation()}>
         <span onClick={() => setMenu(menu === 'main' ? null : 'main')}>[−]</span>
         <span title="Espace 2D : vue de dessus, sans orbite" onClick={() => setMenu(menu === 'main' ? null : 'main')}>
           [Plan 2D]
@@ -482,7 +496,7 @@ function ViewportControls({ viewName }: { viewName: string }) {
       </div>
     );
   return (
-    <div className="vp-controls" onMouseDown={(e) => e.stopPropagation()}>
+    <div className={`vp-controls ${lightBackground(app) ? 'on-light' : ''}`} onMouseDown={(e) => e.stopPropagation()}>
       <span onClick={() => setMenu(menu === 'main' ? null : 'main')}>[−]</span>
       <span onClick={() => setMenu(menu === 'view' ? null : 'view')}>[{viewName}]</span>
       <span onClick={() => setMenu(menu === 'style' ? null : 'style')}>[{STYLE_LABEL[app.settings.visualStyle]}]</span>

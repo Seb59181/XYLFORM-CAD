@@ -83,7 +83,7 @@ const view = cmd(
   { transparent: true },
 );
 
-export const STYLE_LABEL: Record<VisualStyle, string> = { realistic: 'Réaliste', render: 'Rendu', photo: 'Photoréaliste', shaded: 'Ombré', wireframe: 'Filaire', xray: 'Rayons X', technical: 'Technique' };
+export const STYLE_LABEL: Record<VisualStyle, string> = { realistic: 'Réaliste', render: 'Rendu', photo: 'Photoréaliste', shaded: 'Ombré', wireframe: 'Filaire', xray: 'Rayons X', technical: 'Technique', sketch: 'Croquis' };
 
 /** Applique à la vue l'état d'une scène : espace, style, projection, calques visibles, plan de coupe. */
 function applyScene(app: AppHost, v: NamedView): void {
@@ -187,7 +187,7 @@ const visualStyle = cmd('VSCURRENT', 'STYLEVISUEL', ['SV', 'VS'], 'Style visuel 
   const v = await getKeyword(
     ctx,
     'Choisissez un style visuel',
-    [kw('realistic', 'Réaliste', 'R', 'Faces ombrées et arêtes'), kw('render', 'Rendu', 'RE', 'Matériaux, reflets et ombres portées'), kw('photo', 'Photoréaliste', 'P', 'Lumières du dessin, textures, ambiance et occlusion ambiante'), kw('shaded', 'Ombré', 'O', 'Faces ombrées sans arêtes'), kw('wireframe', 'Filaire', 'F', 'Arêtes seules'), kw('xray', 'RayonsX', 'X', 'Faces transparentes'), kw('technical', 'Technique', 'T', 'Dessin au trait sur fond blanc : arêtes cachées en tirets, contours apparents')],
+    [kw('realistic', 'Réaliste', 'R', 'Faces ombrées et arêtes'), kw('render', 'Rendu', 'RE', 'Matériaux, reflets et ombres portées'), kw('photo', 'Photoréaliste', 'P', 'Lumières du dessin, textures, ambiance et occlusion ambiante'), kw('shaded', 'Ombré', 'O', 'Faces ombrées sans arêtes'), kw('wireframe', 'Filaire', 'F', 'Arêtes seules'), kw('xray', 'RayonsX', 'X', 'Faces transparentes'), kw('technical', 'Technique', 'T', 'Dessin au trait sur fond blanc : arêtes cachées en tirets, contours apparents'), kw('sketch', 'Croquis', 'C', 'Esquisse à main levée sur papier : profils épais, traits qui dépassent aux coins')],
     app.settings.visualStyle,
   );
   app.set('visualStyle', v as VisualStyle);

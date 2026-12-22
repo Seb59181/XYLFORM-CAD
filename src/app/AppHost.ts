@@ -6,6 +6,7 @@
 import { suggestCommands } from './help';
 import { ScriptRunner, type ScriptReport } from './script/ScriptRunner';
 import { CommandCancelled, CommandProcessor, CommandRegistry, ask, type CommandContext, type CommandDefinition, type PromptSpec } from '../core/commands';
+import type { EdgeStyle, EdgeStyleKey } from '../core/edgeStyle';
 import type { Vec3 } from '../core/commands/types';
 import type { LightDef, RenderEnvironment } from '../core/render';
 import { DrawingDocument, featureId, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp, type TextAlign, type TextVAlign } from '../core/document/Document';
@@ -25,7 +26,7 @@ import type { SaveHandle } from '../io/fileAccess';
 import type { Autosaver } from '../io/autosave';
 import { MEP_MODULE } from '../core/mep/types';
 
-export type VisualStyle = 'realistic' | 'render' | 'photo' | 'shaded' | 'wireframe' | 'xray' | 'technical';
+export type VisualStyle = 'realistic' | 'render' | 'photo' | 'shaded' | 'wireframe' | 'xray' | 'technical' | 'sketch';
 export type HostEvent = 'log' | 'prompt' | 'input' | 'settings' | 'selection' | 'kernel' | 'command' | 'cursor' | 'doc' | 'constraints' | 'tabs' | 'hover' | 'task';
 
 /** Disposition des fenêtres de vue : une seule, deux (côte à côte / l'une sur l'autre), trois, quatre. */
@@ -148,6 +149,8 @@ export interface Settings {
   autoUpdate: boolean;
   /** Apparence (PERSONNALISER › Apparence) : couleurs de fond, grille, réticule, sélection, accent. */
   appearance: Appearance;
+  /** Réglages des arêtes par style (ARETES) : Réaliste, Ombré, Croquis. */
+  edgeStyles?: Partial<Record<EdgeStyleKey, Partial<EdgeStyle>>>;
   /** Menu sur mesure dans la barre de menus (vide = masqué). */
   customMenu: { label: string; items: string[] };
 }
@@ -396,6 +399,8 @@ export interface UiApi {
   mcpPanel(): void;
   /** Fenêtre « Lumières et ambiance » (aperçu en direct) : réglages validés, ou null si annulée. */
   renderPanel(initial: { lights: LightDef[]; env: RenderEnvironment }): Promise<{ lights: LightDef[]; env: RenderEnvironment } | null>;
+  /** Fenêtre « Style de la vue » (arêtes, soleil, brouillard ; aperçu en direct) : ambiance validée, ou null. */
+  viewStylePanel(tab: 'edges' | 'sun' | 'fog'): Promise<{ env: RenderEnvironment } | null>;
   /** Fenêtre du rendu par lancer de rayons (aperçu progressif, enregistrement PNG). */
   raytracePanel(initial: RaytraceSettings): Promise<void>;
   /** Fenêtre des scripts de commandes : texte à exécuter, ou null si fermée. */
@@ -555,6 +560,7 @@ const fallbackUi: UiApi = {
   scriptEditor: async () => null,
   mcpPanel: () => undefined,
   renderPanel: async () => null,
+  viewStylePanel: async () => null,
   raytracePanel: async () => undefined,
   textureLibrary: async () => null,
   pageSetupManager: async () => null,
@@ -961,7 +967,7 @@ export class AppHost {
       if (value === '3d') void this.kernel.start();
       this.viewport?.setWorkspace(value as Workspace);
     }
-    if (key === 'visualStyle' || key === 'lwt' || key === 'showConstraints') this.viewport?.rebuild();
+    if (key === 'visualStyle' || key === 'lwt' || key === 'showConstraints' || key === 'edgeStyles') this.viewport?.rebuild();
     this.viewport?.redraw();
   }
 

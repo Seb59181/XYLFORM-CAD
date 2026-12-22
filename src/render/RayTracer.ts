@@ -13,14 +13,21 @@
  * choix, profondeur de champ, verre d'épaisseur réelle (vitrages), métaux sans reflets parasites.
  */
 import * as THREE from 'three';
+import { sunDirection, sunTint, type SunSettings } from '../core/sun';
 import { GradientEquirectTexture, PhysicalCamera, PhysicalSpotLight, WebGLPathTracer } from 'three-gpu-pathtracer';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { RenderMaterial } from '../core/materials';
-import { pointIntensity, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
+import { pointIntensity, sunOf, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
 import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings, RaytraceStatus, RaytraceToneMapping } from '../app/AppHost';
 import { environmentScene, type CadViewport } from './CadViewport';
 import { GuidedDenoiser } from './GuidedDenoiser';
 import { plateThickness, tilesFor } from './raytraceMath';
+
+/** Direction vers le soleil réel (au-dessus de l'horizon). */
+function sunVector(s: SunSettings): THREE.Vector3 {
+  const { dir } = sunDirection(s);
+  return new THREE.Vector3(dir.x, dir.y, Math.max(dir.z, 0.02)).normalize();
+}
 
 const TONE_MAPPINGS: Record<RaytraceToneMapping, THREE.ToneMapping> = {
   agx: THREE.AgXToneMapping,
@@ -505,14 +512,12 @@ export class RayTracer implements RaytraceJob {
       }
     }
     if (env.defaultLights || !on.length) {
-      // même soleil que la vue Photoréaliste : à ~70° de la caméra, 55° de hauteur
-      const vp = this.src.vp;
-      const off = this.camera.position.clone().sub(vp.controls.target);
-      const az = Math.hypot(off.x, off.y) > 1e-9 ? Math.atan2(off.y, off.x) : -Math.PI / 2;
-      const sa = az - (70 * Math.PI) / 180, el = (55 * Math.PI) / 180;
-      const dir = new THREE.Vector3(Math.cos(el) * Math.cos(sa), Math.cos(el) * Math.sin(sa), Math.sin(el));
-      const color = env.environment === 'workshop' ? 0xffd2a1 : env.environment === 'night' ? 0x9db4ff : 0xfff4e6;
-      sun(dir, env.environment === 'night' ? 0.35 : 2.6, color);
+      // même soleil que la vue : soleil réel (lieu, date, heure) ou fixe à ~70° de la caméra
+      const real = sunOf(env);
+      const dir = real.enabled ? sunVector(real) : this.src.vp.sunDir();
+      const tint = real.enabled ? sunTint(sunDirection(real).elevation) : { color: '#ffffff', strength: 1 };
+      const color = new THREE.Color(env.environment === 'workshop' ? 0xffd2a1 : env.environment === 'night' ? 0x9db4ff : 0xfff4e6).multiply(new THREE.Color(tint.color));
+      if (tint.strength > 0) sun(dir, (env.environment === 'night' ? 0.35 : 2.6) * tint.strength, color);
     }
   }
 

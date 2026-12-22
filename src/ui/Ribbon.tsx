@@ -546,6 +546,12 @@ const TABS: Tab[] = [
           { label: 'Filaire', icon: 'vs-wire', ...style('wireframe') },
           { label: 'Rayons X', icon: 'vs-xray', ...style('xray') },
           { label: 'Technique', icon: 'vs-technical', ...style('technical'), tip: 'Dessin au trait sur fond blanc : arêtes noires, arêtes cachées en tirets, contours apparents des cylindres et sphères' },
+          { label: 'Croquis', icon: 'vs-sketch', ...style('sketch'), tip: 'Esquisse à main levée sur papier : profils épais, traits qui dépassent aux coins et tremblent légèrement (réglables avec Arêtes)' },
+        ],
+        small: [
+          { label: 'Arêtes', icon: 'edges', cmd: 'ARETES', tip: 'Arêtes du style courant : affichées, couleur, arêtes cachées, profils épais, dépassements, main levée' },
+          { label: 'Soleil', icon: 'sun', cmd: 'SOLEIL', tip: 'Soleil réel : lieu, date et heure ; les ombres suivent en direct' },
+          { label: 'Brouillard', icon: 'fog', cmd: 'BROUILLARD', tip: 'Brouillard de profondeur : les objets lointains se fondent dans le fond' },
         ],
       },
       {

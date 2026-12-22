@@ -19,7 +19,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { DEFAULT_RENDER_ENV, pointIntensity, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
+import { DEFAULT_RENDER_ENV, fogOf, pointIntensity, sunOf, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
+import { sunDirection, sunTint } from '../core/sun';
 import { AdaptiveGrid } from './AdaptiveGrid';
 import { UcsGizmo, type AxisName } from './UcsGizmo';
 
@@ -87,6 +88,10 @@ export class CadViewport {
   private readonly headlight = new THREE.DirectionalLight(0xffffff, 1.35);
   /** Style « Rendu » : soleil à ombres portées, sol qui reçoit les ombres, tonalité ACES. */
   private renderMode = false;
+  /** Ombres du soleil réel dans les styles sans rendu (Réaliste, Ombré, Croquis). */
+  private liveShadows = false;
+  /** Fond propre au style (papier du Croquis) ; null = fond de l'apparence. */
+  private styleBackground: THREE.ColorRepresentation | null = null;
   private readonly sun = new THREE.DirectionalLight(0xfff4e6, 2.4);
   private readonly ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.32 }));
   private readonly sceneBox = new THREE.Box3();
@@ -216,6 +221,7 @@ export class CadViewport {
       this.setProjection(projection);
       if (was2d) this.setView('SWISO', animate);
     }
+    this.applyFog();
     this.requestRender();
   }
 
@@ -341,16 +347,102 @@ export class CadViewport {
       this.hemi.intensity = on ? 0.75 : 0.85;
       this.keyLight.intensity = on ? 0.5 : 0.95;
       this.fillLight.intensity = on ? 0.25 : 0.35;
-      this.sun.visible = on;
+      const live = !on && this.liveShadows;
+      this.sun.visible = on || live;
       this.sun.color.set(0xfff4e6);
-      this.sun.intensity = 2.4;
-      this.ground.visible = on;
-      (this.ground.material as THREE.ShadowMaterial).opacity = 0.32;
-      if (!this.technical) this.scene.background = new THREE.Color(this.background);
+      // ombres en direct : soleil modéré (les styles sans rendu restent lisibles), le reste éclaire
+      this.sun.intensity = live ? 1.5 : 2.4;
+      if (live) {
+        this.headlight.intensity = 0.45;
+        this.keyLight.intensity = 0.35;
+      }
+      this.ground.visible = on || live;
+      (this.ground.material as THREE.ShadowMaterial).opacity = live ? 0.26 : 0.32;
+      if (!this.technical) this.scene.background = new THREE.Color(this.styleBackground ?? this.background);
     }
+    this.renderer.shadowMap.enabled = on || this.liveShadows;
+    this.applyFog();
     this.userLights.visible = on;
+    this.applySunTint();
     this.applyGridColors();
     this.requestRender();
+  }
+
+  /** Soleil réel : couleur et force selon sa hauteur (orangé au couchant, éteint la nuit). */
+  private applySunTint(): void {
+    const s = sunOf(this.renderEnv);
+    if (!s.enabled || this.mode2d) return;
+    const { elevation } = sunDirection(s);
+    const t = sunTint(elevation);
+    const base = this.sun.intensity;
+    this.sun.color.multiply(new THREE.Color(t.color));
+    this.sun.intensity = base * t.strength;
+    if (t.strength === 0) this.sun.visible = false;
+    // nuit : la lumière d'ambiance baisse aussi (sans rendre le modèle illisible)
+    const night = 1 - Math.min(1, Math.max(0, (elevation + 6) / 12));
+    if (night > 0 && (this.renderMode || this.liveShadows)) {
+      this.hemi.intensity *= 1 - 0.55 * night;
+      this.scene.environmentIntensity *= 1 - 0.6 * night;
+    }
+  }
+
+  /** Brouillard : couleur du fond, distances recalculées à chaque image (fitFog). */
+  private applyFog(): void {
+    const f = fogOf(this.renderEnv);
+    if (!f.on || this.mode2d || this.technical) {
+      this.scene.fog = null;
+      return;
+    }
+    const color = new THREE.Color(f.color || (this.photo && this.renderEnv.background === 'environment' ? 0xd8dde3 : (this.styleBackground ?? this.background)));
+    if (this.scene.fog instanceof THREE.Fog) this.scene.fog.color.copy(color);
+    else this.scene.fog = new THREE.Fog(color, 1, 1000);
+  }
+
+  /** Distances du brouillard : en % de la profondeur du modèle vue depuis la caméra. */
+  private fitFog(cam: THREE.Camera): void {
+    const fog = this.scene.fog;
+    if (!(fog instanceof THREE.Fog)) return;
+    const f = fogOf(this.renderEnv);
+    const box = this.fogBox();
+    if (box.isEmpty()) {
+      fog.near = 1e9;
+      fog.far = 2e9;
+      return;
+    }
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const d = cam.position.distanceTo(sphere.center);
+    const front = Math.max(0, d - sphere.radius), depth = 2 * sphere.radius;
+    fog.near = front + (depth * f.start) / 100;
+    fog.far = Math.max(fog.near + 1e-6, front + (depth * f.end) / 100);
+  }
+
+  /** Boîte des objets du modèle (solides, surfaces et courbes visibles), d'après les boîtes des géométries. */
+  private fogBox(): THREE.Box3 {
+    const box = new THREE.Box3();
+    this.modelRoot.traverseVisible((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh && !(o as THREE.LineSegments).isLineSegments) return;
+      const g = m.geometry as THREE.BufferGeometry | undefined;
+      if (!g) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox && !g.boundingBox.isEmpty() && Number.isFinite(g.boundingBox.min.x)) box.union(g.boundingBox.clone().applyMatrix4(m.matrixWorld));
+    });
+    return box;
+  }
+
+  /** Ombres en direct du soleil réel dans les styles sans rendu. */
+  setLiveShadows(on: boolean): void {
+    if (on === this.liveShadows) return;
+    this.liveShadows = on;
+    this.applyEnvironment();
+  }
+
+  /** Fond propre au style (papier du Croquis) ; null = fond de l'apparence. */
+  setStyleBackground(color: THREE.ColorRepresentation | null): void {
+    if (color === this.styleBackground) return;
+    this.styleBackground = color;
+    if (!this.technical) this.applyEnvironment();
+    else this.applyGridColors();
   }
 
   /** Lumières du dessin et ambiance (appelé à chaque changement du document). */
@@ -416,7 +508,7 @@ export class CadViewport {
   private applyGridColors(): void {
     // Photoréaliste sur fond d'ambiance (studio clair…) : teinte de grille d'un fond clair
     const envBg = this.photo && !this.technical && this.renderEnv.background === 'environment' && this.renderEnv.environment !== 'night';
-    const bg = new THREE.Color(this.technical ? TECH_BACKGROUND : envBg ? 0xd6d6d6 : this.look.background);
+    const bg = new THREE.Color(this.technical ? TECH_BACKGROUND : envBg ? 0xd6d6d6 : (this.styleBackground ?? this.look.background));
     const light = bg.getHSL({ h: 0, s: 0, l: 0 }).l > 0.55;
     let minor: THREE.Color, major: THREE.Color;
     // couleur choisie trop proche du fond (grille noire sur fond noir…) : teinte automatique
@@ -444,13 +536,30 @@ export class CadViewport {
     if (on === this.renderMode && photo === this.photo) return;
     this.renderMode = on;
     this.photo = photo;
-    this.renderer.shadowMap.enabled = on;
+    this.renderer.shadowMap.enabled = on || this.liveShadows;
     this.renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
     this.applyEnvironment();
   }
 
   get photoMode(): boolean {
     return this.photo;
+  }
+
+  /**
+   * Direction vers le soleil : soleil réel (lieu, date, heure) s'il est activé, sinon soleil fixe
+   * à ~70° de la caméra et 55° de hauteur (ombres visibles, portées vers la droite).
+   */
+  sunDir(): THREE.Vector3 {
+    const s = sunOf(this.renderEnv);
+    if (s.enabled) {
+      const { dir } = sunDirection(s);
+      const v = new THREE.Vector3(dir.x, dir.y, Math.max(dir.z, 0.02));
+      return v.normalize();
+    }
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const az = Math.hypot(off.x, off.y) > 1e-9 ? Math.atan2(off.y, off.x) : -Math.PI / 2;
+    const sa = az - (70 * Math.PI) / 180, el = (55 * Math.PI) / 180;
+    return new THREE.Vector3(Math.cos(el) * Math.cos(sa), Math.cos(el) * Math.sin(sa), Math.sin(el));
   }
 
   /** Soleil et sol cadrés sur le modèle (appelé avant chaque image en mode Rendu). */
@@ -470,10 +579,7 @@ export class CadViewport {
     const c = box.getCenter(new THREE.Vector3());
     const r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1e-3);
     // soleil à ~70° de la caméra et haut (55°) : ombres visibles, portées vers la droite
-    const off = this.camera.position.clone().sub(this.controls.target);
-    const az = Math.hypot(off.x, off.y) > 1e-9 ? Math.atan2(off.y, off.x) : -Math.PI / 2;
-    const sa = az - (70 * Math.PI) / 180, el = (55 * Math.PI) / 180;
-    const dir = new THREE.Vector3(Math.cos(el) * Math.cos(sa), Math.cos(el) * Math.sin(sa), Math.sin(el));
+    const dir = this.sunDir();
     this.sun.position.copy(c).addScaledVector(dir, r * 4);
     this.sun.target.position.copy(c);
     this.sun.target.updateMatrixWorld();
@@ -904,7 +1010,8 @@ export class CadViewport {
     this.grid.update(cam, this.controls.target);
     this.updateClipping();
     this.applySection();
-    if (this.renderMode) this.fitSun();
+    if (this.renderMode || this.liveShadows) this.fitSun();
+    this.fitFog(cam);
     // icône SCU : taille constante (~ 60 px) quel que soit le zoom
     const worldPerPixel = this.worldUnitsPerPixel();
     this.ucsIcon.matrix.copy(this.ucs).multiply(new THREE.Matrix4().makeScale(60 * worldPerPixel, 60 * worldPerPixel, 60 * worldPerPixel));
@@ -1118,11 +1225,12 @@ export class CadViewport {
     const hadParent = !!cam.parent;
     if (!hadParent) this.scene.add(cam);
     cam.add(this.headlight, this.headlight.target);
-    renderer.shadowMap.enabled = this.renderMode;
+    renderer.shadowMap.enabled = this.renderMode || this.liveShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = this.renderer.toneMapping;
     renderer.toneMappingExposure = this.renderer.toneMappingExposure;
     renderer.localClippingEnabled = true;
+    this.fitFog(cam);
     try {
       renderer.render(this.scene, cam);
     } finally {
@@ -1207,7 +1315,8 @@ export class CadViewport {
         studio.colorSpace = THREE.SRGBColorSpace;
         this.scene.background = studio;
       } else if (background !== 'environment') this.scene.background = new THREE.Color(background);
-      if (this.renderMode) this.fitSun();
+      if (this.renderMode || this.liveShadows) this.fitSun();
+      this.fitFog(this.camera);
       for (const fn of this.beforeRender) fn();
       this.updateClipping();
       this.applySection();

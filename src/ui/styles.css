@@ -4991,3 +4991,49 @@ code {
 .help-ai-bar { display: flex; align-items: center; gap: 10px; }
 .help-ai-config { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border, #3a4452); border-radius: 6px; }
 .help-ai-note { margin: 0; font-size: 12px; opacity: 0.8; }
+
+/* --- Style de la vue (arêtes, soleil, brouillard) --- */
+.vs-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 6px;
+}
+.vs-tabs button {
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: none;
+}
+.vs-tabs button.on {
+  background: var(--accent-soft);
+}
+.rp-vec.vs-two {
+  grid-template-columns: 1fr 1fr;
+}
+.vs-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-inline input[type='number'] {
+  width: 70px;
+}
+.vs-time {
+  font-variant-numeric: tabular-nums;
+}
+.sb-sun {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sb-sun input[type='range'] {
+  width: 110px;
+  height: auto;
+  padding: 0;
+}
+.vp-controls.on-light {
+  color: #3a4552;
+}
+.vp-controls.on-light > span:hover {
+  color: #0b62b8;
+  background: rgba(0, 0, 0, 0.08);
+}

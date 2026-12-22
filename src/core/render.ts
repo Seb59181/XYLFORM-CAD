@@ -6,6 +6,27 @@
  * Three.js, il ne contient que les types, les valeurs par défaut et des calculs purs.
  */
 import type { Vec3 } from './commands/types';
+import { DEFAULT_SUN, sanitizeSun, type SunSettings } from './sun';
+
+/** Brouillard de profondeur de la vue 3D : les objets lointains se fondent dans le fond. */
+export interface FogSettings {
+  on: boolean;
+  /** Début et fin du brouillard en % de la profondeur du modèle vue depuis la caméra (0 = avant du modèle). */
+  start: number;
+  end: number;
+  /** Couleur #RRGGBB ; vide = couleur du fond de la vue. */
+  color: string;
+}
+
+export const DEFAULT_FOG: FogSettings = { on: false, start: 20, end: 140, color: '' };
+
+export function sanitizeFog(f: Partial<FogSettings> | undefined): FogSettings {
+  const v = { ...DEFAULT_FOG, ...(f ?? {}) };
+  const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : d);
+  const start = Math.min(400, Math.max(-100, num(v.start, DEFAULT_FOG.start)));
+  const end = Math.min(1000, Math.max(start + 1, num(v.end, DEFAULT_FOG.end)));
+  return { on: !!v.on, start, end, color: /^#[0-9a-f]{6}$/i.test(v.color) ? v.color.toLowerCase() : '' };
+}
 
 export type LightKind = 'point' | 'spot' | 'directional';
 
@@ -87,6 +108,10 @@ export interface RenderEnvironment {
   defaultLights: boolean;
   /** Sol qui reçoit les ombres. */
   ground: boolean;
+  /** Soleil réel (lieu, date, heure) ; absent = soleil fixe placé par rapport à la vue. */
+  sun?: SunSettings;
+  /** Brouillard de profondeur (vue 3D). */
+  fog?: FogSettings;
 }
 
 export const DEFAULT_RENDER_ENV: RenderEnvironment = {
@@ -98,6 +123,16 @@ export const DEFAULT_RENDER_ENV: RenderEnvironment = {
   defaultLights: true,
   ground: true,
 };
+
+/** Soleil réel du dessin (valeurs par défaut s'il n'a jamais été réglé). */
+export function sunOf(env: Pick<RenderEnvironment, 'sun'>): SunSettings {
+  return env.sun ?? DEFAULT_SUN;
+}
+
+/** Brouillard du dessin (désactivé s'il n'a jamais été réglé). */
+export function fogOf(env: Pick<RenderEnvironment, 'fog'>): FogSettings {
+  return env.fog ?? DEFAULT_FOG;
+}
 
 export const ENVIRONMENT_LABEL: Record<EnvironmentKind, string> = {
   studio: 'Studio photo (lumière douce)',
@@ -173,6 +208,8 @@ export function sanitizeEnv(e: Partial<RenderEnvironment> | undefined): RenderEn
     environment: v.environment in ENVIRONMENT_LABEL ? v.environment : 'studio',
     envIntensity: clamp(v.envIntensity, 0, 400),
     exposure: clamp(v.exposure, 10, 400),
+    sun: sanitizeSun(v.sun),
+    fog: sanitizeFog(v.fog),
   };
 }
 

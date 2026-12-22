@@ -10,6 +10,7 @@ import { TextEditorDialog } from './TextEditorDialog';
 import { RaytraceDialog } from './RaytraceDialog';
 import { ScriptDialog } from './ScriptDialog';
 import { McpDialog } from './McpDialog';
+import { ViewStyleDialog, type ViewStyleResult, type ViewStyleTab } from './ViewStyleDialog';
 import { RenderDialog, type RenderPanelResult } from './RenderDialog';
 import { Icon } from './icons';
 import { CustomizeDialog } from './Customize';
@@ -36,6 +37,7 @@ type Dialog =
   | { id: number; kind: 'choose'; title: string; message: string; buttons: string[]; resolve: (v: number) => void }
   | { id: number; kind: 'mcp' }
   | { id: number; kind: 'render'; initial: RenderPanelResult; resolve: (v: RenderPanelResult | null) => void }
+  | { id: number; kind: 'viewstyle'; tab: ViewStyleTab; resolve: (v: ViewStyleResult | null) => void }
   | { id: number; kind: 'raytrace'; initial: RaytraceSettings; resolve: () => void }
   | { id: number; kind: 'script'; state: ScriptEditorState; resolve: (v: ScriptEditorResult | null) => void }
   | { id: number; kind: 'texlib'; initial: TextureLibraryChoice & { solids: number }; resolve: (v: TextureLibraryChoice | null) => void }
@@ -142,6 +144,7 @@ export function UiRoot() {
       choose: (message, title, buttons) => new Promise((resolve) => push({ id: nextId++, kind: 'choose', title, message, buttons, resolve })),
       mcpPanel: () => push({ id: nextId++, kind: 'mcp' }),
       renderPanel: (initial) => new Promise((resolve) => push({ id: nextId++, kind: 'render', initial, resolve })),
+      viewStylePanel: (tab) => new Promise((resolve) => push({ id: nextId++, kind: 'viewstyle', tab, resolve })),
       raytracePanel: (initial) => new Promise((resolve) => push({ id: nextId++, kind: 'raytrace', initial, resolve })),
       scriptEditor: (state) => new Promise((resolve) => push({ id: nextId++, kind: 'script', state, resolve })),
       textureLibrary: (initial) => new Promise((resolve) => push({ id: nextId++, kind: 'texlib', initial, resolve })),
@@ -207,6 +210,16 @@ export function UiRoot() {
           )}
           {top.kind === 'help' && <HelpDialog key={top.id} question={top.question} onClose={() => close(top.id)} />}
           {top.kind === 'mcp' && <McpDialog key={top.id} onClose={() => close(top.id)} />}
+          {top.kind === 'viewstyle' && (
+            <ViewStyleDialog
+              key={top.id}
+              tab={top.tab}
+              onDone={(v) => {
+                close(top.id);
+                top.resolve(v);
+              }}
+            />
+          )}
           {top.kind === 'render' && (
             <RenderDialog
               key={top.id}
