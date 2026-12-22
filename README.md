@@ -251,7 +251,7 @@ Avant chaque export STL / 3MF (case cochée par défaut), et à la demande avec 
   dans la vue ; les faces posées sur le plateau ne comptent pas ;
 - l'unité proposée est celle du dessin ; le fichier est toujours écrit en millimètres.
 
-### Module métier : génie climatique, plomberie, ventilation, électricité (1.11.0, étendu en 1.25.0)
+### Module métier : génie climatique, plomberie, ventilation, électricité (1.11.0, étendu en 1.25.0 et 1.26.0)
 
 Désactivé par défaut. **Outils › Options… › Module métier** l'active : l'onglet et le menu **Métier**
 apparaissent ; décoché, rien n'en est visible. Le détail de chaque étape est au chapitre 15 de la

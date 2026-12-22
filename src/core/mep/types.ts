@@ -110,10 +110,17 @@ export interface DuctInfo {
   flow?: number;
 }
 
-/** Chemin de câbles : contour fermé autour de l'axe (largeur lue sur le contour), hauteur de l'aile. */
+/**
+ * Chemin de câbles : contour fermé autour de l'axe (largeur et coudes arrondis lus sur le contour),
+ * hauteur de l'aile ; famille (fil, dalle marine) et rayon intérieur des coudes demandé.
+ */
 export interface TrayInfo {
   kind: 'tray';
   height: number;
+  /** Fil (treillis soudé) ou dalle marine (tôle perforée) ; absent = chemin générique (avant 1.26). */
+  family?: 'fil' | 'dalle';
+  /** Rayon intérieur des coudes (unités du dessin), 0 = angles vifs. */
+  radius?: number;
 }
 
 export type DeviceType = 'socket' | 'socket20' | 'socket32' | 'light' | 'switch' | 'twoWay' | 'panel' | 'waterHeater' | 'heater' | 'vmc' | 'rj45' | 'tv';

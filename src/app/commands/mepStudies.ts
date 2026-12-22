@@ -9,7 +9,8 @@
  */
 import type { CommandContext, Vec3 } from '../../core/commands';
 import type { NewEntity } from '../../core/document/Document';
-import { ribbonAxis, signedArea, wallGeometry } from '../../core/mep/building';
+import { signedArea, wallGeometry } from '../../core/mep/building';
+import { planStations, trayLabel } from '../../core/mep/trays';
 import { department } from '../../core/mep/climate';
 import { CLASH_LABELS, detectClashes, type Clash, type ClashObstacle, type ClashRun, type ClashWall } from '../../core/mep/clash';
 import { buildDqe, dqeRows, dqeSheet, takeoffSheet } from '../../core/mep/dqe';
@@ -29,7 +30,7 @@ import { getKeyword, getPointOrKeyword, kw } from './helpers';
 import { climateOf, computeLosses, makeTable, outputTable, takeoff } from './mep';
 import { sizingRows, sizingStudy } from './mepDucts';
 import { electricalStudy } from './mepElec';
-import { fromMm, labelHeight, layer, LAYERS, mepCmd, mepObjects, toM, updateRoomLabel } from './mepCommon';
+import { fromMm, labelHeight, layer, LAYERS, mepCmd, mepObjects, toM, trayRuns, updateRoomLabel } from './mepCommon';
 
 const fr = (x: number, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toString().replace('.', ',');
 const lsGet = <T,>(key: string, d: T): T => {
@@ -152,10 +153,10 @@ export function clashStudy(app: AppHost, clearanceMm = 20): Clash[] {
   const runs: ClashRun[] = [];
   for (const p of o.pipes) runs.push({ handle: p.handle, label: `Tuyau ${p.info.network} ${sizeLabel(p.info.de, p.info.ep)}`, points: p.points, r: fromMm(app, p.info.de / 2) });
   for (const d of o.ducts) runs.push({ handle: d.handle, label: `Gaine ${d.info.network} ${sectionLabel(d.info)}`, points: d.points, r: fromMm(app, ductRadius(d.info)) });
-  for (const t of o.trays) {
-    const ax = ribbonAxis(t.e.points);
-    if (!ax) continue;
-    runs.push({ handle: t.e.handle, label: `Chemin de câbles ${Math.round(ax.width / fromMm(app, 1))}`, points: ax.axis.map((q) => ({ ...q, z: q.z + t.info.height / 2 })), r: Math.hypot(ax.width, t.info.height) / 2 });
+  for (const t of trayRuns(app, o.trays)) {
+    // axe au milieu de la hauteur d'aile, arcs des coudes découpés
+    const pts = planStations(t.axis.path).map((s) => ({ ...s.p, z: s.p.z + t.height / 2 }));
+    runs.push({ handle: t.handle, label: trayLabel(t.family, t.wMm, t.hMm), points: pts, r: Math.hypot(t.axis.width, t.height) / 2 });
   }
   const walls: ClashWall[] = [];
   for (const w of o.walls) {

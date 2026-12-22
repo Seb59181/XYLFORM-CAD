@@ -5,6 +5,29 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.26.0 — 22 décembre 2026
+
+Xylform CAD 1.26.0 : des chemins de câbles fil et dalle marine aux formats du marché, avec leurs coudes et raccords.
+
+### Nouveautés — module métier
+
+- **Chemins de câbles fil et dalle marine** (`CHEMINCABLE`) : deux familles avec les formats
+  courants. Dalle marine (tôle perforée) : hauteurs 25, 50 et 100 mm, largeurs 50 à 600 mm ; fil
+  (treillis soudé, maille 50 × 100 mm) : hauteurs 30, 54, 80, 105 et 150 mm, largeurs 50 à
+  600 mm. Option format `O` (`300x50`), famille `F`, rayon des coudes `R`, changement de niveau `N`,
+  départ en té sur un chemin existant.
+- **Coudes arrondis** au rayon intérieur du catalogue (100 mm en dalle, 50 mm façonnés en fil),
+  directions limitées aux angles des coudes existants (15°, 30°, 45°, 90° en dalle ; 45°, 90° en fil),
+  réglables.
+- **Raccords des chemins** dans `RACCORDS`, `METRES` et `DQE` : coudes, tés, croix, réductions,
+  changements de niveau, éclisses, embouts, éléments droits de 3 m.
+- **Maquette 3D fidèle** (`MAQUETTE3D`) : tôle pliée en U pour la dalle, treillis de fils pour le
+  fil, coudes compris, pièce verticale aux changements de niveau ; `CONFLITS` suit les coudes.
+- Les propriétés d'un chemin changent sa famille, son format et le rayon de ses coudes ; les
+  chemins des versions précédentes restent lus.
+
+---
+
 ## 1.25.0 — 21 décembre 2026
 
 Xylform CAD 1.25.0 : la ventilation, les calculs de réseaux et les livrables du module métier ; blocs dynamiques et indices de révision ; une notice complète.

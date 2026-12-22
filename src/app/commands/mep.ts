@@ -4,20 +4,21 @@
  */
 import { CommandCancelled, type CommandContext, type Vec3 } from '../../core/commands';
 import type { Entity, NewEntity } from '../../core/document/Document';
-import { alongWall, defaultRoom, frame, inside, OPENING_LABELS, openingSymbol, ribbonAxis, ribbonOutline, ROOM_USAGES, signedArea, usageOf, wallAt, wallGeometry, wallOutline } from '../../core/mep/building';
+import { alongWall, defaultRoom, frame, inside, OPENING_LABELS, openingSymbol, ROOM_USAGES, signedArea, usageOf, wallAt, wallGeometry, wallOutline } from '../../core/mep/building';
 import { baseTemperature, department, DEPARTMENTS } from '../../core/mep/climate';
 import { DEVICES, DEVICE_TYPES } from '../../core/mep/elec';
 import { CEILING_B, DEFAULT_CLIMATE, FLOOR_B, heatLoss, lossSummary, type Climate } from '../../core/mep/heatloss';
 import { MATERIALS_TH, OPENING_U, PAROIS, resistance, uValue, type Paroi } from '../../core/mep/parois';
 import { applySlope, countFittings, detectFittings, NETWORKS, PIPE_SERIES, pathLength, sizeLabel } from '../../core/mep/pipes';
 import { countDuctFittings, detectDuctFittings, DUCT_NETWORK_IDS, DUCT_NETWORKS, ductLayer, sectionLabel } from '../../core/mep/ducts';
-import type { CeilingType, FloorType, MepInfo, PipeInfo, OpeningInfo, OpeningType, RoomInfo, WallInfo, WallSide } from '../../core/mep/types';
+import type { CeilingType, FloorType, MepInfo, PipeInfo, OpeningInfo, OpeningType, RoomInfo, TrayInfo, WallInfo, WallSide } from '../../core/mep/types';
+import { countTrayFittings, detectTrayFittings, isCatalogFormat, nearestFormat, planPathLength, TRAY_FAMILIES, TRAY_FAMILY_IDS, trayAxis, trayLabel, trayLengths, trayOutline, type TrayFamily } from '../../core/mep/trays';
 import { detectBoundary } from '../../core/entities/edit';
 import { fitColumns, tableToCsv, type TableData } from '../../core/tables';
 import { baseName, saveFile } from '../../io/fileAccess';
 import type { AppHost, FormField } from '../AppHost';
 import { getKeyword, getPointOrKeyword, kw, pickEntity, selectObjects } from './helpers';
-import { attachOpenings, fromMm, layer, LAYERS, mepCmd, mepObjects, mepOf, refreshWallJoins, toM, toMm, updateDeviceLabel, updateRoomLabel, type Insert, type Poly } from './mepCommon';
+import { attachOpenings, fromMm, layer, LAYERS, mepCmd, mepObjects, mepOf, refreshWallJoins, toM, toMm, trayRuns, updateDeviceLabel, updateRoomLabel, type Insert, type Poly } from './mepCommon';
 import { placeTable } from './tables';
 
 const fr = (x: number, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toString().replace('.', ',');
@@ -491,10 +492,17 @@ export function mepFields(app: AppHost, e: Entity): FormField[] | null {
       { key: 'length', label: 'Longueur (m), lecture seule', type: 'text', value: fr(pathLength(e.type === 'POLYLINE' ? e.points : []) * toM(app)) },
     ];
   if (m.kind === 'tray' && e.type === 'POLYLINE') {
-    const ax = ribbonAxis(e.points);
+    const ax = trayAxis(e.points, e.bulges);
+    const w = ax ? toMm(app, ax.width) : 0, h = toMm(app, m.height);
+    const fam = m.family ? TRAY_FAMILIES[m.family] : null;
+    const cat = !!m.family && isCatalogFormat(m.family, w, h);
     return [
-      { key: 'width', label: 'Largeur (mm)', type: 'number', value: ax ? toMm(app, ax.width) : 0, min: 10, step: 10 },
-      { key: 'height', label: 'Hauteur d’aile (mm)', type: 'number', value: toMm(app, m.height), min: 10, step: 5 },
+      { key: 'family', label: 'Famille', type: 'select', value: m.family ?? 'none', options: [...TRAY_FAMILY_IDS.map((f) => ({ value: f, label: TRAY_FAMILIES[f].label })), { value: 'none', label: 'Générique' }] },
+      ...(fam ? [{ key: 'format', label: 'Format du catalogue', type: 'select' as const, value: cat ? `${w}x${h}` : 'custom', options: [...fam.formats.map((f) => ({ value: `${f.w}x${f.h}`, label: `${f.w} × ${f.h} mm` })), { value: 'custom', label: 'Sur mesure (cases ci-dessous)' }] }] : []),
+      { key: 'width', label: 'Largeur (mm)', type: 'number', value: w, min: 10, step: 10 },
+      { key: 'height', label: 'Hauteur d’aile (mm)', type: 'number', value: h, min: 10, step: 5 },
+      { key: 'radius', label: 'Rayon intérieur des coudes (mm)', type: 'number', value: toMm(app, m.radius ?? ax?.rInt ?? 0), min: 0, step: 10 },
+      { key: 'length', label: 'Longueur développée (m), lecture seule', type: 'text', value: ax ? fr(planPathLength(ax.path) * toM(app)) : '' },
     ];
   }
   if (m.kind === 'device')
@@ -559,9 +567,21 @@ export function applyMepFields(app: AppHost, e: Entity, v: Record<string, unknow
       if (!flow) delete info.flow;
       app.doc.replaceEntity(e.handle, { mep: info, ...(network !== m.network ? { layer: app.doc.addLayer(ductLayer(network), DUCT_NETWORKS[network].color) } : {}) } as Partial<NewEntity>);
     } else if (m.kind === 'tray') {
-      const ax = ribbonAxis(e.points);
-      const w = fromMm(app, Number(v.width) || 0);
-      app.doc.replaceEntity(e.handle, { mep: { ...m, height: fromMm(app, Number(v.height) || toMm(app, m.height)) }, ...(ax && w > 0 ? { points: ribbonOutline(ax.axis, w) } : {}) } as Partial<NewEntity>);
+      const ax = trayAxis(e.points, e.bulges);
+      const family = TRAY_FAMILY_IDS.includes(v.family as TrayFamily) ? (v.family as TrayFamily) : undefined;
+      let wMm = Number(v.width) || (ax ? toMm(app, ax.width) : 0);
+      let hMm = Number(v.height) || toMm(app, m.height);
+      const fmt = typeof v.format === 'string' && v.format !== 'custom' ? v.format.split('x').map(Number) : null;
+      const before = ax ? `${toMm(app, ax.width)}x${toMm(app, m.height)}` : '';
+      // format choisi dans la liste, sauf si les cases sur mesure ont été changées
+      if (family && family === m.family && fmt && fmt[0] && fmt[1] && `${wMm}x${hMm}` === before) (wMm = fmt[0]), (hMm = fmt[1]);
+      else if (family && family !== m.family && !isCatalogFormat(family, wMm, hMm)) ({ w: wMm, h: hMm } = nearestFormat(family, wMm, hMm));
+      const radius = fromMm(app, Math.max(0, Number(v.radius) || 0));
+      const info: TrayInfo = { ...m, height: fromMm(app, hMm), radius };
+      if (family) info.family = family;
+      else delete info.family;
+      const o = ax && wMm > 0 ? trayOutline(ax.corners, fromMm(app, wMm), radius) : null;
+      app.doc.replaceEntity(e.handle, { mep: info, ...(o ? { points: o.points, bulges: o.bulges } : {}) } as Partial<NewEntity>);
     }
   });
 }
@@ -624,11 +644,21 @@ export function takeoff(app: AppHost): string[][] {
   for (const [key, L] of [...ductLen].sort()) rows.push(['Ventilation', key, fr(L), 'm']);
   for (const [key, n] of [...countDuctFittings(detectDuctFittings(o.ducts, tol))].sort()) rows.push(['Ventilation', `Raccord ${key}`, String(n), 'u']);
   const trayLen = new Map<string, number>();
-  for (const t of o.trays) {
-    const ax = ribbonAxis(t.e.points);
-    if (ax) add(trayLen, `Chemin de câbles ${Math.round(toMm(app, ax.width))} × ${Math.round(toMm(app, t.info.height))}`, pathLength(ax.axis) * k);
+  const trayPieces = new Map<string, number>();
+  const runs = trayRuns(app, o.trays);
+  let joints = 0;
+  for (const t of runs) {
+    const label = trayLabel(t.family, t.wMm, t.hMm);
+    add(trayLen, label, planPathLength(t.axis.path) * k);
+    const n = trayLengths(t.family, t.axis, k * 1000);
+    add(trayPieces, `${label} — éléments de ${(t.family ? TRAY_FAMILIES[t.family].length : 3000) / 1000} m`, n.pieces);
+    joints += n.joints;
   }
-  for (const [key, L] of trayLen) rows.push(['Électricité', key, fr(L), 'm']);
+  for (const [key, L] of [...trayLen].sort()) rows.push(['Électricité', key, fr(L), 'm']);
+  for (const [key, n] of [...trayPieces].sort()) rows.push(['Électricité', key, String(n), 'u']);
+  const tf = countTrayFittings(detectTrayFittings(runs, tol));
+  if (joints) tf.set('Éclisse de jonction (entre éléments)', joints);
+  for (const [key, n] of [...tf].sort()) rows.push(['Électricité', key, String(n), 'u']);
   const dev = new Map<string, number>();
   for (const d of o.devices) add(dev, DEVICES[d.info.device].label + (d.info.use ? ` (${d.info.use})` : ''), 1);
   for (const [key, n] of [...dev].sort()) rows.push(['Électricité', key, String(n), 'u']);

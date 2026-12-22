@@ -270,6 +270,31 @@ Les évacuations sont vérifiées par leur capacité à mi-hauteur (Manning-Stri
 nombre de points, différentiels, chutes de tension, équipement des pièces), `UNIFILAIRE` (schéma),
 `CHEMINCABLE`.
 
+#### Chemins de câbles fil et dalle marine
+
+`CHEMINCABLE` trace un chemin par son axe, à la hauteur de pose (2 500 mm par défaut). Deux
+familles, avec les formats courants du marché :
+
+| Famille | Hauteurs d'aile (mm) | Largeurs (mm) | Coudes |
+| --- | --- | --- | --- |
+| **Dalle marine** (tôle perforée 0,75 mm, emboîtement mâle/femelle) | 25, 50, 100 | 50 à 600 (500 au plus en hauteur 25) | préfabriqués 15°, 30°, 45°, 90°, rayon intérieur 100 mm |
+| **Fil** (treillis soudé, maille 50 × 100 mm) | 30, 54, 80, 105, 150 | 50 à 600 selon la hauteur | façonnés sur chantier, petit rayon (50 mm) |
+
+Options au cours du tracé : `F` famille, `O` format (`300x50`), `R` rayon intérieur des coudes
+(`0` = angles vifs), `P` tous les réglages, dont **Angles des coudes du catalogue** (coché : la
+direction ne change que de 15°, 30°, 45° ou 90° en dalle, de 45° ou 90° en fil), `N` **changement
+de niveau** (nouvelle hauteur de pose : le chemin continue plus haut ou plus bas), `U` annuler le
+dernier point. Les coudes sont dessinés arrondis en plan. Partir d'un point situé sur un chemin
+existant reprend sa hauteur et sa famille : c'est un **té**.
+
+`RACCORDS` liste et repère les coudes (angle du catalogue ou « hors catalogue, à façonner »), tés,
+croix, réductions, changements de niveau montants ou descendants, éclisses entre deux chemins
+jointifs et embouts des bouts libres. `METRES` et `DQE` comptent la longueur développée par format,
+les éléments droits de 3 m, les éclisses de jonction et tous ces raccords. `MAQUETTE3D` modélise la
+dalle en tôle pliée en U et le fil en treillis (fils longitudinaux et fils en U), coudes compris,
+avec une pièce verticale à chaque changement de niveau. `PROPMETIER` (ou un clic sur le chemin)
+change la famille, le format, le rayon des coudes ; un format hors catalogue est noté « sur mesure ».
+
 ### 15.6 Détecter les conflits
 
 `CONFLITS` compare en 3D tous les réseaux (tuyaux, gaines, chemins de câbles) :
@@ -682,7 +707,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | Commande | Alias | Rôle |
 |---|---|---|
 | `APPAREIL` ◆ | `APPAREILELEC`, `ELEC` | Appareils électriques en plan : prise 16 A, prise spécialisée 20 A, cuisson 32 A, point lumineux, interrupteur, va-et-vient, tableau, radiateur, chauffe-eau, VMC, RJ45, TV ; circuit, puissance, rotation |
-| `CHEMINCABLE` ◆ | `CDC`, `CHEMINDECABLES` | Chemin de câbles par son axe : largeur, hauteur d’aile, hauteur de pose |
+| `CHEMINCABLE` ◆ | `CDC`, `CHEMINDECABLES` | Chemin de câbles fil ou dalle marine : formats du catalogue (largeur × hauteur d’aile), coudes arrondis aux angles du catalogue, changements de niveau, départ en té sur un chemin existant |
 | `CIRCUIT` ◆ | `AFFECTERCIRCUIT` | Range des appareils sur un circuit (C1, C2…) ; option Auto : répartition des appareils sans circuit selon la NF C 15-100 |
 | `CIRCUITS` ◆ | `NFC15100`, `CONTROLEELEC`, `TABLEAUELEC` | Circuits du tableau (NF C 15-100) : type, section, calibre, nombre de points, différentiels 30 mA, longueur et chute de tension, équipement minimal des pièces ; tableau ou CSV |
 | `CLIMAT` ◆ | `TEMPERATUREBASE` | Climat du projet : département et altitude → température extérieure de base ; ponts thermiques, relance, récupération de chaleur |
@@ -703,7 +728,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `PORTE` ◆ |  | Porte dans un mur : cliquez sur le mur (côté d’ouverture pour une porte) ; largeur, hauteur et U réglables |
 | `PORTEFENETRE` ◆ | `PFEN` | Porte-fenêtre dans un mur : cliquez sur le mur (côté d’ouverture pour une porte) ; largeur, hauteur et U réglables |
 | `PROPMETIER` ◆ | `PROPRIETESMETIER`, `DONNEESMETIER` | Modifie les données métier d’un objet : épaisseur et U d’un mur, consigne d’une pièce, diamètre et pente d’un tuyau, circuit d’un appareil… |
-| `RACCORDS` ◆ | `ACCESSOIRES` | Raccords trouvés automatiquement sur les tuyaux et les gaines : coudes (angle normalisé), tés, réductions, manchons, croix, transitions rond / rectangulaire ; liste et repérage sur le plan |
+| `RACCORDS` ◆ | `ACCESSOIRES` | Raccords trouvés automatiquement sur les tuyaux, les gaines et les chemins de câbles : coudes (angle normalisé), tés, réductions, manchons, croix, transitions rond / rectangulaire, changements de niveau, éclisses, embouts ; liste et repérage sur le plan |
 | `SCHEMAPRINCIPE` ◆ | `SCHEMADEPRINCIPE`, `SYNOPTIQUE` | Schéma de principe dessiné dans le plan : chauffage (générateur, collecteur aller / retour, émetteurs, puissances et débits) ou ventilation (caisson, bouches d’extraction et de soufflage, débits) ; repris dans NOTECALCUL |
 | `TUYAU` ◆ | `TUYAUTERIE`, `CANALISATION` | Tuyauterie 3D par réseau (EF, ECS, bouclage, chauffage aller/retour, EU, EV, EP, gaz) : matériau, diamètre, hauteur, pente des évacuations ; part d’un tuyau existant en reprenant son réseau |
 | `UNIFILAIRE` ◆ | `SCHEMAUNIFILAIRE` | Schéma unifilaire du tableau dessiné d’après les circuits : AGCP, interrupteurs différentiels, disjoncteurs, sections et chutes de tension |
