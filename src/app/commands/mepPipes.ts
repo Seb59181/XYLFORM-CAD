@@ -6,10 +6,11 @@ import type { Vec3 } from '../../core/commands';
 import type { NewEntity } from '../../core/document/Document';
 import { applySlope, countFittings, DEFAULT_SLOPE, detectFittings, fittingLabel, NETWORK_IDS, NETWORKS, PIPE_SERIES, pipeLayer, sizeLabel } from '../../core/mep/pipes';
 import { countDuctFittings, detectDuctFittings, ductFittingLabel, ductRadius } from '../../core/mep/ducts';
+import { countTrayFittings, detectTrayFittings, trayFittingLabel } from '../../core/mep/trays';
 import type { Network, PipeInfo } from '../../core/mep/types';
 import { getDistance, getKeyword, getNumber, getPointOrKeyword, kw, selectObjects } from './helpers';
 import type { AppHost } from '../AppHost';
-import { fromMm, layer, LAYERS, mepCmd, mepObjects, mepOf, toM, toMm } from './mepCommon';
+import { fromMm, layer, LAYERS, mepCmd, mepObjects, mepOf, toM, toMm, trayRuns } from './mepCommon';
 
 const fr = (x: number, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toString().replace('.', ',');
 
@@ -164,14 +165,19 @@ const slope = mepCmd('MEPSLOPE', 'PENTE', ['PENTETUYAU'], 'Pente d’un tuyau (%
   ctx.print(`${hs.length} tuyau(x) à ${fr(value)} %.`);
 });
 
-const fittings = mepCmd('MEPFITTINGS', 'RACCORDS', ['ACCESSOIRES'], 'Raccords trouvés automatiquement sur les tuyaux et les gaines : coudes (angle normalisé), tés, réductions, manchons, croix, transitions rond / rectangulaire ; liste et repérage sur le plan', async (ctx, app) => {
-  const { pipes, ducts } = mepObjects(app);
-  if (!pipes.length && !ducts.length) throw new Error('Aucun tuyau ni gaine dans le dessin (commandes TUYAU, GAINE).');
+const fittings = mepCmd('MEPFITTINGS', 'RACCORDS', ['ACCESSOIRES'], 'Raccords trouvés automatiquement sur les tuyaux, les gaines et les chemins de câbles : coudes (angle normalisé), tés, réductions, manchons, croix, transitions rond / rectangulaire, changements de niveau, éclisses, embouts ; liste et repérage sur le plan', async (ctx, app) => {
+  const { pipes, ducts, trays } = mepObjects(app);
+  if (!pipes.length && !ducts.length && !trays.length) throw new Error('Aucun tuyau, gaine ni chemin de câbles dans le dessin (commandes TUYAU, GAINE, CHEMINCABLE).');
   const tol = Math.max(fromMm(app, 5), 1e-6);
   const pf = detectFittings(pipes, tol);
   const df = detectDuctFittings(ducts, tol);
-  const list = [...pf.map((f) => ({ at: f.at, r: Math.max(...f.de) / 2, label: fittingLabel(f) })), ...df.map((f) => ({ at: f.at, r: Math.max(...f.sections.map(ductRadius)), label: ductFittingLabel(f) }))];
-  for (const [k, n] of [...countFittings(pf), ...countDuctFittings(df)].sort()) ctx.print(`${n} × ${k}`);
+  const tf = detectTrayFittings(trayRuns(app, trays), tol).filter((f) => f.type !== 'embout');
+  const list = [
+    ...pf.map((f) => ({ at: f.at, r: Math.max(...f.de) / 2, label: fittingLabel(f) })),
+    ...df.map((f) => ({ at: f.at, r: Math.max(...f.sections.map(ductRadius)), label: ductFittingLabel(f) })),
+    ...tf.map((f) => ({ at: f.at, r: Math.min(f.wMm / 2, 120), label: trayFittingLabel(f) })),
+  ];
+  for (const [k, n] of [...countFittings(pf), ...countDuctFittings(df), ...countTrayFittings(tf)].sort()) ctx.print(`${n} × ${k}`);
   ctx.print(`${list.length} raccord(s).`);
   const mark = (await getKeyword(ctx, 'Repérer les raccords sur le plan ?', [kw('Yes', 'Oui', 'O'), kw('No', 'Non', 'N')], 'Yes')) === 'Yes';
   app.doc.transaction('Raccords', () => {

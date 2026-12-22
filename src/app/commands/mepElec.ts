@@ -4,13 +4,14 @@
  * différentiels, chutes de tension, équipement des pièces), UNIFILAIRE, CHEMINCABLE.
  */
 import type { Vec3 } from '../../core/commands';
-import { inside, ribbonOutline, signedArea } from '../../core/mep/building';
+import { inside, signedArea } from '../../core/mep/building';
+import { arcOf, isCatalogFormat, nearestFormat, TRAY_FAMILIES, TRAY_FAMILY_IDS, trayLabel, trayOutline, type PlanPath, type TrayFamily } from '../../core/mep/trays';
 import { autoCircuits, buildCircuits, checkRooms, CIRCUIT_LABELS, deviceSymbol, DEVICES, DEVICE_TYPES, singleLine } from '../../core/mep/elec';
 import type { DeviceInfo, DeviceType } from '../../core/mep/types';
 import type { NewEntity } from '../../core/document/Document';
 import { getAngle, getDistance, getKeyword, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
 import type { AppHost } from '../AppHost';
-import { fromMm, labelHeight, layer, LAYERS, mepCmd, mepObjects, mepOf, toM, updateDeviceLabel, type Insert, type Poly } from './mepCommon';
+import { fromMm, labelHeight, layer, LAYERS, mepCmd, mepObjects, mepOf, toM, trayRuns, updateDeviceLabel, type Insert, type Poly } from './mepCommon';
 import { makeTable, outputTable } from './mep';
 
 const fr = (x: number, d = 2) => (Math.round(x * 10 ** d) / 10 ** d).toString().replace('.', ',');
@@ -151,43 +152,191 @@ const unifilaire = mepCmd('MEPSINGLELINE', 'UNIFILAIRE', ['SCHEMAUNIFILAIRE'], '
   ctx.print(`Schéma unifilaire : ${s.circuits.length} circuit(s), ${s.rcds.length} différentiel(s).`);
 });
 
-const traySet = { width: 100, height: 50, z: 2500 };
+const traySet: { family: TrayFamily; width: number; height: number; z: number; radius: Record<TrayFamily, number>; snap: boolean } = {
+  family: 'dalle',
+  width: 200,
+  height: 50,
+  z: 2500,
+  radius: { fil: TRAY_FAMILIES.fil.radius, dalle: TRAY_FAMILIES.dalle.radius },
+  snap: true,
+};
 
-const tray = mepCmd('MEPTRAY', 'CHEMINCABLE', ['CDC', 'CHEMINDECABLES'], 'Chemin de câbles par son axe : largeur, hauteur d’aile, hauteur de pose', async (ctx, app) => {
-  const params = kw('Settings', 'Paramètres', 'P');
-  const ask = async () => {
-    const v = await app.ui.form({
-      title: 'Chemin de câbles',
-      fields: [
-        { key: 'width', label: 'Largeur (mm)', type: 'number', value: traySet.width, min: 25, step: 25 },
-        { key: 'height', label: 'Hauteur d’aile (mm)', type: 'number', value: traySet.height, min: 10, step: 5 },
-        { key: 'z', label: 'Hauteur de pose (mm)', type: 'number', value: traySet.z, step: 50 },
-      ],
-    });
-    if (v) Object.assign(traySet, { width: Math.max(25, Number(v.width) || 100), height: Math.max(10, Number(v.height) || 50), z: Number(v.z) || 0 });
+/** Change de famille en gardant le format le plus proche du catalogue. */
+function setTrayFamily(f: TrayFamily): void {
+  traySet.family = f;
+  if (!isCatalogFormat(f, traySet.width, traySet.height)) {
+    const n = nearestFormat(f, traySet.width, traySet.height);
+    traySet.width = n.w;
+    traySet.height = n.h;
+  }
+}
+
+/** Format « 300x54 », « 300 × 54 », « 300,54 » → largeur, hauteur (mm). */
+export function parseTrayFormat(s: string): { w: number; h: number } | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(?:[x×*,;/ ]\s*(\d+(?:[.,]\d+)?))?\s*$/i.exec(s);
+  if (!m) return null;
+  const w = Number(m[1]!.replace(',', '.'));
+  const h = m[2] ? Number(m[2].replace(',', '.')) : traySet.height;
+  return w >= 10 && h >= 10 ? { w, h } : null;
+}
+
+const trayStatus = () =>
+  `${trayLabel(traySet.family, traySet.width, traySet.height)}, coudes à rayon intérieur ${traySet.radius[traySet.family]} mm${traySet.snap ? ` (angles ${TRAY_FAMILIES[traySet.family].angles.join('/')}°)` : ''}, pose à ${traySet.z} mm`;
+
+async function trayParams(app: AppHost): Promise<void> {
+  const fam = TRAY_FAMILIES[traySet.family];
+  const cur = `${traySet.width}x${traySet.height}`;
+  const v = await app.ui.form({
+    title: 'Chemin de câbles',
+    intro: `${fam.label} : ${fam.note} Pour changer de famille, choisissez-la puis rouvrez les paramètres pour voir ses formats.`,
+    fields: [
+      { key: 'family', label: 'Famille', type: 'select', value: traySet.family, options: TRAY_FAMILY_IDS.map((f) => ({ value: f, label: TRAY_FAMILIES[f].label })) },
+      {
+        key: 'format',
+        label: 'Format (largeur × hauteur d’aile)',
+        type: 'select',
+        value: isCatalogFormat(traySet.family, traySet.width, traySet.height) ? cur : 'custom',
+        options: [...fam.formats.map((f) => ({ value: `${f.w}x${f.h}`, label: `${f.w} × ${f.h} mm` })), { value: 'custom', label: 'Sur mesure (cases ci-dessous)' }],
+      },
+      { key: 'width', label: 'Largeur sur mesure (mm)', type: 'number', value: traySet.width, min: 25, step: 25 },
+      { key: 'height', label: 'Hauteur d’aile sur mesure (mm)', type: 'number', value: traySet.height, min: 10, step: 5 },
+      { key: 'radius', label: 'Rayon intérieur des coudes (mm, 0 = angles vifs)', type: 'number', value: traySet.radius[traySet.family], min: 0, step: 10, hint: traySet.family === 'dalle' ? 'Coudes du catalogue : 100 mm.' : 'Coudes façonnés : petit rayon, environ 50 mm.' },
+      { key: 'snap', label: 'Angles des coudes du catalogue', type: 'checkbox', value: traySet.snap, hint: `Change de direction par ${fam.angles.join(', ')}° seulement.` },
+      { key: 'z', label: 'Hauteur de pose (mm)', type: 'number', value: traySet.z, step: 50 },
+    ],
+  });
+  if (!v) return;
+  const family = (TRAY_FAMILY_IDS.includes(v.family as TrayFamily) ? v.family : traySet.family) as TrayFamily;
+  if (family !== traySet.family) setTrayFamily(family);
+  else if (v.format && v.format !== 'custom') {
+    const f = parseTrayFormat(String(v.format));
+    if (f) (traySet.width = f.w), (traySet.height = f.h);
+  } else (traySet.width = Math.max(25, Number(v.width) || traySet.width)), (traySet.height = Math.max(10, Number(v.height) || traySet.height));
+  traySet.radius[family] = Math.max(0, Number(v.radius) || 0);
+  traySet.snap = !!v.snap;
+  traySet.z = Number(v.z) || 0;
+}
+
+/** Point recalé pour que le changement de direction soit un angle du catalogue (longueur gardée). */
+export function snapTurn(prev: Vec3, last: Vec3, p: Vec3, angles: number[]): Vec3 {
+  const a0 = Math.atan2(last.y - prev.y, last.x - prev.x);
+  const a1 = Math.atan2(p.y - last.y, p.x - last.x);
+  const L = Math.hypot(p.x - last.x, p.y - last.y);
+  let d = ((((a1 - a0) * 180) / Math.PI + 540) % 360) - 180;
+  const allowed = [0, ...angles, ...angles.map((a) => -a)];
+  d = allowed.reduce((b, a) => (Math.abs(a - d) < Math.abs(b - d) ? a : b));
+  const a = a0 + (d * Math.PI) / 180;
+  return { x: last.x + Math.cos(a) * L, y: last.y + Math.sin(a) * L, z: p.z };
+}
+
+/** Points d'un chemin à arcs (aperçu). */
+function densify(path: PlanPath): Vec3[] {
+  const out: Vec3[] = [];
+  for (let i = 0; i < path.points.length; i++) {
+    const p = path.points[i]!;
+    out.push(p);
+    const q = path.points[(i + 1) % path.points.length]!;
+    const b = path.bulges[i] ?? 0;
+    if (Math.abs(b) < 1e-9) continue;
+    const a = arcOf(p, q, b);
+    const m = Math.max(2, Math.ceil(Math.abs(a.theta) / (Math.PI / 24)));
+    for (let j = 1; j < m; j++) {
+      const t = a.a0 + (a.theta * j) / m;
+      out.push({ x: a.c.x + a.r * Math.cos(t), y: a.c.y + a.r * Math.sin(t), z: p.z });
+    }
+  }
+  return out;
+}
+
+/** Chemin de câbles sous un point (en plan) : altitude, famille. */
+function trayUnder(app: AppHost, p: Vec3): ReturnType<typeof trayRuns>[number] | null {
+  for (const r of trayRuns(app)) if (inside(p, r.e.points)) return r;
+  return null;
+}
+
+const tray = mepCmd('MEPTRAY', 'CHEMINCABLE', ['CDC', 'CHEMINDECABLES'], 'Chemin de câbles fil ou dalle marine : formats du catalogue (largeur × hauteur d’aile), coudes arrondis aux angles du catalogue, changements de niveau, départ en té sur un chemin existant', async (ctx, app) => {
+  const params = kw('Settings', 'Paramètres', 'P', 'Formats, rayon, angles, hauteur de pose');
+  const famKw = kw('Family', 'Famille', 'F', 'Fil ou dalle marine');
+  const fmtKw = kw('Format', 'Format', 'O', 'Largeur × hauteur d’aile, ex. 300x50');
+  const radKw = kw('Radius', 'Rayon', 'R', 'Rayon intérieur des coudes');
+  const lvlKw = kw('Level', 'Niveau', 'N', 'Changement de niveau');
+  const undoKw = kw('Undo', 'annUler', 'U');
+  const handle = async (k: string | undefined): Promise<boolean> => {
+    if (k === 'Settings') await trayParams(app);
+    else if (k === 'Family') setTrayFamily((await getKeyword(ctx, 'Famille', [kw('fil', 'Fil', 'FI', 'Treillis soudé'), kw('dalle', 'Dalle', 'D', 'Dalle marine, tôle perforée')], traySet.family === 'fil' ? 'dalle' : 'fil')) as TrayFamily);
+    else if (k === 'Format') {
+      const s = await getString(ctx, `Format largeur × hauteur d’aile (${TRAY_FAMILIES[traySet.family].formats.filter((f) => f.h === traySet.height).map((f) => f.w).join(', ')} × ${traySet.height}…)`, `${traySet.width}x${traySet.height}`);
+      const f = s ? parseTrayFormat(s) : null;
+      if (f) (traySet.width = f.w), (traySet.height = f.h);
+      else if (s) ctx.print('Format non compris (ex. 300x50).');
+    } else if (k === 'Radius') {
+      const r = await getDistance(ctx, 'Rayon intérieur des coudes (mm, 0 = angles vifs)', { defaultValue: traySet.radius[traySet.family], allowZero: true });
+      if (typeof r === 'number') traySet.radius[traySet.family] = Math.max(0, r);
+    } else return false;
+    ctx.print(trayStatus());
+    return true;
   };
-  const pts: Vec3[] = [];
+  ctx.print(trayStatus());
+  if (!isCatalogFormat(traySet.family, traySet.width, traySet.height)) ctx.print('Format hors catalogue : chemin sur mesure.');
+  let pts: Vec3[] = [];
+  let made = 0;
+  const finish = () => {
+    if (pts.length < 2) return;
+    const w = fromMm(app, traySet.width);
+    const o = trayOutline(pts, w, fromMm(app, traySet.radius[traySet.family]));
+    app.addEntity({ type: 'POLYLINE', points: o.points, bulges: o.bulges, closed: true, layer: layer(app, LAYERS.trays), mep: { kind: 'tray', height: fromMm(app, traySet.height), family: traySet.family, radius: fromMm(app, traySet.radius[traySet.family]) } } as NewEntity);
+    made++;
+  };
   for (;;) {
     const last = pts[pts.length - 1];
-    const r = await getPointOrKeyword(ctx, last ? 'Point suivant, Entrée pour terminer' : `Point de départ (largeur ${traySet.width} mm, pose à ${traySet.z} mm)`, {
+    const prev = pts[pts.length - 2];
+    const fix = (p: Vec3): Vec3 => (prev && last && traySet.snap ? snapTurn(prev, last, p, TRAY_FAMILIES[traySet.family].angles) : p);
+    const r = await getPointOrKeyword(ctx, last ? 'Point suivant, Entrée pour terminer' : 'Point de départ (sur un chemin existant pour un té)', {
       ...(last ? { basePoint: last } : {}),
-      keywords: [params],
+      keywords: last ? [lvlKw, famKw, fmtKw, radKw, undoKw, params] : [famKw, fmtKw, radKw, params],
       allowNone: !!last,
-      preview: (p) => (last ? [[...ribbonOutline([...pts, { ...p, z: last.z }], fromMm(app, traySet.width))]] : []),
+      preview: (p) => {
+        if (!last) return [];
+        const o = trayOutline([...pts, { ...fix(p), z: last.z }], fromMm(app, traySet.width), fromMm(app, traySet.radius[traySet.family]));
+        const d = densify(o);
+        return [[...d, d[0]!]];
+      },
     });
-    if (r.keyword === 'Settings') {
-      await ask();
+    if (await handle(r.keyword)) continue;
+    if (r.keyword === 'Undo') {
+      pts = pts.slice(0, -1);
+      continue;
+    }
+    if (r.keyword === 'Level') {
+      if (!last) continue;
+      const v = await getDistance(ctx, 'Nouvelle hauteur de pose (mm)', { defaultValue: traySet.z });
+      if (typeof v !== 'number') continue;
+      const z = last.z - fromMm(app, traySet.z) + fromMm(app, v);
+      if (Math.abs(z - last.z) < 1e-9) continue;
+      finish();
+      ctx.print(`Changement de niveau ${v > traySet.z ? 'montant' : 'descendant'} : ${traySet.z} → ${v} mm.`);
+      traySet.z = v;
+      pts = pts.length >= 2 ? [{ ...last, z }] : [];
       continue;
     }
     if (!r.point) break;
-    const z = last ? last.z : r.point.z + fromMm(app, traySet.z);
-    if (last && Math.hypot(r.point.x - last.x, r.point.y - last.y) < 1e-9) continue;
-    pts.push({ ...r.point, z });
+    if (!last) {
+      const on = trayUnder(app, r.point);
+      if (on) {
+        if (on.family && on.family !== traySet.family) setTrayFamily(on.family);
+        pts.push({ ...r.point, z: on.axis.path.points[0]!.z });
+        ctx.print(`Départ en té sur le ${trayLabel(on.family, on.wMm, on.hMm).toLowerCase()}.`);
+        continue;
+      }
+      pts.push({ ...r.point, z: r.point.z + fromMm(app, traySet.z) });
+      continue;
+    }
+    const p = { ...fix(r.point), z: last.z };
+    if (Math.hypot(p.x - last.x, p.y - last.y) < 1e-9) continue;
+    pts.push(p);
   }
-  if (pts.length < 2) return;
-  const outline = ribbonOutline(pts, fromMm(app, traySet.width));
-  app.addEntity({ type: 'POLYLINE', points: outline, closed: true, layer: layer(app, LAYERS.trays), mep: { kind: 'tray', height: fromMm(app, traySet.height) } });
-  ctx.print(`Chemin de câbles ${traySet.width} × ${traySet.height} mm créé.`);
+  finish();
+  if (made) ctx.print(`${made} ${made > 1 ? 'chemins' : 'chemin'} de câbles ${trayLabel(traySet.family, traySet.width, traySet.height).replace('Chemin de câbles ', '')} créé${made > 1 ? 's' : ''}.`);
 });
 
 export const mepElecCommands = [device, circuit, circuits, unifilaire, tray];

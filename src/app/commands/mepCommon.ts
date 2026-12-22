@@ -10,6 +10,7 @@ import type { DeviceInput } from '../../core/mep/elec';
 import type { OpeningInput, RoomInput, WallInput } from '../../core/mep/heatloss';
 import type { DuctInput } from '../../core/mep/ducts';
 import type { PipeInput } from '../../core/mep/pipes';
+import { trayAxis, type TrayRun } from '../../core/mep/trays';
 import { MEP_MODULE, type DeviceInfo, type MepInfo, type OpeningInfo, type RoomInfo, type TrayInfo, type WallInfo } from '../../core/mep/types';
 import { MM_PER_UNIT, type LengthUnit } from '../../io/exporters/PrintPreparation';
 import type { AppHost } from '../AppHost';
@@ -84,6 +85,17 @@ export function mepObjects(app: AppHost, all = app.visible()) {
     else if (m.kind === 'tray') trays.push({ e, info: m });
   }
   return { walls, openings, rooms, pipes, ducts, devices, trays };
+}
+
+/** Chemins de câbles du dessin relus en axes (coudes, largeur), prêts pour les raccords. */
+export function trayRuns(app: AppHost, trays = mepObjects(app).trays): (TrayRun & { e: Poly; info: TrayInfo })[] {
+  const out: (TrayRun & { e: Poly; info: TrayInfo })[] = [];
+  for (const t of trays) {
+    const axis = trayAxis(t.e.points, t.e.bulges);
+    if (!axis) continue;
+    out.push({ handle: t.e.handle, family: t.info.family, axis, height: t.info.height, wMm: toMm(app, axis.width), hMm: toMm(app, t.info.height), e: t.e, info: t.info });
+  }
+  return out;
 }
 
 /** Centre de la boîte englobante d'un symbole. */

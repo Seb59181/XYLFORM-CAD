@@ -7,12 +7,13 @@
  */
 import type { CommandContext, Vec3 } from '../../core/commands';
 import type { NewEntity } from '../../core/document/Document';
-import { frame, ribbonAxis, ribbonOutline, wallPoint } from '../../core/mep/building';
+import { frame, wallPoint } from '../../core/mep/building';
+import { detectTrayFittings, planStations, riserStations, sheetTrayMesh, trayAxis, trayFittingLabel, trayGauge, trayLabel, trayOutline, wireTrayMesh, type Station, type TrayFamily } from '../../core/mep/trays';
 import { NETWORKS } from '../../core/mep/pipes';
 import { detectDuctFittings, DUCT_NETWORKS, sectionLabel } from '../../core/mep/ducts';
 import type { SolidResult } from '../../kernel/protocol';
 import type { AppHost } from '../AppHost';
-import { attachOpenings, fromMm, layer, LAYERS, mepCmd, mepObjects } from './mepCommon';
+import { attachOpenings, fromMm, layer, LAYERS, mepCmd, mepObjects, trayRuns } from './mepCommon';
 
 /** Maillage d'un tube (axe polyligne, rayon r) : cylindres ouverts, sphères aux sommets intérieurs, disques aux bouts. */
 export function tubeMesh(points: Vec3[], r: number, sides = 16): { positions: Float64Array; indices: Uint32Array } {
@@ -236,21 +237,45 @@ async function buildModel(ctx: CommandContext, app: AppHost): Promise<{ walls: n
         failed++;
       }
     }
-    for (const t of o.trays) {
+    const runs = trayRuns(app, o.trays);
+    const mm = fromMm(app, 1);
+    const trayBody = async (st: Station[], fam: TrayFamily | undefined, w: number, h: number) => {
+      if (fam === 'fil') {
+        const m = wireTrayMesh(st, w, h, fromMm(app, trayGauge('fil', w / mm)), mm);
+        return app.solid(ctx, { op: 'meshBody', positions: m.positions, indices: m.indices, closed: false });
+      }
+      const m = sheetTrayMesh(st, w, h, fromMm(app, fam === 'dalle' ? 1 : 1.5));
+      return app.solid(ctx, { op: 'meshBody', positions: m.positions, indices: m.indices, closed: true });
+    };
+    for (const t of runs) {
       task.progress(i++ / total);
       try {
-        const ax = ribbonAxis(t.e.points);
-        if (!ax) continue;
-        const z0 = ax.axis[0]!.z;
-        const ep = fromMm(app, 1.5);
-        const outer = await app.solid(ctx, { op: 'extrudeRegions', regions: [{ outer: t.e.points.map((q) => ({ ...q, z: z0 })), holes: [] }], direction: { x: 0, y: 0, z: t.info.height }, lazy: true });
-        const inner = await app.solid(ctx, { op: 'extrudeRegions', regions: [{ outer: ribbonOutline(ax.axis.map((q) => ({ ...q, z: z0 + ep })), ax.width - 2 * ep).map((q) => ({ ...q, z: z0 + ep })), holes: [] }], direction: { x: 0, y: 0, z: t.info.height }, lazy: true });
-        const r = await app.solid(ctx, { op: 'boolean', kind: 'subtract', targets: [outer.shapeId], tools: [inner.shapeId] });
-        await release(app, [outer.shapeId, inner.shapeId].filter((id) => id !== r.shapeId));
-        made.push({ r, name: 'Chemin de câbles', patch: { layer: lay, color: '#c9ced6', mep: { kind: 'model3d', source: t.e.handle } } as Partial<NewEntity> });
+        // angles vifs des anciens chemins : petit arrondi pour un balayage propre
+        const r0 = Math.max(t.axis.rInt, t.info.radius ?? 0, fromMm(app, 2));
+        const o = trayOutline(t.axis.corners, t.axis.width, r0);
+        const ax = trayAxis(o.points, o.bulges) ?? t.axis;
+        const r = await trayBody(planStations(ax.path), t.family, t.axis.width, t.height);
+        made.push({ r, name: trayLabel(t.family, t.wMm, t.hMm), patch: { layer: lay, color: t.family === 'fil' ? '#d9dde3' : '#c9ced6', mep: { kind: 'model3d', source: t.e.handle } } as Partial<NewEntity> });
       } catch (err) {
         failed++;
         ctx.print(`Chemin de câbles ignoré : ${(err as Error).message}`);
+      }
+    }
+    // changements de niveau : pièce verticale entre les deux chemins
+    for (const f of detectTrayFittings(runs, Math.max(fromMm(app, 5), 1e-6))) {
+      if (f.type !== 'niveau') continue;
+      const a = runs.find((r) => r.handle === f.handles[0]);
+      if (!a) continue;
+      const pts = a.axis.path.points;
+      const atEnd = Math.hypot(pts[pts.length - 1]!.x - f.at.x, pts[pts.length - 1]!.y - f.at.y) < Math.hypot(pts[0]!.x - f.at.x, pts[0]!.y - f.at.y);
+      const st = planStations(a.axis.path);
+      const s0 = atEnd ? st[st.length - 1]! : st[0]!;
+      const d = atEnd ? { x: s0.t.x, y: s0.t.y } : { x: -s0.t.x, y: -s0.t.y };
+      try {
+        const r = await trayBody(riserStations(f.at, d, f.at.z + (f.dz ?? 0), a.height), a.family, a.axis.width, a.height);
+        made.push({ r, name: trayFittingLabel(f), patch: { layer: lay, color: a.family === 'fil' ? '#d9dde3' : '#c9ced6', mep: { kind: 'model3d', source: a.e.handle } } as Partial<NewEntity> });
+      } catch {
+        failed++;
       }
     }
     task('ok');
