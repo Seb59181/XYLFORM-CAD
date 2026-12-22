@@ -53,7 +53,7 @@ describe('notice d’utilisation', () => {
     const r = new CommandRegistry();
     registerAll(r);
     r.setModule('metier', true);
-    const text = readFileSync(FILE, 'utf8');
+    const text = readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n');
     const body = text.slice(0, text.indexOf(START));
     const cited = [...body.matchAll(/`([A-Z][A-Z0-9]{1,})`/g)].map((m) => m[1]!);
     const unknown = [...new Set(cited)].filter((c) => !r.resolve(c) && !/^F\d+$/.test(c));
@@ -61,7 +61,7 @@ describe('notice d’utilisation', () => {
   });
 
   it('l’index des commandes de docs/NOTICE.md est à jour', () => {
-    const text = readFileSync(FILE, 'utf8');
+    const text = readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n');
     const i = text.indexOf(START), j = text.indexOf(END);
     expect(i).toBeGreaterThan(0);
     expect(j).toBeGreaterThan(i);
