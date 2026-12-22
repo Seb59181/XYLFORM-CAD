@@ -5,6 +5,56 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.27.0 — 22 décembre 2026
+
+Xylform CAD 1.27.0 : un rendu entièrement retravaillé, de l'esquisse à main levée à l'image photo, avec le soleil réel, les scènes animées, un éditeur de matériaux et le rendu interactif dans la vue.
+
+### Vue 3D en direct
+
+- **Style Croquis** (`STYLEVISUEL` › Croquis, onglet Vue › Styles visuels) : dessin d'esquisse sur
+  fond papier, profils épais autour des volumes, traits qui dépassent un peu aux coins, tremblé à
+  main levée et trait doublé, faces adoucies comme une aquarelle légère.
+- **Réglage des arêtes** (`ARETES`) pour les styles Réaliste, Ombré et Croquis : arêtes affichées
+  ou non, couleur (teinte foncée de l'objet, couleur de l'objet, noir), épaisseur, profils,
+  dépassement, main levée, trait doublé, arêtes cachées en tirets. Gardés d'une séance à l'autre.
+- **Soleil réel** (`SOLEIL`) : lieu (villes proposées ou latitude et longitude), date, heure,
+  heure d'été, angle du nord du plan. Les ombres portées suivent l'heure en direct, aussi dans les
+  styles Réaliste, Ombré et Croquis ; lumière orangée au lever et au coucher, nuit sous l'horizon.
+  Hauteur, direction, lever et coucher du soleil affichés. Le lancer de rayons prend le même soleil.
+- **Curseur de l'heure** dans la barre d'état quand le soleil réel est activé : glissez, les
+  ombres tournent ; un clic sur l'heure ouvre les réglages. `REGLERSOLEIL` règle tout à la ligne
+  de commande (scripts).
+- **Brouillard de profondeur** (`BROUILLARD`, `REGLERBROUILLARD`) : début et fin en % de la
+  profondeur du modèle, couleur du fond ou couleur choisie ; les arêtes s'y fondent aussi.
+- **Onglets de scènes** en haut de la vue 3D : un clic rejoint la scène par une transition animée
+  (caméra, style, calques, coupe), l'heure du soleil glissant d'une scène à l'autre. Clic droit :
+  mettre à jour, renommer, supprimer ; « + » crée une scène. Les scènes gardent le soleil et le
+  brouillard.
+
+### Image calculée (lancer de rayons)
+
+- **Rendu interactif dans la vue** (`RAYONSDIRECT`, onglet Vue › Rendu) : le lancer de rayons
+  tourne directement dans la vue ; on tourne autour du modèle, l'image repart grossière pendant
+  le geste et s'affine dès que la vue s'arrête. Le dessin modifié est recalculé tout seul.
+- **Préréglages en un clic** dans la fenêtre `RAYONS` : Intérieur jour, Intérieur nuit, Extérieur
+  (soleil réel, ciel physique), Studio produit.
+- **Effets photo sans recalcul** : éblouissement autour des lumières fortes, vignettage, balance
+  des blancs (plus froid / plus chaud), contraste et saturation, appliqués à l'aperçu et à l'image
+  enregistrée.
+- **Rendu d'une zone** : bouton **Zone…**, tracez un rectangle sur l'image ; seul ce détail est
+  recalculé, à pleine qualité, et vient se poser sur l'image.
+- **Rendu de toutes les scènes** : une image par scène avec les mêmes réglages, rangées dans une
+  archive ZIP.
+- **Ciel en image HDR** (`CIELHDR`) : importez un fichier `.hdr` ou `.exr` ; il éclaire la scène,
+  donne les reflets et sert de fond, en Photoréaliste comme dans le lancer de rayons. Rotation et
+  intensité réglables ; l'image est enregistrée dans le dessin.
+- **Éditeur de matériaux** (`EDITMATIERE`) : vos propres matériaux, créés d'après la bibliothèque —
+  couleur, rugosité, métal, vernis, transparence et indice de réfraction (verre), matière
+  lumineuse — avec un aperçu sur une sphère. Ils sont enregistrés dans le dessin et proposés dans
+  `MATERIAU` et les Propriétés (famille « Personnels »).
+
+---
+
 ## 1.26.0 — 22 décembre 2026
 
 Xylform CAD 1.26.0 : des chemins de câbles fil et dalle marine aux formats du marché, avec leurs coudes et raccords.

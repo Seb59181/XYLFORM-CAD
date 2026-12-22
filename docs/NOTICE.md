@@ -187,6 +187,22 @@ estompe (`ESTOMPAGE`), masque des calques du fond, **lie** (convertit en objets)
 bibliothèque de matériaux, `TEXTURE`, `LUMIERE` / `LUMIERES`, `RENDU`, `RAYONS` (lancer de rayons),
 `CAMERA`, `ANIMCHEMIN`, `CAPTURE`.
 
+Style **Croquis** : dessin d'esquisse sur fond papier (profils épais, traits qui dépassent aux
+coins, tremblé à main levée). `ARETES` règle les arêtes des styles Réaliste, Ombré et Croquis
+(couleur, épaisseur, profils, dépassement, arêtes cachées). `SOLEIL` place le soleil réel d'après
+le lieu, la date et l'heure : les ombres suivent l'heure en direct et un curseur de l'heure apparaît
+dans la barre d'état (`REGLERSOLEIL` pour les scripts). `BROUILLARD` ajoute un brouillard de
+profondeur (`REGLERBROUILLARD`). Les **onglets de scènes** en haut de la vue 3D rejoignent une vue
+nommée par une transition animée, soleil et brouillard compris (clic droit : mettre à jour,
+renommer, supprimer).
+
+Dans `RAYONS` : préréglages (Intérieur jour, Intérieur nuit, Extérieur, Studio produit), effets
+photo appliqués sans recalcul (éblouissement, vignettage, balance des blancs, contraste,
+saturation), **Zone…** pour recalculer un seul détail, **Toutes les scènes…** pour une image par
+scène dans un ZIP. `RAYONSDIRECT` lance le rendu interactif dans la vue. `CIELHDR` importe un ciel
+`.hdr` / `.exr` (rotation, intensité). `EDITMATIERE` crée vos propres matériaux avec un aperçu sur
+une sphère ; ils apparaissent dans la famille « Personnels ».
+
 ## 14. Échanger des fichiers
 
 | Format | Lecture | Écriture |
@@ -388,7 +404,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 
 <!-- INDEX-DEBUT : généré, ne pas modifier à la main -->
 
-328 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
+336 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
 
 ### Fichier
 
@@ -748,9 +764,12 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `AFFEPAIS` | `LWT`, `LWDISP` | Affiche les épaisseurs de ligne |
 | `AIDE` |  | Aide et liste des commandes |
 | `AJUSTEMENT` | `TOLERANCE`, `ISO286` | Ajustements ISO (H7/g6…) : tolérances d’alésage et d’arbre, jeu ou serrage |
+| `ARETES` | `STYLEARETES`, `PROFILS` | Arêtes du style visuel : affichage, couleur, arêtes cachées, profils épais, dépassements, main levée |
 | `BIBLIOPOSER` |  | Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) |
 | `BIBLIOREDEFINIR` | `REDEFINIRSYMBOLE` | Redessine un symbole de la bibliothèque à partir d’objets du dessin, puis met à jour ses copies (version précédente sauvegardée) |
 | `BIBLIORETIRER` | `BIBLIOSUPPRIMER` | Supprime une bibliothèque de cet ordinateur, après confirmation ; une sauvegarde datée est gardée pour la restaurer |
+| `BROUILLARD` | `BRUME` | Brouillard de profondeur de la vue 3D |
+| `CIELHDR` | `HDR`, `CIELIMAGE`, `ENVIRONNEMENTHDR` | Ciel en image HDR (.hdr, .exr) : éclairage, reflets et fond du rendu réaliste |
 | `CLICDROIT` | `RIGHTCLICK`, `DUREEMENU` | Clic droit court = Entrée, appui long = menu contextuel : durée de l’appui long |
 | `COMPTROU` | `COMPENSATION` | Compensation des trous imprimés : agrandit les nouveaux trous de passage (Ø) |
 | `COORDSDYN` |  | Saisie dynamique : coordonnées des points suivants relatives (par défaut) ou absolues |
@@ -760,6 +779,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `DEPLIER` | `MISEAPLAT`, `DEVELOPPE`, `FLAT`, `DEPLIAGE` | Mise à plat d’une tôle : contour développé, lignes de pliage, perçages, export DXF pour la découpe |
 | `DIGRAPHE` | `AMBIGRAMME45`, `LETTRAGE3D` | Digraphe : deux mots (prénoms) lisibles à −45° et +45° dans un même volume, lissé, avec socle et découpe pour le plateau de l’imprimante |
 | `ECRANEPURE` | `EPURE`, `CLEANSCREEN`, `CLEANSCREENOFF` | Écran épuré : masque ou rétablit le ruban et les onglets (Ctrl+0) |
+| `EDITMATIERE` | `EDITEURMATERIAUX`, `MATPERSO`, `NOUVEAUMATERIAU` | Éditeur de matériaux : couleur, rugosité, métal, vernis, verre, matière lumineuse, avec aperçu |
 | `EDITSOLIDE` | `MODIFFACES`, `EDITFACES` | Édition de faces : supprimer, déplacer, tourner, décaler, dépouille, copier |
 | `EFFGUIDES` | `EFG`, `EFFACERGUIDES` | Efface toutes les lignes de construction (guides) |
 | `ESPACETRAVAIL` | `ESPACE`, `WS` | Espace de travail : dessin 2D (léger) ou modélisation 3D |
@@ -780,8 +800,12 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `PLANSCOUPE` | `GPLANCOUPE` | Gère les plans de coupe du dessin : activer, désactiver, inverser, renommer, supprimer |
 | `POLAIRE` | `POLA` | Repérage polaire (F10) |
 | `QUESTION` | `QUESTIONS`, `DEMANDER`, `AIDEQ` | Aide par questions : tapez votre question en français (ex. « comment faire un trou »), la réponse s’affiche avec les commandes à lancer |
+| `RAYONSDIRECT` | `RENDUDIRECT`, `RENDUINTERACTIF`, `RENDUVUE` | Rendu interactif par lancer de rayons dans la vue (relancer pour arrêter) |
+| `REGLERBROUILLARD` |  | Brouillard à la ligne de commande : activer, début, fin |
+| `REGLERSOLEIL` | `SOLEILHEURE` | Soleil réel à la ligne de commande : activer, heure, date, lieu, nord |
 | `RESOL` | `SN` | Accrochage à la grille (F9) : active ou règle le pas |
 | `SAISIEDYN` | `DYN` | Saisie dynamique au curseur (F12) |
+| `SOLEIL` | `OMBRES`, `ENSOLEILLEMENT` | Soleil réel : lieu, date, heure ; ombres en direct dans la vue 3D |
 | `STYLEVISUEL` | `SV`, `VS` | Style visuel du viewport |
 | `THEME` | `THM`, `THEMEINTERFACE` | Thème des barres de menu : sombre ou clair |
 | `VUE` | `V` | Vues prédéfinies (dessus, face, isométriques…) |
