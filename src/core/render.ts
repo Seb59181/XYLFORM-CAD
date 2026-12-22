@@ -7,6 +7,7 @@
  */
 import type { Vec3 } from './commands/types';
 import { DEFAULT_SUN, sanitizeSun, type SunSettings } from './sun';
+import { sanitizeUserMaterial, type RenderMaterial } from './materials';
 
 /** Brouillard de profondeur de la vue 3D : les objets lointains se fondent dans le fond. */
 export interface FogSettings {
@@ -112,6 +113,13 @@ export interface RenderEnvironment {
   sun?: SunSettings;
   /** Brouillard de profondeur (vue 3D). */
   fog?: FogSettings;
+  /**
+   * Ciel en image HDR importée (.hdr, .exr) : éclairage et fond du style Photoréaliste et du
+   * lancer de rayons. `ref` = image du dessin (textures), rotation en degrés, intensité en %.
+   */
+  hdri?: { ref: string; rotation: number; intensity: number };
+  /** Matériaux personnels du dessin (éditeur de matériaux). */
+  materials?: RenderMaterial[];
 }
 
 export const DEFAULT_RENDER_ENV: RenderEnvironment = {
@@ -210,6 +218,8 @@ export function sanitizeEnv(e: Partial<RenderEnvironment> | undefined): RenderEn
     exposure: clamp(v.exposure, 10, 400),
     sun: sanitizeSun(v.sun),
     fog: sanitizeFog(v.fog),
+    hdri: v.hdri && typeof v.hdri.ref === 'string' ? { ref: v.hdri.ref, rotation: Number.isFinite(v.hdri.rotation) ? ((v.hdri.rotation % 360) + 360) % 360 : 0, intensity: clamp(Number.isFinite(v.hdri.intensity) ? v.hdri.intensity : 100, 0, 1000) } : undefined,
+    materials: Array.isArray(v.materials) ? v.materials.filter((m) => m && typeof m.id === 'string').map(sanitizeUserMaterial) : undefined,
   };
 }
 

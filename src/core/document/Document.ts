@@ -1201,6 +1201,7 @@ export class DrawingDocument {
   usedTextures(): Record<string, TextureDef> {
     const used = new Set<string>();
     for (const e of this.entities.values()) if (e.type === '3DSOLID' && e.texture) used.add(e.texture.ref);
+    if (this.renderEnv.hdri) used.add(this.renderEnv.hdri.ref);
     return Object.fromEntries(Object.entries(this.textures).filter(([id]) => used.has(id)));
   }
 

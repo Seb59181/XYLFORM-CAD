@@ -5076,3 +5076,27 @@ code {
   color: #fff;
   background: #2f7fd8;
 }
+
+/* --- Éditeur de matériaux --- */
+.mat-editor .me-top {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.mat-editor .me-preview {
+  width: 180px;
+  height: 180px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+}
+.mat-editor .me-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.mat-editor .me-new select {
+  flex: 1 1 100%;
+  min-width: 0;
+}

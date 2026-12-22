@@ -27,7 +27,7 @@ import { curvePoints, dimensionGeometry, dimensionLabel, dimensionText, entityBB
 import { fadeColor, underlayEntities, underlayPickData } from '../core/entities/underlay';
 import type { AppHost } from '../app/AppHost';
 import { constraintDisplay } from '../app/commands/constraints';
-import { materialById } from '../core/materials';
+import { materialById, setUserMaterials } from '../core/materials';
 import { boxUVs, reliefPercent, type LightDef, type TextureDef, type TextureMapping } from '../core/render';
 import { heightFromPhoto, libraryTexture, libraryUrl, normalsFromHeight } from '../core/textureLibrary';
 import { dashPolys, patternOf } from '../core/linetypes';
@@ -39,6 +39,9 @@ import type { DocumentChange } from '../core/document/Document';
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
 
 /** Styles à ombres portées : Rendu et Photoréaliste. */
+/** Marque « jamais vu » (matériaux personnels). */
+const NOT_SEEN = {};
+
 export const isRenderStyle = (s: string): boolean => s === 'render' || s === 'photo';
 
 /** Matériau d'un solide texturé sans matériau choisi : surface satinée. */
@@ -489,8 +492,17 @@ export class SceneSync {
     this.vp.setLiveShadows(this.liveShadowsWanted());
   }
 
+  private matsSeen: unknown = NOT_SEEN;
+
   private syncRenderSetup(): void {
     const doc = this.app.doc;
+    // matériaux personnels du dessin : connus de materialById ; modifiés = matériaux refaits
+    setUserMaterials(doc.renderEnv.materials);
+    if (doc.renderEnv.materials !== this.matsSeen) {
+      const had = this.matsSeen !== NOT_SEEN;
+      this.matsSeen = doc.renderEnv.materials;
+      if (had && this.syncedDoc) queueMicrotask(() => this.rebuild());
+    }
     const key = [doc, doc.lights, doc.renderEnv, this.app.settings.workspace, this.app.settings.visualStyle];
     if (key.length === this.renderKey.length && key.every((k, i) => k === this.renderKey[i])) return;
     this.renderKey = key;

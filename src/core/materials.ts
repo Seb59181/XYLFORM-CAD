@@ -6,7 +6,7 @@
 export interface RenderMaterial {
   id: string;
   label: string;
-  group: 'Métaux' | 'Plastiques' | 'Peintures' | 'Autres';
+  group: 'Métaux' | 'Plastiques' | 'Peintures' | 'Autres' | 'Personnels';
   /** Couleur propre ; absente = couleur de l'objet. */
   color?: string;
   metalness: number;
@@ -61,4 +61,52 @@ export const MATERIALS: RenderMaterial[] = [
   { id: 'ceramic', label: 'Céramique blanche', group: 'Autres', color: '#f2efe8', metalness: 0, roughness: 0.2, clearcoat: 0.6 },
 ];
 
-export const materialById = (id: string | undefined): RenderMaterial | undefined => (id ? MATERIALS.find((m) => m.id === id) : undefined);
+/** Matériaux personnels du dessin actif (éditeur de matériaux, EDITMATIERE), ids « u1 », « u2 »… */
+let userMaterials: RenderMaterial[] = [];
+
+/** Matériaux personnels du dessin actif (appelé à chaque changement de dessin ou d'ambiance). */
+export function setUserMaterials(list: RenderMaterial[] | undefined): void {
+  userMaterials = list ?? [];
+}
+
+export function getUserMaterials(): RenderMaterial[] {
+  return userMaterials;
+}
+
+export const materialById = (id: string | undefined): RenderMaterial | undefined => (id ? (MATERIALS.find((m) => m.id === id) ?? userMaterials.find((m) => m.id === id)) : undefined);
+
+/** Identifiant libre pour un matériau personnel. */
+export function newUserMaterialId(list: RenderMaterial[]): string {
+  let i = 1;
+  while (list.some((m) => m.id === `u${i}`)) i++;
+  return `u${i}`;
+}
+
+const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
+
+/** Matériau personnel aux valeurs bornées (fichier modifié à la main). */
+export function sanitizeUserMaterial(m: Partial<RenderMaterial> & { id: string }): RenderMaterial {
+  const num = (v: unknown, a: number, b: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : undefined);
+  const out: RenderMaterial = {
+    id: m.id,
+    label: typeof m.label === 'string' && m.label.trim() ? m.label.trim().slice(0, 60) : 'Matériau',
+    group: 'Personnels' as RenderMaterial['group'],
+    metalness: clamp01(m.metalness, 0),
+    roughness: clamp01(m.roughness, 0.5),
+  };
+  if (typeof m.color === 'string' && /^#[0-9a-f]{6}$/i.test(m.color)) out.color = m.color.toLowerCase();
+  const cc = num(m.clearcoat, 0, 1);
+  if (cc) out.clearcoat = cc;
+  const ccr = num(m.clearcoatRoughness, 0, 1);
+  if (ccr !== undefined) out.clearcoatRoughness = ccr;
+  const tr = num(m.transmission, 0, 1);
+  if (tr) {
+    out.transmission = tr;
+    out.opacity = Math.max(0.2, 1 - tr * 0.75);
+    out.ior = num(m.ior, 1, 2.5) ?? 1.5;
+    out.attenuation = num(m.attenuation, 0.1, 100) ?? 3;
+  }
+  const em = num(m.emissive, 0, 20);
+  if (em) out.emissive = em;
+  return out;
+}

@@ -10,7 +10,7 @@
  */
 import type { CommandContext, CommandDefinition, Vec3 } from '../../core/commands';
 import type { Entity } from '../../core/document/Document';
-import { MATERIALS } from '../../core/materials';
+import { materialById, MATERIALS } from '../../core/materials';
 import { defaultLight, LIGHT_PRESETS, newTextureId, reliefPercent, sanitizeLight, type LightKind, type TextureMapping } from '../../core/render';
 import { libraryTexture, libraryUrl, type LibraryTexture } from '../../core/textureLibrary';
 import { baseName, saveFile } from '../../io/fileAccess';
@@ -55,7 +55,7 @@ const material = cmd('MATERIAL', 'MATERIAU', ['MATERIAUX', 'MAT'], 'Attribue un 
         label: 'Matériau',
         type: 'select',
         value: first.material ?? '',
-        options: [{ value: '', label: 'Aucun (couleur seule)' }, ...MATERIALS.map((m) => ({ value: m.id, label: `${m.group} — ${m.label}` }))],
+        options: [{ value: '', label: 'Aucun (couleur seule)' }, ...[...(app.doc.renderEnv.materials ?? []), ...MATERIALS].map((m) => ({ value: m.id, label: `${m.group} — ${m.label}` }))],
       },
       { key: 'render', label: 'Passer au style Rendu (ombres)', type: 'checkbox', value: app.settings.visualStyle !== 'render' },
     ],
@@ -65,7 +65,7 @@ const material = cmd('MATERIAL', 'MATERIAU', ['MATERIAUX', 'MAT'], 'Attribue un 
   const id = String(v.material) || undefined;
   app.doc.transaction('Matériau', () => hs.forEach((h) => app.doc.replaceEntity(h, { material: id })));
   if (v.render) app.set('visualStyle', 'render');
-  ctx.print(`${hs.length} solide(s) : ${MATERIALS.find((m) => m.id === id)?.label ?? 'sans matériau'}.`);
+  ctx.print(`${hs.length} solide(s) : ${materialById(id)?.label ?? 'sans matériau'}.`);
 });
 
 const SIZES: Record<string, [number, number] | null> = {
@@ -422,6 +422,20 @@ const raytrace = cmd('RAYTRACE', 'RAYONS', ['LANCERRAYONS', 'RENDUPHOTO', 'RENDU
 });
 
 
+/** EDITMATIERE : matériaux personnels du dessin (aperçu sur sphère), appliqués aux solides choisis. */
+const materialEditor = cmd('MATEDIT', 'EDITMATIERE', ['EDITEURMATERIAUX', 'MATPERSO', 'NOUVEAUMATERIAU'], 'Éditeur de matériaux : couleur, rugosité, métal, vernis, verre, matière lumineuse, avec aperçu', async (ctx, app) => {
+  const pre = app.selection.list().filter((h) => { const e = app.doc.get(h); return !!e && isBody(e); });
+  const hs = pre.length ? pre : await selectObjects(ctx, 'Choisissez les solides à habiller (Entrée : modifier les matériaux seulement)', isBody).catch(() => [] as string[]);
+  const first = hs.length ? (app.doc.get(hs[0]!) as Solid | undefined) : undefined;
+  const r = await app.ui.materialEditor(hs.length, first?.material ?? null);
+  if (!r) return;
+  app.doc.transaction('Matériaux personnels', () => {
+    app.doc.setRender({ env: { ...app.doc.renderEnv, materials: r.materials.length ? r.materials : undefined } }, 'Matériaux personnels');
+    if (r.apply) for (const h of hs) app.doc.replaceEntity(h, { material: r.apply });
+  });
+  ctx.print(`${r.materials.length} matériau(x) personnel(s)${r.apply ? ` ; « ${r.materials.find((m) => m.id === r.apply)?.label} » sur ${hs.length} solide(s)` : ''}.`);
+});
+
 /** Ouvre la fenêtre « Style de la vue » sur un onglet ; OK enregistre soleil et brouillard dans le dessin. */
 async function viewStyle(ctx: CommandContext, app: AppHost, tab: 'edges' | 'sun' | 'fog'): Promise<void> {
   if (app.settings.workspace !== '3d') return ctx.print('Le style de la vue se règle dans l’espace 3D (bouton 3D de la barre de titre).');
@@ -499,4 +513,4 @@ const fogLine = cmd('FOGSET', 'REGLERBROUILLARD', [], 'Brouillard à la ligne de
   app.doc.setRender({ env: { ...app.doc.renderEnv, fog: sanitizeFog(f) } }, 'Brouillard');
 });
 
-export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine];
+export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine, materialEditor];

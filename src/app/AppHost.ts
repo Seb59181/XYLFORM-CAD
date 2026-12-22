@@ -9,6 +9,7 @@ import { CommandCancelled, CommandProcessor, CommandRegistry, ask, type CommandC
 import type { EdgeStyle, EdgeStyleKey } from '../core/edgeStyle';
 import type { Vec3 } from '../core/commands/types';
 import type { LightDef, RenderEnvironment } from '../core/render';
+import type { RenderMaterial } from '../core/materials';
 import { DrawingDocument, featureId, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp, type TextAlign, type TextVAlign } from '../core/document/Document';
 import { hasExpressions, hasRealThread, refreshExpressions, replayHistory } from './history';
 import { itemNumber } from './drawingExtra';
@@ -403,6 +404,8 @@ export interface UiApi {
   renderPanel(initial: { lights: LightDef[]; env: RenderEnvironment }): Promise<{ lights: LightDef[]; env: RenderEnvironment } | null>;
   /** Fenêtre « Style de la vue » (arêtes, soleil, brouillard ; aperçu en direct) : ambiance validée, ou null. */
   viewStylePanel(tab: 'edges' | 'sun' | 'fog'): Promise<{ env: RenderEnvironment } | null>;
+  /** Éditeur de matériaux personnels (aperçu sur sphère) : liste enregistrée + matériau à appliquer, ou null. */
+  materialEditor(solids: number, initial: string | null): Promise<{ materials: RenderMaterial[]; apply: string | null } | null>;
   /** Fenêtre du rendu par lancer de rayons (aperçu progressif, enregistrement PNG). */
   raytracePanel(initial: RaytraceSettings): Promise<void>;
   /** Fenêtre des scripts de commandes : texte à exécuter, ou null si fermée. */
@@ -563,6 +566,7 @@ const fallbackUi: UiApi = {
   mcpPanel: () => undefined,
   renderPanel: async () => null,
   viewStylePanel: async () => null,
+  materialEditor: async () => null,
   raytracePanel: async () => undefined,
   textureLibrary: async () => null,
   pageSetupManager: async () => null,

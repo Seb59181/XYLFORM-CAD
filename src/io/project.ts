@@ -72,7 +72,7 @@ type StoredUnderlay = Omit<UnderlayDef, 'entities' | 'layers' | 'image'> & {
   image?: Omit<NonNullable<UnderlayDef['image']>, 'data'>;
 };
 
-const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp' };
+const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/vnd.radiance': 'hdr', 'image/x-exr': 'exr' };
 
 /** `doc` : dessin à écrire (par défaut le dessin actif ; la sauvegarde automatique écrit aussi les autres onglets). */
 export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): Promise<Uint8Array> {

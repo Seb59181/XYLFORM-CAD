@@ -432,9 +432,9 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
           <Row label="Matériau">
             <select className="pp-input" value={e.material ?? ''} title="Aspect au rendu (styles Réaliste, Photoréaliste et images de rendu)" onChange={(ev) => set({ material: ev.target.value || undefined })}>
               <option value="">Aucun (couleur seule)</option>
-              {(['Métaux', 'Plastiques', 'Peintures', 'Autres'] as const).map((g) => (
+              {(['Personnels', 'Métaux', 'Plastiques', 'Peintures', 'Autres'] as const).map((g) => (
                 <optgroup key={g} label={g}>
-                  {MATERIALS.filter((m) => m.group === g).map((m) => (
+                  {[...MATERIALS, ...(app.doc.renderEnv.materials ?? [])].filter((m) => m.group === g).map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label}
                     </option>
