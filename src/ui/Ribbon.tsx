@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { AppHost, VisualStyle, Workspace } from '../app/AppHost';
+import { liveRaytraceOn } from '../app/commands/render';
 import type { StandardView } from '../render/CadViewport';
 import type { HatchPattern } from '../core/document/Document';
 import { CUSTOM_HATCHES } from '../core/entities/geometry';
@@ -561,10 +562,13 @@ const TABS: Tab[] = [
           { label: 'Matières', icon: 'texlib', cmd: 'MATIERES', tip: 'Bibliothèque de matériaux réalistes : pelouse, macadam, carrelage, plâtre, béton, bois, pierre bleue, briques, tuiles… plaqués à leur taille réelle, avec relief' },
           { label: 'Rendu', icon: 'vs-render', ...style('render'), tip: 'Style Rendu : matériaux, reflets et ombres portées en direct' },
           { label: 'Photoréaliste', icon: 'vs-photo', ...style('photo'), tip: 'Style Photoréaliste : vos lumières, textures, environnement (studio, extérieur, atelier, nuit), ombres douces et occlusion ambiante' },
+          { label: 'Rendu interactif', icon: 'raytrace', cmd: 'RAYONSDIRECT', active: (app) => liveRaytraceOn(app), tip: 'Lancer de rayons directement dans la vue : tournez autour du modèle, l’image s’affine dès que la vue s’arrête (cliquer de nouveau pour arrêter)' },
           { label: 'Lancer de rayons', icon: 'raytrace', cmd: 'RAYONS', tip: 'Rendu photoréaliste par lancer de rayons : lumière globale, reflets et réfractions physiques (verre), ombres douces exactes ; l’image s’affine passe après passe, enregistrement PNG jusqu’en 4K' },
           { label: 'Image de rendu', icon: 'render-image', cmd: 'RENDU', tip: 'Enregistre une image PNG haute définition (jusqu’en 4K), fond d’environnement, studio, blanc ou transparent' },
         ],
         small: [
+          { label: 'Éditeur de matériaux', icon: 'material', cmd: 'EDITMATIERE', tip: 'Vos propres matériaux : couleur, rugosité, métal, vernis, verre, matière lumineuse, avec aperçu sur une sphère' },
+          { label: 'Ciel HDR', icon: 'sun', cmd: 'CIELHDR', tip: 'Ciel en image HDR (.hdr, .exr) : éclairage, reflets et fond d’un lieu réel' },
           { label: 'Matériaux', icon: 'material', cmd: 'MATERIAU', tip: 'Acier, aluminium, laiton, PLA, PETG, bois, verre… sur les solides choisis' },
           { label: 'Texture', icon: 'texture', cmd: 'TEXTURE', tip: 'Plaque une image sur les faces des solides choisis, avec la taille du motif en mm' },
           { label: 'Lumière', icon: 'light', cmd: 'LUMIERE', tip: 'Pose une ampoule, un projecteur ou un soleil, réglable en couleur et en intensité' },

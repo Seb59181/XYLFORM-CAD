@@ -468,6 +468,47 @@ const hdriCmd = cmd('HDRI', 'CIELHDR', ['HDR', 'CIELIMAGE', 'ENVIRONNEMENTHDR'],
   ctx.print(`Ciel HDR « ${file.name} » (${width} × ${height}) : il éclaire la scène en Photoréaliste et dans le lancer de rayons. CIELHDR pour le tourner ou le retirer.`);
 });
 
+/** Rendu interactif en cours (style à rétablir à l'arrêt). */
+let live: { style: AppHost['settings']['visualStyle']; app: AppHost } | null = null;
+
+/** Rendu interactif dans la vue actif ? (bouton du ruban) */
+export function liveRaytraceOn(app: AppHost): boolean {
+  return !!live && live.app === app;
+}
+
+/** Arrête le rendu interactif (rétablit le style visuel d'avant). */
+export function stopLiveRaytrace(app: AppHost): void {
+  if (!live || live.app !== app) return;
+  const prev = live.style;
+  live = null;
+  app.viewport?.liveRaytrace?.(null);
+  if (app.settings.visualStyle === 'photo' && prev !== 'photo') app.set('visualStyle', prev);
+  app.emit('settings');
+}
+
+/**
+ * RAYONSDIRECT : rendu par lancer de rayons directement dans la vue, qui s'affine quand la vue
+ * s'arrête ; on continue à tourner autour du modèle et à le modifier. Relancer la commande l'arrête.
+ */
+const liveRaytrace = cmd('LIVERAYTRACE', 'RAYONSDIRECT', ['RENDUDIRECT', 'RENDUINTERACTIF', 'RENDUVUE'], 'Rendu interactif par lancer de rayons dans la vue (relancer pour arrêter)', async (ctx, app) => {
+  if (liveRaytraceOn(app)) {
+    stopLiveRaytrace(app);
+    return ctx.print('Rendu interactif arrêté.');
+  }
+  const vp = app.viewport;
+  if (!vp?.liveRaytrace) return ctx.print('Le rendu interactif demande une vue 3D.');
+  if (app.settings.workspace !== '3d') return ctx.print('Le rendu se fait dans l’espace 3D (bouton 3D de la barre de titre).');
+  if (!app.doc.all().some((e) => e.type === '3DSOLID' && app.doc.isVisible(e))) return ctx.print('Aucun solide visible à rendre.');
+  live = { style: app.settings.visualStyle, app };
+  // les matériaux et textures de la vue Photoréaliste servent de base au lancer de rayons
+  if (app.settings.visualStyle !== 'photo') app.set('visualStyle', 'photo');
+  await new Promise((r) => setTimeout(r, 80));
+  const sky = !!app.doc.renderEnv.hdri || app.doc.renderEnv.environment === 'outdoor';
+  vp.liveRaytrace(raytraceDefaults(app, { maxSamples: 512, ...(sky ? { background: 'sky' as const } : {}) }));
+  app.emit('settings');
+  ctx.print('Rendu interactif : tournez autour du modèle, l’image s’affine à l’arrêt. RAYONSDIRECT de nouveau pour arrêter.');
+});
+
 /** EDITMATIERE : matériaux personnels du dessin (aperçu sur sphère), appliqués aux solides choisis. */
 const materialEditor = cmd('MATEDIT', 'EDITMATIERE', ['EDITEURMATERIAUX', 'MATPERSO', 'NOUVEAUMATERIAU'], 'Éditeur de matériaux : couleur, rugosité, métal, vernis, verre, matière lumineuse, avec aperçu', async (ctx, app) => {
   const pre = app.selection.list().filter((h) => { const e = app.doc.get(h); return !!e && isBody(e); });
@@ -559,4 +600,4 @@ const fogLine = cmd('FOGSET', 'REGLERBROUILLARD', [], 'Brouillard à la ligne de
   app.doc.setRender({ env: { ...app.doc.renderEnv, fog: sanitizeFog(f) } }, 'Brouillard');
 });
 
-export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine, materialEditor, hdriCmd];
+export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine, materialEditor, hdriCmd, liveRaytrace];

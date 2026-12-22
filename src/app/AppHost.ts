@@ -255,6 +255,11 @@ export interface RaytraceSettings {
    * centre de la vue (point visé par l'orbite).
    */
   fStop?: number;
+  /**
+   * Rendu d'une zone : seul ce rectangle (pixels de l'image entière fullW × fullH) est calculé ;
+   * width et height sont alors la taille de la zone.
+   */
+  region?: { x: number; y: number; w: number; h: number; fullW: number; fullH: number };
 }
 
 export type RaytraceStatus = 'building' | 'running' | 'paused' | 'done' | 'error';
@@ -309,6 +314,8 @@ export interface ViewportApi {
   previewRender(setup: { lights: LightDef[]; env: RenderEnvironment } | null): void;
   /** Rendu photoréaliste par lancer de rayons de la vue actuelle (non démarré : `start()`). */
   raytrace?(settings: RaytraceSettings): Promise<RaytraceJob>;
+  /** Rendu interactif par lancer de rayons par-dessus la vue (null = arrêt). */
+  liveRaytrace?(settings: RaytraceSettings | null): void;
   /** Taille du viewport en pixels. */
   viewSize(): { w: number; h: number };
   /** Taille d'un pixel en unités du dessin (à la cible de la caméra). */

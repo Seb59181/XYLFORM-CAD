@@ -189,7 +189,10 @@ export class RayTracer implements RaytraceJob {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.applyTone();
     this.renderer.setClearColor(0x000000, 0);
-    this.camera = this.snapshotCamera(W / H);
+    const reg = settings.region;
+    this.camera = this.snapshotCamera(reg ? reg.fullW / reg.fullH : W / H);
+    // zone : la caméra garde le cadrage de l'image entière, seul le rectangle demandé est calculé
+    if (reg) this.camera.setViewOffset(reg.fullW, reg.fullH, reg.x, reg.y, reg.w, reg.h);
     this.tracer = new WebGLPathTracer(this.renderer);
     this.tracer.renderDelay = 0;
     this.tracer.minSamples = 1;
@@ -286,6 +289,38 @@ export class RayTracer implements RaytraceJob {
       this.loop();
     } else if (this.status === 'done' || this.status === 'paused') this.present();
     this.onUpdate?.();
+  }
+
+  /**
+   * Rendu interactif : la caméra de la vue a bougé. L'accumulation repart de zéro (image
+   * grossière pendant le mouvement, qui s'affine dès que la vue s'arrête).
+   */
+  syncCamera(aspect = this.canvas.width / this.canvas.height): void {
+    if (this.status === 'building' || this.status === 'error' || this.disposed) return;
+    const c = this.snapshotCamera(aspect);
+    this.camera.copy(c as never, false);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+    this.applyFocus();
+    this.tracer.updateCamera();
+    this.denoiser?.renderGuides(this.scene, this.camera);
+    this.denoisedAt = -1;
+    this.elapsed = 0;
+    if (this.status === 'done' || this.status === 'paused') {
+      this.paused = false;
+      this.status = 'running';
+      this.lastTick = performance.now();
+      this.loop();
+    }
+  }
+
+  /** Rendu interactif : image grossière tant que la vue bouge (plus fluide). */
+  setInteractive(on: boolean): void {
+    this.tracer.dynamicLowRes = on;
+    this.tracer.lowResScale = 0.25;
+    this.tracer.renderDelay = on ? 60 : 0;
+    this.tracer.minSamples = on ? 3 : 1;
+    if (on) this.tracer.tiles.set(1, 1);
   }
 
   /** Image PNG (taille réelle), après la dernière passe. */

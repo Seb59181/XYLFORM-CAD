@@ -6,6 +6,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Interaction } from '../app/Interaction';
 import { SKETCH_PAPER } from '../core/edgeStyle';
+import { stopLiveRaytrace } from '../app/commands/render';
 import { restoreNamedView, saveNamedView, STYLE_LABEL, transitionToNamedView, VIEW_LABEL } from '../app/commands/utility';
 import { openDroppedFile } from '../app/commands/files';
 import { requestPlacement } from '../app/commands/biblio';
@@ -17,7 +18,7 @@ import { CadViewport, type StandardView } from '../render/CadViewport';
 import { SceneSync } from '../render/SceneSync';
 import { drawingUnit } from '../app/printCheck';
 import { MM_PER_UNIT, type LengthUnit } from '../io/exporters/PrintPreparation';
-import type { ViewportLayout, VisualStyle } from '../app/AppHost';
+import type { RaytraceSettings, ViewportLayout, VisualStyle } from '../app/AppHost';
 import { AuxViewport } from './AuxViewport';
 import { CommandLine, PromptText } from './CommandLine';
 import { InteractionContext, useApp, useHost, useInteraction } from './context';
@@ -74,6 +75,28 @@ export function Viewport() {
     };
     detectRef.current = detectView;
     vp.controls.addEventListener('end', detectView);
+    /** Lancer de rayons sur la vue (fenêtre RAYONS et rendu interactif). */
+    const makeTracer = async (settings: RaytraceSettings) => {
+      const { RayTracer } = await import('../render/RayTracer');
+      const { materialById } = await import('../core/materials');
+      return new RayTracer(
+        {
+          vp,
+          lights: app.doc.lights,
+          env: app.doc.renderEnv,
+          materialOf: (h) => {
+            const e = app.doc.get(h);
+            return e && 'material' in e ? materialById(e.material as string | undefined) : undefined;
+          },
+          screenColor: '#212830',
+          hdri: scene.hdriOf(app.doc.renderEnv),
+          mmPerUnit: MM_PER_UNIT[drawingUnit(app.sysvars.INSUNITS) as LengthUnit] ?? 1,
+        },
+        settings,
+      );
+    };
+    let live: import('../render/LiveRaytrace').LiveRaytrace | null = null;
+    let offLiveDoc: (() => void) | null = null;
     app.viewport = {
       zoomExtents: () => vp.zoomExtents(),
       zoomWindow: (a, b) => vp.zoomWindow(v3(a), v3(b)),
@@ -119,24 +142,18 @@ export function Viewport() {
       screenshot: () => vp.screenshot(),
       thumbnail: (w, h) => vp.thumbnail(w, h),
       renderImage: (w, h, bg, ss) => vp.renderImage(w, h, bg, ss),
-      raytrace: async (settings) => {
-        const { RayTracer } = await import('../render/RayTracer');
-        const { materialById } = await import('../core/materials');
-        return new RayTracer(
-          {
-            vp,
-            lights: app.doc.lights,
-            env: app.doc.renderEnv,
-            materialOf: (h) => {
-              const e = app.doc.get(h);
-              return e && 'material' in e ? materialById(e.material as string | undefined) : undefined;
-            },
-            screenColor: '#212830',
-            hdri: scene.hdriOf(app.doc.renderEnv),
-            mmPerUnit: MM_PER_UNIT[drawingUnit(app.sysvars.INSUNITS) as LengthUnit] ?? 1,
-          },
-          settings,
-        );
+      raytrace: (settings) => makeTracer(settings),
+      liveRaytrace: (settings) => {
+        live?.dispose();
+        live = null;
+        offLiveDoc?.();
+        offLiveDoc = null;
+        if (!settings) return;
+        void import('../render/LiveRaytrace').then(({ LiveRaytrace }) => {
+          live?.dispose();
+          live = new LiveRaytrace(vp, (w, h) => makeTracer({ ...settings, width: w, height: h, maxSamples: settings.maxSamples || 512 }));
+          offLiveDoc = app.on('doc', () => live?.scheduleRebuild());
+        });
       },
       previewRender: (setup) => (setup ? scene.previewRender(setup.lights, setup.env) : scene.rebuild()),
       viewSize: () => vp.viewSize,
@@ -192,6 +209,8 @@ export function Viewport() {
       vp.grid.visible = app.settings.grid;
       applyLook();
       vp.requestRender();
+      // rendu interactif : arrêté si l'on quitte le style Photoréaliste ou l'espace 3D
+      if (live && (app.settings.visualStyle !== 'photo' || app.settings.workspace !== '3d')) stopLiveRaytrace(app);
     });
     vp.renderer.domElement.style.cursor = 'none';
     vp.renderer.domElement.tabIndex = -1;
@@ -204,6 +223,8 @@ export function Viewport() {
     vp.frameBox(new THREE.Box3(new THREE.Vector3(-20, -20, 0), new THREE.Vector3(180, 120, 0)), 1);
     return () => {
       offSettings();
+      live?.dispose();
+      offLiveDoc?.();
       vp.controls.removeEventListener('end', detectView);
       it.dispose();
       scene.dispose();
