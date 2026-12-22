@@ -18,6 +18,7 @@ import type { Vec3 } from '../core/commands/types';
 import type { Entity, LayerDef, TextAlign, TextVAlign, UnderlayDef } from '../core/document/Document';
 import { solidEdges } from './solidEdges';
 import { sketchLineMaterial } from './sketchLines';
+import { hdriTexture } from './hdri';
 import { edgeStyleFor, sketchFaceColor, SKETCH_INK, SKETCH_PAPER, type EdgeStyle } from '../core/edgeStyle';
 import { sunOf } from '../core/render';
 import { inkOnWhite, outlineMaterial, TECH_HIDDEN, TECH_INK, techFaceMaterial } from './technical';
@@ -506,6 +507,7 @@ export class SceneSync {
     const key = [doc, doc.lights, doc.renderEnv, this.app.settings.workspace, this.app.settings.visualStyle];
     if (key.length === this.renderKey.length && key.every((k, i) => k === this.renderKey[i])) return;
     this.renderKey = key;
+    this.vp.setHdri(this.hdriOf(doc.renderEnv));
     this.vp.setRenderSetup(doc.lights, doc.renderEnv);
     this.applyRenderMode();
     this.drawLightMarkers(doc.lights);
@@ -517,9 +519,22 @@ export class SceneSync {
     }
   }
 
+  /** Texture du ciel HDR du dessin (null si absent ou illisible). */
+  hdriOf(env: import('../core/render').RenderEnvironment): THREE.Texture | null {
+    const def = env.hdri ? this.app.doc.textures[env.hdri.ref] : undefined;
+    if (!def) return null;
+    try {
+      return hdriTexture(def);
+    } catch (e) {
+      console.warn(e);
+      return null;
+    }
+  }
+
   /** Aperçu en direct des réglages de lumière (fenêtre Lumières et ambiance), sans annulation. */
   previewRender(lights: LightDef[], env: import('../core/render').RenderEnvironment): void {
     this.renderKey = [];
+    this.vp.setHdri(this.hdriOf(env));
     this.vp.setRenderSetup(lights, env);
     this.drawLightMarkers(lights);
   }

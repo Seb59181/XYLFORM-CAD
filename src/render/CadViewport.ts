@@ -21,6 +21,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { DEFAULT_RENDER_ENV, fogOf, pointIntensity, sunOf, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
 import { sunDirection, sunTint } from '../core/sun';
+import { hdriRotation } from './hdri';
 import { AdaptiveGrid } from './AdaptiveGrid';
 import { UcsGizmo, type AxisName } from './UcsGizmo';
 
@@ -309,10 +310,12 @@ export class CadViewport {
     const on = this.renderMode, photo = this.photo, env = this.renderEnv;
     const anyUser = this.userLights.children.some((l) => (l as THREE.Light).isLight);
     if (photo) {
-      const tex = this.environmentMap(env.environment);
-      const base = env.environment === 'night' ? 0.12 : env.environment === 'outdoor' ? 0.8 : 1;
+      const sky = this.hdriPmrem();
+      const tex = sky ?? this.environmentMap(env.environment);
+      const base = sky ? (env.hdri?.intensity ?? 100) / 100 : env.environment === 'night' ? 0.12 : env.environment === 'outdoor' ? 0.8 : 1;
       this.scene.environment = tex;
-      this.scene.environmentRotation.set(Math.PI / 2, 0, 0);
+      if (sky) hdriRotation(env.hdri?.rotation ?? 0, this.scene.environmentRotation);
+      else this.scene.environmentRotation.set(Math.PI / 2, 0, 0);
       this.scene.environmentIntensity = (base * env.envIntensity) / 100;
       this.renderer.toneMappingExposure = env.exposure / 100;
       this.headlight.intensity = env.environment === 'night' ? 0 : 0.12;
@@ -332,9 +335,10 @@ export class CadViewport {
       if (!this.technical) {
         if (env.background === 'environment') {
           this.scene.background = tex;
-          this.scene.backgroundBlurriness = 0.45;
+          this.scene.backgroundBlurriness = sky ? 0.04 : 0.45;
           this.scene.backgroundIntensity = Math.max(0.05, this.scene.environmentIntensity);
-          this.scene.backgroundRotation.set(Math.PI / 2, 0, 0);
+          if (sky) hdriRotation(env.hdri?.rotation ?? 0, this.scene.backgroundRotation);
+          else this.scene.backgroundRotation.set(Math.PI / 2, 0, 0);
         } else this.scene.background = new THREE.Color(this.background);
       }
     } else {
@@ -428,6 +432,35 @@ export class CadViewport {
       if (g.boundingBox && !g.boundingBox.isEmpty() && Number.isFinite(g.boundingBox.min.x)) box.union(g.boundingBox.clone().applyMatrix4(m.matrixWorld));
     });
     return box;
+  }
+
+  private hdri: THREE.Texture | null = null;
+  private hdriEnv: { src: THREE.Texture; pmrem: THREE.Texture } | null = null;
+
+  /** Ciel en image HDR du dessin (null = ambiance intégrée). */
+  setHdri(tex: THREE.Texture | null): void {
+    if (tex === this.hdri) return;
+    this.hdri = tex;
+    this.applyEnvironment();
+  }
+
+  /** Ciel HDR préfiltré pour les reflets et l'éclairage (calculé une fois par image). */
+  private hdriPmrem(): THREE.Texture | null {
+    const src = this.hdri;
+    if (!src) return null;
+    if (this.hdriEnv?.src === src) return this.hdriEnv.pmrem;
+    this.hdriEnv?.pmrem.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    try {
+      this.hdriEnv = { src, pmrem: pmrem.fromEquirectangular(src).texture };
+    } catch (e) {
+      console.warn('Ciel HDR inutilisable', e);
+      this.hdriEnv = null;
+      return null;
+    } finally {
+      pmrem.dispose();
+    }
+    return this.hdriEnv.pmrem;
   }
 
   /** Ombres en direct du soleil réel dans les styles sans rendu. */

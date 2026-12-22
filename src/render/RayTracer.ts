@@ -22,6 +22,7 @@ import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings, 
 import { environmentScene, type CadViewport } from './CadViewport';
 import { GuidedDenoiser } from './GuidedDenoiser';
 import { plateThickness, tilesFor } from './raytraceMath';
+import { hdriRotation } from './hdri';
 
 /** Direction vers le soleil réel (au-dessus de l'horizon). */
 function sunVector(s: SunSettings): THREE.Vector3 {
@@ -142,6 +143,8 @@ export interface RayTracerSource {
   screenColor: string;
   /** Millimètres par unité du dessin (profondeur de champ à l'échelle réelle) ; défaut 1. */
   mmPerUnit?: number;
+  /** Ciel en image HDR du dessin (éclairage et fond), à la place de l'ambiance intégrée. */
+  hdri?: THREE.Texture | null;
 }
 
 /**
@@ -525,15 +528,31 @@ export class RayTracer implements RaytraceJob {
   private applyEnvironment(env: RenderEnvironment, background: RaytraceBackground): void {
     const scene = this.scene;
     // ciel physique : ambiance extérieure, ou fond « ciel » demandé (soleil haut dans le ciel requis)
-    const skyLit = (env.environment === 'outdoor' || background === 'sky') && !!this.sunDir && this.sunDir.z > 0.02;
-    const cube = environmentCube(this.renderer, skyLit ? 'outdoor' : env.environment, skyLit ? this.sunDir! : undefined);
-    this.disposers.push(cube.dispose);
+    const hdri = this.src.hdri;
+    if (hdri && (background === 'environment' || background === 'sky' || background === 'transparent' || background === 'white' || background === 'screen' || background === 'studio')) {
+      // ciel HDR importé : il éclaire la scène ; il sert de fond si « Environnement » ou « Ciel » est choisi
+      scene.environment = hdri;
+      scene.environmentIntensity = ((env.hdri?.intensity ?? 100) / 100) * (env.envIntensity / 100);
+      hdriRotation(env.hdri?.rotation ?? 0, scene.environmentRotation);
+      hdriRotation(env.hdri?.rotation ?? 0, scene.backgroundRotation);
+      if (background === 'environment' || background === 'sky') {
+        scene.background = hdri;
+        scene.backgroundBlurriness = 0;
+        scene.backgroundIntensity = Math.max(0.05, scene.environmentIntensity);
+        return;
+      }
+    }
+    const skyLit = !hdri && (env.environment === 'outdoor' || background === 'sky') && !!this.sunDir && this.sunDir.z > 0.02;
+    const cube = hdri ? null : environmentCube(this.renderer, skyLit ? 'outdoor' : env.environment, skyLit ? this.sunDir! : undefined);
+    if (cube) this.disposers.push(cube.dispose);
     const base = skyLit ? 1 : env.environment === 'night' ? 0.12 : env.environment === 'outdoor' ? 0.8 : 1;
-    scene.environment = cube.texture;
-    scene.environmentIntensity = (base * env.envIntensity) / 100;
-    scene.environmentRotation.set(Math.PI / 2, 0, 0);
+    if (cube) {
+      scene.environment = cube.texture;
+      scene.environmentIntensity = (base * env.envIntensity) / 100;
+      scene.environmentRotation.set(Math.PI / 2, 0, 0);
+    }
     scene.backgroundRotation.set(Math.PI / 2, 0, 0);
-    if (background === 'environment' || background === 'sky') {
+    if (cube && (background === 'environment' || background === 'sky')) {
       scene.background = cube.texture;
       // ciel net (on voit les nuances de l'horizon), ambiance de studio floutée
       scene.backgroundBlurriness = skyLit ? 0 : 0.35;

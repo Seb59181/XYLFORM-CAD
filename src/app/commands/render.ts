@@ -422,6 +422,52 @@ const raytrace = cmd('RAYTRACE', 'RAYONS', ['LANCERRAYONS', 'RENDUPHOTO', 'RENDU
 });
 
 
+/**
+ * CIELHDR : ciel en image HDR (.hdr, .exr) importée — éclairage et reflets réalistes d'un lieu
+ * réel, et fond de l'image. Rotation et intensité réglables ; retirer revient à l'ambiance choisie.
+ */
+const hdriCmd = cmd('HDRI', 'CIELHDR', ['HDR', 'CIELIMAGE', 'ENVIRONNEMENTHDR'], 'Ciel en image HDR (.hdr, .exr) : éclairage, reflets et fond du rendu réaliste', async (ctx, app) => {
+  const cur = app.doc.renderEnv.hdri;
+  const k = cur
+    ? await getKeyword(ctx, `Ciel HDR « ${app.doc.textures[cur.ref]?.name ?? '?'} » (rotation ${cur.rotation}°, intensité ${cur.intensity} %)`, [kw('Load', 'Charger', 'C'), kw('Rotate', 'Rotation', 'R'), kw('Intensity', 'Intensité', 'I'), kw('Remove', 'Retirer', 'RE')], 'Rotate')
+    : 'Load';
+  if (k === 'Remove') {
+    app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: undefined } }, 'Ciel HDR');
+    return ctx.print('Ciel HDR retiré : l’ambiance choisie dans LUMIERES éclaire de nouveau la scène.');
+  }
+  if (k === 'Rotate' && cur) {
+    const a = await getNumber(ctx, 'Rotation du ciel autour de la verticale (°)', { defaultValue: cur.rotation, allowNegative: true });
+    if (typeof a === 'number') app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: { ...cur, rotation: ((a % 360) + 360) % 360 } } }, 'Ciel HDR');
+    return;
+  }
+  if (k === 'Intensity' && cur) {
+    const a = await getNumber(ctx, 'Intensité (%)', { defaultValue: cur.intensity });
+    if (typeof a === 'number') app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: { ...cur, intensity: Math.max(0, Math.min(1000, a)) } } }, 'Ciel HDR');
+    return;
+  }
+  const { HDRI_ACCEPT, hdriMime, hdriTexture } = await import('../../render/hdri');
+  const file = await app.ui.openFile(HDRI_ACCEPT);
+  if (!file) return;
+  const mime = hdriMime(file.name);
+  if (!mime) return ctx.print('Choisissez une image HDR (.hdr ou .exr).');
+  const data = new Uint8Array(await file.arrayBuffer());
+  let width = 0, height = 0;
+  try {
+    const t = hdriTexture({ id: 'test', name: file.name, mime, data });
+    width = t.image.width;
+    height = t.image.height;
+  } catch {
+    return ctx.print(`« ${file.name} » n’est pas une image HDR lisible.`);
+  }
+  const id = newTextureId(app.doc.textures);
+  app.doc.transaction('Ciel HDR', () => {
+    app.doc.addTexture({ id, name: file.name, mime, data, width, height }, 'Ciel HDR');
+    app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: { ref: id, rotation: cur?.rotation ?? 0, intensity: cur?.intensity ?? 100 }, background: 'environment' } }, 'Ciel HDR');
+  });
+  ensureRenderStyle(app, ctx);
+  ctx.print(`Ciel HDR « ${file.name} » (${width} × ${height}) : il éclaire la scène en Photoréaliste et dans le lancer de rayons. CIELHDR pour le tourner ou le retirer.`);
+});
+
 /** EDITMATIERE : matériaux personnels du dessin (aperçu sur sphère), appliqués aux solides choisis. */
 const materialEditor = cmd('MATEDIT', 'EDITMATIERE', ['EDITEURMATERIAUX', 'MATPERSO', 'NOUVEAUMATERIAU'], 'Éditeur de matériaux : couleur, rugosité, métal, vernis, verre, matière lumineuse, avec aperçu', async (ctx, app) => {
   const pre = app.selection.list().filter((h) => { const e = app.doc.get(h); return !!e && isBody(e); });
@@ -513,4 +559,4 @@ const fogLine = cmd('FOGSET', 'REGLERBROUILLARD', [], 'Brouillard à la ligne de
   app.doc.setRender({ env: { ...app.doc.renderEnv, fog: sanitizeFog(f) } }, 'Brouillard');
 });
 
-export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine, materialEditor];
+export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine, materialEditor, hdriCmd];

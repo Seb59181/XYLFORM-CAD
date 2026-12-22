@@ -132,6 +132,7 @@ export function Viewport() {
               return e && 'material' in e ? materialById(e.material as string | undefined) : undefined;
             },
             screenColor: '#212830',
+            hdri: scene.hdriOf(app.doc.renderEnv),
             mmPerUnit: MM_PER_UNIT[drawingUnit(app.sysvars.INSUNITS) as LengthUnit] ?? 1,
           },
           settings,
@@ -322,6 +323,8 @@ function viewBackground(app: ReturnType<typeof useApp>): string {
 
 /** Fond clair : textes de la vue en sombre. */
 function lightBackground(app: ReturnType<typeof useApp>): boolean {
+  const env = app.doc.renderEnv;
+  if (app.settings.workspace === '3d' && app.settings.visualStyle === 'photo' && env.background === 'environment' && env.environment !== 'night') return true;
   const c = new THREE.Color(viewBackground(app));
   return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45;
 }
