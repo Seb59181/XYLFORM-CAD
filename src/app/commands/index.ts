@@ -47,11 +47,12 @@ import { print3dCommands } from './print3d';
 import { mepBuildingCommands } from './mep';
 import { mepPipeCommands } from './mepPipes';
 import { mepElecCommands } from './mepElec';
+import { mepLayoutCommands } from './mepLayout';
 import { mepModelCommands } from './mepModel';
 import { mepDuctCommands } from './mepDucts';
 import { mepStudyCommands } from './mepStudies';
 import { biblioCommands } from './biblio';
 
 export function registerAll(registry: CommandRegistry): void {
-  for (const def of [...drawCommands, ...dimensionCommands, ...annotateCommands, ...guideCommands, ...modifyCommands, ...solidCommands, ...constraintCommands, ...utilityCommands, ...fileCommands, ...underlayCommands, ...tools3dCommands, ...sectionPlaneCommands, ...presentationCommands, ...selectCommands, ...measureCommands, ...text3dCommands, ...textFlipCommands, ...jointCommands, ...holeCommands, ...array3dCommands, ...renderCommands, ...painterCommands, ...drawingCommands, ...layoutCommands, ...sheetCommands, ...blockCommands, ...dynBlockCommands, ...templateCommands, ...ucsCommands, ...faceEditCommands, ...plotStyleCommands, ...tools2dCommands, ...groupCommands, ...tableCommands, ...draftingCommands, ...assemblyCommands, ...surfaces3dCommands, ...exchangeCommands, ...sheetMetalCommands, ...interfaceCommands, ...updateCommands, ...scriptCommands, ...bimCommands, ...print3dCommands, ...mepBuildingCommands, ...mepPipeCommands, ...mepElecCommands, ...mepModelCommands, ...mepDuctCommands, ...mepStudyCommands, ...biblioCommands]) registry.register(def);
+  for (const def of [...drawCommands, ...dimensionCommands, ...annotateCommands, ...guideCommands, ...modifyCommands, ...solidCommands, ...constraintCommands, ...utilityCommands, ...fileCommands, ...underlayCommands, ...tools3dCommands, ...sectionPlaneCommands, ...presentationCommands, ...selectCommands, ...measureCommands, ...text3dCommands, ...textFlipCommands, ...jointCommands, ...holeCommands, ...array3dCommands, ...renderCommands, ...painterCommands, ...drawingCommands, ...layoutCommands, ...sheetCommands, ...blockCommands, ...dynBlockCommands, ...templateCommands, ...ucsCommands, ...faceEditCommands, ...plotStyleCommands, ...tools2dCommands, ...groupCommands, ...tableCommands, ...draftingCommands, ...assemblyCommands, ...surfaces3dCommands, ...exchangeCommands, ...sheetMetalCommands, ...interfaceCommands, ...updateCommands, ...scriptCommands, ...bimCommands, ...print3dCommands, ...mepBuildingCommands, ...mepPipeCommands, ...mepElecCommands, ...mepLayoutCommands, ...mepModelCommands, ...mepDuctCommands, ...mepStudyCommands, ...biblioCommands]) registry.register(def);
 }

@@ -64,6 +64,27 @@ function details(lib: BiblioLibrary, f: BiblioFamily): string {
   return out.join('\n');
 }
 
+/**
+ * Recherche par mots entiers : un mot cherché doit commencer un mot du texte (« pac » trouve
+ * « PAC » ou « pacs », pas « compact »). Il peut couvrir plusieurs mots qui se suivent
+ * (« 230v » trouve « 230 V », « rj45 » trouve « RJ 45 »). Accents et casse ignorés.
+ */
+export function wordIndex(text: string): { has: (w: string) => boolean } {
+  const words = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/œ/g, 'oe')
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const joined = words.join('');
+  const starts: number[] = [];
+  let at = 0;
+  for (const w of words) (starts.push(at), (at += w.length));
+  // un nombre se cherche aussi au début d'un mot accolé (« 125 » dans « Ø125 », « 2p » dans « 2P+T »)
+  return { has: (w: string) => !!w && starts.some((i) => joined.startsWith(w, i)) };
+}
+
 export interface BiblioQuery {
   recherche?: string;
   symbole?: string;
@@ -107,8 +128,8 @@ export async function biblioInfo(q: BiblioQuery): Promise<{ text: string; isErro
     const hits = pool.flatMap((lib) =>
       lib.families
         .filter((f) => {
-          const hay = slug(`${f.name} ${f.type} ${tradeLabel(f.trade)} ${(f.tags ?? []).join(' ')} ${f.symbols.map((s) => `${s.block} ${Object.values(s.variant).join(' ')}`).join(' ')}`);
-          return words.every((w) => hay.includes(w));
+          const hay = wordIndex(`${f.name} ${f.type} ${tradeLabel(f.trade)} ${(f.tags ?? []).join(' ')} ${f.symbols.map((s) => `${s.block} ${Object.values(s.variant).join(' ')}`).join(' ')}`);
+          return words.every((w) => hay.has(w));
         })
         .map((f) => ({ lib, f })),
     );
