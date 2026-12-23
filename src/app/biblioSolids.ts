@@ -10,6 +10,8 @@ import { fromBase64, solidEdges, edgesBox, toBase64 } from '../core/biblio/solid
 import { IDENTITY, multiply, scaling, translation } from '../core/math/affine';
 import type { Affine, SolidResult } from '../kernel/protocol';
 import type { AppHost } from './AppHost';
+import { finalize } from '../io/meshImport';
+import { meshDisplay, saveMeshBody } from '../kernel/MeshBodies';
 
 export type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
 
@@ -103,4 +105,24 @@ export class SolidLoader {
     this.loaded.clear();
     if (ids.length) void this.app.kernel.call({ op: 'release', shapeIds: ids }).catch(() => undefined);
   }
+}
+
+/**
+ * Volumes d'un bloc de DWG (maillages relus dans le fichier) → pièces 3D, sans le noyau : corps
+ * maillés (comme un STL importé), soudés et réorientés. Un volume illisible est laissé de côté.
+ */
+export function volumesToSolids(volumes: NewEntity[], layer: string): BiblioSolid[] {
+  const out: BiblioSolid[] = [];
+  for (const e of volumes) {
+    if (e.type !== '3DSOLID' || !e.display.indices.length) continue;
+    try {
+      const m = finalize(e.name, { positions: Float64Array.from(e.display.positions), indices: e.display.indices }, 1);
+      const body = { mesh: m.mesh, closed: m.closed };
+      const edges = solidEdges(meshDisplay(body), IDENTITY, 1200);
+      out.push({ name: e.name, data: toBase64(saveMeshBody(body)), layer: !e.layer || e.layer === '0' ? layer : e.layer, ...(e.color ? { color: e.color } : {}), edges, bbox: edgesBox(edges) });
+    } catch {
+      /* volume sans triangle valide */
+    }
+  }
+  return out;
 }

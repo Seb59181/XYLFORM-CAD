@@ -28,7 +28,8 @@ import { baseName, saveFile } from '../../io/fileAccess';
 import { addFamilies, backupDate, familyByName, mergeTabs, setWallMode, wallMode, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
 import type { AppHost } from '../AppHost';
 import { blockDefs, defineBlock } from './blocks';
-import { captureSolids, SolidLoader, type Solid3D } from '../biblioSolids';
+import { captureSolids, SolidLoader, volumesToSolids, type Solid3D } from '../biblioSolids';
+import type { SabMesh } from '../../io/dwg3d/sab';
 import { has3d, placedEdges, placementMatrix } from '../../core/biblio/solids';
 import { cmd, fmt, getNumber, getPoint, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
 import { fromMm, updateDeviceLabel, type Insert } from './mepCommon';
@@ -344,8 +345,20 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
     const text = await cadText(bytes, kind, (m) => busy.progress(null, m));
     busy.progress(null, 'Lecture des blocs…');
     await new Promise((r) => setTimeout(r, 0));
-    read = readDxfLibrary(text);
-    busy('ok', `${read.blocks.length} blocs lus`);
+    // DWG 2013+ : volumes 3D des blocs relus dans le magasin de données du fichier
+    let solids: Map<string, SabMesh> | undefined;
+    if (kind === 'dwg') {
+      busy.progress(null, 'Lecture des volumes 3D…');
+      await new Promise((r) => setTimeout(r, 0));
+      try {
+        const { readDwgSolids } = await import('../../io/dwg3d/dwgSolids');
+        solids = readDwgSolids(bytes)?.meshes;
+      } catch (e) {
+        ctx.print(`Volumes 3D du DWG non lus : ${(e as Error).message}`);
+      }
+    }
+    read = readDxfLibrary(text, solids?.size ? solids : undefined);
+    busy('ok', `${read.blocks.length} blocs lus${solids?.size ? `, ${solids.size} volumes 3D` : ''}`);
   } catch (err) {
     busy('error');
     throw err;
@@ -363,7 +376,7 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
   const options = [...TRADES.map((t) => ({ value: t.id, label: t.label })), { value: 'skip', label: 'Ne pas importer' }];
   const v = await app.ui.form({
     title: 'Importer une bibliothèque',
-    intro: `${first.report.kept} symboles retenus sur ${first.report.read} blocs posés (${first.report.merged} copies d’export fusionnées, ${first.report.ignored.length} écartés : débris, exemples, volumes sans dessin 2D). Les symboles restent identiques à ceux du fichier.`,
+    intro: `${first.report.kept} symboles retenus sur ${first.report.read} blocs posés (${first.report.merged} copies d’export fusionnées, ${first.report.ignored.length} écartés : débris, exemples, blocs vides). ${first.report.volumes ? `${first.report.volumes} ont des volumes 3D : ils se poseront aussi en 3D (solides indépendants). ` : ''}Les symboles restent identiques à ceux du fichier.`,
     fields: [
       { key: 'name', label: 'Nom de la bibliothèque', type: 'text', value: base },
       ...[...counts].map(([t, n]) => ({ key: `t_${t}`, label: `${tradeLabel(t)} (${n} symboles)`, type: 'select' as const, value: t, options })),
@@ -377,10 +390,20 @@ export async function importLibraryFile(ctx: CommandContext, app: AppHost, file:
     const to = String(v[`t_${cls.trade}`] ?? cls.trade);
     return to === 'skip' ? null : { ...cls, trade: to as TradeId };
   };
-  const { library, report } = buildLibrary(input, { id: libraryId(name), name, source: file.name }, (_l, cls) => remap(cls));
+  const conv = app.beginTask(first.report.volumes ? 'Conversion des volumes 3D…' : 'Classement des symboles…');
+  let built: ReturnType<typeof buildLibrary>;
+  try {
+    await new Promise((r) => setTimeout(r, 0));
+    built = buildLibrary(input, { id: libraryId(name), name, source: file.name }, (_l, cls) => remap(cls), volumesToSolids);
+    conv('ok', `${built.report.kept} symboles`);
+  } catch (err) {
+    conv('error');
+    throw err;
+  }
+  const { library, report } = built;
   const replaced = !!(await saveLibrary(library));
   const where = storeInTab(String(v.tab ?? 'auto'), library, name);
-  ctx.print(`Bibliothèque « ${name} » ${replaced ? 'mise à jour (ancienne version sauvegardée)' : 'ajoutée'} : ${library.families.length} familles, ${report.kept} symboles (${where ?? [...new Set(library.families.map((f) => tradeLabel(f.trade)))].join(', ')}).`);
+  ctx.print(`Bibliothèque « ${name} » ${replaced ? 'mise à jour (ancienne version sauvegardée)' : 'ajoutée'} : ${library.families.length} familles, ${report.kept} symboles${report.volumes ? ` dont ${report.volumes} avec volumes 3D` : ''} (${where ?? [...new Set(library.families.map((f) => tradeLabel(f.trade)))].join(', ')}).`);
   return library;
 }
 
