@@ -931,7 +931,9 @@ input[type='radio'] {
 }
 
 .cmd-history {
-  max-height: 64px;
+  /* hauteur réglée en tirant le bord du haut (--hist-lines lignes de 16 px) */
+  max-height: calc(var(--hist-lines, 3) * 16px + 6px);
+  line-height: 16px;
   overflow: hidden;
   padding: 3px 10px;
   background: rgba(26, 30, 36, 0.78);
@@ -949,8 +951,21 @@ input[type='radio'] {
   display: none;
 }
 
+/* bord du haut de la ligne de commande : à tirer pour changer la hauteur de l'historique */
+.cmd-grip {
+  height: 6px;
+  margin-bottom: -2px;
+  cursor: ns-resize;
+  border-radius: 5px 5px 0 0;
+  touch-action: none;
+}
+
+.cmd-grip:hover {
+  background: var(--accent-soft);
+}
+
 .cmdline.expanded .cmd-history {
-  max-height: 300px;
+  max-height: max(300px, calc(var(--hist-lines, 3) * 16px + 6px));
   overflow-y: auto;
   background: rgba(26, 30, 36, 0.95);
 }

@@ -391,7 +391,11 @@ export interface UiApi {
   /** Plusieurs fichiers, ou tout un dossier (`directory`) ; liste vide si annulé. */
   openFiles?(accept: string, opts?: { directory?: boolean }): Promise<File[]>;
   prompt(title: string, initial?: string, label?: string): Promise<string | null>;
-  confirm(message: string, title?: string, labels?: { ok: string; cancel: string }): Promise<boolean>;
+  /**
+   * Question oui/non. `destructive` : suppression (bibliothèque…) ; même quand un assistant IA
+   * pilote le logiciel, la fenêtre s'affiche et c'est la personne devant l'écran qui répond.
+   */
+  confirm(message: string, title?: string, labels?: { ok: string; cancel: string }, opts?: { destructive?: boolean }): Promise<boolean>;
   /** `unit` : unité proposée (celle du dessin). */
   meshExport(format: 'stl' | '3mf', solids: number, unit?: MeshExportSettings['unit']): Promise<MeshExportSettings | null>;
   /** Aide ; `question` : question posée d'avance (aide par questions). */

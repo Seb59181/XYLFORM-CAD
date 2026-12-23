@@ -25,7 +25,7 @@ import { DEVICES } from '../../core/mep/elec';
 import { readDxf, readDxfLibrary } from '../../io/dxf';
 import { cadText } from '../../io/underlays';
 import { baseName, saveFile } from '../../io/fileAccess';
-import { addFamilies, backupDate, familyByName, mergeTabs, setWallMode, wallMode, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
+import { addFamilies, backupDate, defaultSettings, findSymbol, mergeTabs, setWallMode, wallMode, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
 import type { AppHost } from '../AppHost';
 import { blockDefs, defineBlock } from './blocks';
 import { captureSolids, SolidLoader, volumesToSolids, type Solid3D } from '../biblioSolids';
@@ -146,22 +146,48 @@ function wallSegments(app: AppHost): Seg[] {
   return segmentsOf(polys);
 }
 
-const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) ; les pièces 3D deviennent des solides indépendants', async (ctx, app) => {
+const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose un symbole de la bibliothèque : celui choisi dans la palette, ou son nom tapé (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Variante, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) ; les pièces 3D deviennent des solides indépendants', async (ctx, app) => {
   const req = pending;
   pending = null;
   await loadLibraries();
   const lib = req && libraries()?.find((l) => l.id === req.lib);
   const family = lib?.families.find((f) => f.id === req!.family);
-  if (!req || !lib || !family) return ctx.print('Choisissez un symbole dans la palette Bibliothèques (commande BIBLIO).');
+  if (req && lib && family) return placeSymbol(ctx, app, req, lib, family);
+  const r = await askSymbol(ctx);
+  return placeSymbol(ctx, app, { lib: r.lib.id, family: r.family.id, settings: r.settings }, r.lib, r.family);
+});
+
+/** Symbole tapé au clavier (nom, nom de bloc ou mots cherchés) ; erreur s'il est introuvable ou ambigu. */
+export async function askSymbol(ctx: CommandContext, given?: string | null): Promise<{ lib: BiblioLibrary; family: BiblioFamily; settings: PlacementSettings }> {
+  await loadLibraries();
+  const name = (given ?? (await getString(ctx, 'Symbole (nom dans la bibliothèque, nom de bloc ou mots cherchés)')))?.trim();
+  if (!name) throw new Error('Aucun symbole choisi.');
+  const r = findSymbol(name);
+  if ('error' in r) throw new Error(r.error);
+  const settings = defaultSettings(r.family);
+  if (r.symbol) settings.variant = { ...r.symbol.variant };
+  return { lib: r.lib, family: r.family, settings };
+}
+
+/** Pose d'un symbole trouvé par askSymbol (INSERERSYMBOLE). */
+export const placeSymbolCmd = (ctx: CommandContext, app: AppHost, r: { lib: BiblioLibrary; family: BiblioFamily; settings: PlacementSettings }): Promise<void> =>
+  placeSymbol(ctx, app, { lib: r.lib.id, family: r.family.id, settings: r.settings }, r.lib, r.family);
+
+/**
+ * Pose d'un symbole : au clic (ou point tapé), plusieurs fois, avec les options Rotation, HauteurZ,
+ * Échelle, Variante, Mur et Série ; Entrée pour terminer.
+ */
+async function placeSymbol(ctx: CommandContext, app: AppHost, req: PlaceRequest, lib: BiblioLibrary, family: BiblioFamily): Promise<void> {
   const s: PlacementSettings = { ...req.settings, variant: { ...req.settings.variant } };
-  const sym = symbolFor(family, s.variant);
+  let sym = symbolFor(family, s.variant);
   const unit = unitScale(lib.units, app.sysvars.INSUNITS);
-  const solids = sym.solids ?? [];
+  let solids = sym.solids ?? [];
   // symbole 3D seul : pas de bloc 2D dans le dessin
-  const def = sym.entities.length || !solids.length ? blockFor(app, lib, sym.block, sym.entities) : null;
+  const defOf = () => (sym.entities.length || !solids.length ? blockFor(app, lib, sym.block, sym.entities) : null);
+  let def = defOf();
   const tabLayer = req.tab ? readTabs().tabs.find((t) => t.id === req.tab)?.layer : undefined;
   const forced = req.layer?.trim() || tabLayer;
-  const layerName = forced || sym.layer;
+  let layerName = forced || sym.layer;
   let rotation = s.rotation * DEG;
   let count = 0;
   let wall = wallMode();
@@ -237,9 +263,23 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
       const r = await getPointOrKeyword(ctx, `Point d’insertion de « ${family.name} » (Tab = +90°, Z = ${s.heightMm} mm, mur : ${wall ? 'oui' : 'non'})${count ? ', Entrée pour terminer' : ''}`, {
         noRubberBand: true,
         allowNone: count > 0,
-        keywords: [kw('Rotate', 'Rotation', 'R'), kw('Height', 'HauteurZ', 'H'), kw('Scale', 'Échelle', 'E'), kw('Wall', 'Mur', 'M'), kw('Series', 'Série', 'S')],
+        keywords: [kw('Rotate', 'Rotation', 'R'), kw('Height', 'HauteurZ', 'H'), kw('Scale', 'Échelle', 'E'), ...(family.symbols.length > 1 ? [kw('Variant', 'Variante', 'V')] : []), kw('Wall', 'Mur', 'M'), kw('Series', 'Série', 'S')],
         preview,
       });
+      if (r.keyword === 'Variant') {
+        ctx.print(`Variantes de « ${family.name} » : ${family.symbols.map((x) => variantText(family, x)).join(' ; ')}`);
+        const v = await getString(ctx, 'Variante (valeurs séparées par des virgules, ou nom du bloc)', variantText(family, sym));
+        if (!v?.trim()) continue;
+        const next = pickVariant(family, v);
+        if (!next) throw new Error(`Variante « ${v} » introuvable pour « ${family.name} ».`);
+        sym = next;
+        s.variant = { ...next.variant };
+        solids = sym.solids ?? [];
+        def = defOf();
+        if (!forced) layerName = sym.layer;
+        ctx.print(`Variante : ${variantText(family, sym)}.`);
+        continue;
+      }
       if (r.keyword === 'Rotate') {
         const v = await getNumber(ctx, wall ? 'Rotation ajoutée à celle du mur (°)' : 'Rotation (°)', { defaultValue: rotation / DEG });
         if (typeof v === 'number') rotation = normAngle(v * DEG);
@@ -275,7 +315,26 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
   }
   if (count) pushRecent(lib.id, family, { ...s, rotation: rotation / DEG });
   ctx.print(count ? `${count} × ${family.name}${solids.length ? ' (pièces 3D indépendantes, modifiables)' : ''}.` : 'Aucun symbole posé.');
-});
+}
+
+/** Texte d'une variante : ses valeurs (ou le nom du bloc s'il n'y en a pas). */
+export function variantText(family: BiblioFamily, sym: BiblioSymbol): string {
+  const vals = family.params.map((p) => sym.variant[p.label]).filter(Boolean);
+  return vals.length ? vals.join(', ') : sym.block;
+}
+
+/** Variante désignée par ses valeurs (« 230V, HB ») ou par son nom de bloc. */
+export function pickVariant(family: BiblioFamily, text: string): BiblioSymbol | null {
+  const f = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const t = f(text);
+  const byBlock = family.symbols.find((x) => f(x.block) === t);
+  if (byBlock) return byBlock;
+  const want = t.split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+  const hits = family.symbols.filter((x) => want.every((w) => Object.values(x.variant).some((v) => f(v) === w)));
+  if (hits.length) return hits[0]!;
+  const loose = family.symbols.filter((x) => want.every((w) => Object.values(x.variant).some((v) => f(v).includes(w))));
+  return loose[0] ?? null;
+}
 
 /** Pose en série de deux points : par nombre ou par pas, orientés le long de la ligne ou collés au mur. */
 async function series(
@@ -462,6 +521,7 @@ export async function removeLibraryConfirmed(app: AppHost, lib: BiblioLibrary): 
     `Supprimer la bibliothèque « ${lib.name} » et ses favoris de cet ordinateur ?\n\nUne sauvegarde datée est gardée : vous pourrez la restaurer à tout moment (palette Bibliothèques › ⚙ › Sauvegardes, ou BIBLIORESTAURER). Les symboles déjà posés restent dans les dessins.`,
     'Supprimer une bibliothèque',
     { ok: 'Supprimer', cancel: 'Annuler' },
+    { destructive: true },
   );
   if (!ok) return false;
   const bak = await deleteLibrary(lib.id);
@@ -473,7 +533,7 @@ const removeCmd = cmd('LIBRARYREMOVE', 'BIBLIORETIRER', ['BIBLIOSUPPRIMER'], 'Su
   const libs = await loadLibraries();
   if (!libs.length) return ctx.print('Aucune bibliothèque installée.');
   const lib = await pickLibrary(ctx, libs, 'Bibliothèque à supprimer');
-  if (lib && lib !== 'extra') await removeLibraryConfirmed(app, lib);
+  if (lib && lib !== 'extra' && !(await removeLibraryConfirmed(app, lib))) ctx.print(`Bibliothèque « ${lib.name} » gardée.`);
 });
 
 /** Remet une sauvegarde en place (après confirmation si elle remplace une bibliothèque installée). */
@@ -483,7 +543,7 @@ export async function restoreBackupConfirmed(app: AppHost, id: string): Promise<
   if (!b) return false;
   const libs = await loadLibraries();
   const current = libs.find((l) => l.id === b.libId);
-  if (current && !(await app.ui.confirm(`La bibliothèque « ${current.name} » est installée. La remplacer par la sauvegarde du ${backupDate(b.at)} ?\n\nLa version installée est sauvegardée d’abord : rien n’est perdu.`, 'Restaurer une bibliothèque', { ok: 'Restaurer', cancel: 'Annuler' })))
+  if (current && !(await app.ui.confirm(`La bibliothèque « ${current.name} » est installée. La remplacer par la sauvegarde du ${backupDate(b.at)} ?\n\nLa version installée est sauvegardée d’abord : rien n’est perdu.`, 'Restaurer une bibliothèque', { ok: 'Restaurer', cancel: 'Annuler' }, { destructive: true })))
     return false;
   const lib = await restoreBackup(id);
   app.log(`Bibliothèque « ${lib.name} » restaurée (sauvegarde du ${backupDate(b.at)}).`);
@@ -499,7 +559,7 @@ const restoreCmd = cmd('LIBRARYRESTORE', 'BIBLIORESTAURER', ['BIBLIOSAUVEGARDES'
   if (typeof n !== 'number') return;
   const b = all[Math.round(n) - 1];
   if (!b) return ctx.print('Numéro inconnu.');
-  await restoreBackupConfirmed(app, b.id);
+  if (!(await restoreBackupConfirmed(app, b.id))) ctx.print('Restauration annulée : rien n’a changé.');
 });
 
 /** Famille et réglages d'un symbole posé (pour la palette : « Reprendre ce symbole »). */
@@ -861,9 +921,13 @@ async function takeRef(ctx: CommandContext, prompt: string): Promise<{ lib: Bibl
     if (lib && family) return { lib, family, ...(ref.block ? { block: ref.block } : {}), ...(ref.variant ? { variant: ref.variant } : {}) };
   }
   const name = (await getString(ctx, prompt))?.trim();
-  const found = name ? familyByName(name) : null;
-  if (!found) ctx.print(name ? `Symbole « ${name} » introuvable dans les bibliothèques.` : 'Aucun symbole choisi.');
-  return found;
+  if (!name) {
+    ctx.print('Aucun symbole choisi.');
+    return null;
+  }
+  const r = findSymbol(name);
+  if ('error' in r) throw new Error(r.error);
+  return { lib: r.lib, family: r.family, ...(r.symbol ? { block: r.symbol.block, variant: r.symbol.variant } : {}) };
 }
 
 const isBlockInsert = (app: AppHost) => (e: Entity) => e.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block';

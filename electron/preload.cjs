@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('sebcadDesktop', {
   listFonts: () => ipcRenderer.invoke('list-fonts'),
   fileStats: (paths) => ipcRenderer.invoke('file-stats', paths),
   writeFile: (p, data) => ipcRenderer.invoke('write-file', p, data),
+  listDir: (dir) => ipcRenderer.invoke('list-dir', dir),
   saveDialog: (opts) => ipcRenderer.invoke('save-dialog', opts),
   appInfo: () => ipcRenderer.invoke('app-info'),
   checkUpdates: (manual) => ipcRenderer.invoke('check-updates', manual),

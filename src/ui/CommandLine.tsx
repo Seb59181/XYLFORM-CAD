@@ -1,6 +1,8 @@
 /**
  * Ligne de commande flottante : historique, invite avec options cliquables,
  * autocomplétion des commandes et des options, historique des saisies (↑ ↓).
+ * Hauteur de l'historique : bord du haut à tirer à la souris (gardée d'une session à l'autre,
+ * double-clic = 3 lignes), F2 ou ▴ pour l'agrandir d'un coup.
  */
 import { biblioTab } from '../app/commands/biblio';
 import { dynLayout, tabDyn } from '../core/commands/dynInput';
@@ -9,6 +11,14 @@ import type { Keyword } from '../core/commands/types';
 import { useHost } from './context';
 
 let inputEl: HTMLInputElement | null = null;
+
+/** Hauteur d'une ligne d'historique (px, cf. .cmd-history). */
+export const HISTORY_LINE_PX = 16;
+/** Nombre de lignes d'historique le plus grand : 70 % de la fenêtre, au plus 60. */
+export const maxHistoryLines = (windowHeight: number): number => Math.max(1, Math.min(60, Math.floor((windowHeight * 0.7) / HISTORY_LINE_PX)));
+/** Lignes visibles après avoir tiré le bord du haut de `dy` px (vers le haut = négatif). */
+export const draggedLines = (start: number, dy: number, windowHeight: number): number =>
+  Math.max(1, Math.min(maxHistoryLines(windowHeight), Math.round(start - dy / HISTORY_LINE_PX)));
 
 /** Donne le focus à la ligne de commande (frappe au clavier n'importe où). */
 export function focusCommandLine(): void {
@@ -41,7 +51,7 @@ export function PromptText({ text, keywords, onKeyword }: { text: string; keywor
 }
 
 export function CommandLine() {
-  const app = useHost(['log', 'prompt', 'input', 'command']);
+  const app = useHost(['log', 'prompt', 'input', 'command', 'settings']);
   const [expanded, setExpanded] = useState(false);
   const [sel, setSel] = useState(-1);
   const ref = useRef<HTMLInputElement>(null);
@@ -112,9 +122,35 @@ export function CommandLine() {
     }
   };
 
-  const visible = expanded ? app.lines.slice(-200) : app.lines.slice(-app.settings.historyLines);
+  const lines = Math.max(1, Math.round(app.settings.historyLines) || 3);
+  const visible = expanded ? app.lines.slice(-200) : app.lines.slice(-lines);
+  /** Bord du haut tiré à la souris : nombre de lignes d'historique (réglage gardé). */
+  const onGrip = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const y0 = e.clientY;
+    // depuis l'historique agrandi (F2) : on part de sa hauteur affichée
+    const start = expanded && histRef.current ? Math.max(1, Math.round(histRef.current.clientHeight / HISTORY_LINE_PX)) : lines;
+    setExpanded(false);
+    let last = lines;
+    const move = (ev: PointerEvent) => {
+      const n = draggedLines(start, ev.clientY - y0, window.innerHeight);
+      if (n !== last) app.set('historyLines', (last = n));
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
   return (
-    <div className={`cmdline ${expanded ? 'expanded' : ''}`} onMouseDown={(e) => e.target !== ref.current && e.preventDefault()}>
+    <div className={`cmdline ${expanded ? 'expanded' : ''}`} style={{ ['--hist-lines' as string]: lines }} onMouseDown={(e) => e.target !== ref.current && e.preventDefault()}>
+      <div className="cmd-grip" title="Tirer pour changer la hauteur de l’historique (double-clic : 3 lignes)" onPointerDown={onGrip} onDoubleClick={() => app.set('historyLines', 3)} />
       <div className="cmd-history" ref={histRef} onClick={() => ref.current?.focus()}>
         {visible.map((l, i) => (
           <div key={app.lines.length - visible.length + i} className={l.startsWith('Commande:') ? 'h-cmd' : l.startsWith('Erreur') || l.startsWith('Commande inconnue') ? 'h-err' : ''}>

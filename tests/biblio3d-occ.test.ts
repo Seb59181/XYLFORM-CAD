@@ -198,4 +198,28 @@ describe.skipIf(!process.env.OCC)('pièces 3D des bibliothèques (noyau)', () =>
     await until(() => placed().length === before + 1);
     near(placed().at(-1)!.display.volume, 8000, 1);
   }, 120_000);
+
+  it('1.30.0 : exemple « bibliothèques » de la consigne IA, par script sans interface (pièce 3D posée, percée)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const guide = readFileSync('docs/scripts-ia.md', 'utf8').replace(/\r\n/g, '\n');
+    const example = /Exemple \(bibliothèques\) :\s*```\n([\s\S]*?)```/.exec(guide)![1]!;
+    const before = new Set(placed().map((e) => e.handle));
+    const r = await app.script.run(example, { headless: true });
+    const { formatReport } = await import('../src/app/script/ScriptRunner');
+    expect(formatReport(r, true)).not.toMatch(/ERREUR|par défaut/);
+    expect(r.ok).toBe(true);
+    await loadLibraries();
+    const fam = libraries()!.find((l) => l.id === PERSO_LIB_ID)!.families.find((f) => f.name === 'Bloc essai')!;
+    expect(fam).toMatchObject({ type: 'Essais', heightMm: 100, tags: ['test', 'cube'] });
+    const news = placed().filter((e) => !before.has(e.handle));
+    expect(news).toHaveLength(3);
+    // pose tournée de 90°, à 250 mm, percée d'un trou Ø10 : 64 000 − π·25·40
+    const p = app.script.names.get('p')!.map((h) => app.doc.get(h) as Solid);
+    expect(p).toHaveLength(1);
+    near(bb(p[0]!).min.x, 960, 1e-3), near(bb(p[0]!).max.x, 1000, 1e-3), near(bb(p[0]!).min.z, 250, 1e-3);
+    near(p[0]!.display.volume, 64000 - Math.PI * 25 * 40, 1);
+    // les deux autres poses : hauteur Z proposée par le symbole (100 mm)
+    const others = news.filter((e) => !p.some((x) => x.handle === e.handle) && e.handle !== p[0]!.handle);
+    expect(others.map((e) => Math.round(bb(e).min.z))).toEqual([100, 100]);
+  }, 120_000);
 });

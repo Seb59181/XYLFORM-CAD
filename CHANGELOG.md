@@ -5,6 +5,55 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.30.0 — 23 décembre 2026
+
+Xylform CAD 1.30.0 : un assistant IA relié par la connexion MCP se sert de vos bibliothèques
+(chercher, poser, ajouter, importer), et la ligne de commande se règle à la souris.
+
+### Connexion IA et bibliothèques
+
+- **Nouvel outil `xylform_bibliotheque`** pour l'assistant IA : liste des bibliothèques et des
+  onglets, recherche dans les noms, types, variantes et mots-clés, fiche d'un symbole (variantes,
+  taille, 2D/3D, hauteur de pose) avec l'exemple de pose par script.
+- **Poser un symbole par son nom** : `INSERERSYMBOLE` et `BIBLIOPOSER` acceptent « Bibliothèque ›
+  Nom », le nom seul, le nom de bloc d'une variante ou quelques mots, puis les points d'insertion
+  avec les options Rotation, HauteurZ, Échelle, **Variante** (nouvelle), Mur et Série. La pose se
+  fait dans la commande : les points d'un script lui parviennent (avant, elle attendait un clic).
+  Un nom introuvable ou qui désigne plusieurs symboles est une erreur qui les cite.
+- **État du dessin** : les symboles posés y figurent (bibliothèque, bloc, calque, position,
+  rotation) et les pièces 3D posées y sont signalées comme venant de la bibliothèque.
+- **Suppressions confirmées à l'écran** : quand c'est l'assistant IA qui demande de supprimer une
+  bibliothèque, d'en restaurer une, de retirer un composant ou de supprimer un gabarit, la fenêtre
+  de confirmation s'affiche et c'est vous qui répondez. Les autres questions gardent leur réponse
+  automatique. La suppression d'un gabarit et le retrait d'un composant demandent désormais une
+  confirmation, aussi à la main.
+- La consigne pour l'IA (`docs/scripts-ia.md`) a une partie « Bibliothèques », avec un exemple
+  vérifié par les tests.
+
+### Scripts
+
+- **Fenêtres remplies sur la ligne** : `clé=valeur` ou `clé="texte avec espaces"` répondent aux
+  fenêtres de la commande (`BIBLIOAJOUTER $piece 0,0 nom="Coude 45" onglet=CVC motscles="pvc"`).
+  La clé est le début du libellé du champ ; le compte rendu montre chaque fenêtre avec ses clés et
+  ses valeurs. Une valeur qu'aucune fenêtre ne prend est signalée ; à une invite de texte,
+  `L=120` reste une réponse ordinaire.
+- **Fichiers et dossiers par leur chemin** : `fichier="C:\…"` répond à une boîte « Ouvrir »
+  (`BIBLIOIMPORT`, `IMPORTER`…), `dossier="C:\…"` à un choix de dossier (`BIBLIODOSSIER`),
+  `bouton=` à une boîte à plusieurs boutons. Sans chemin, une commande lancée par l'assistant IA
+  dit ce qu'il manque au lieu de s'arrêter sans rien faire.
+- Quand une commande s'arrête sur une erreur, le compte rendu montre cette erreur (et non « il
+  reste des valeurs »).
+
+### Ligne de commande
+
+- **Hauteur réglable à la souris** : tirez le bord du haut de la ligne de commande pour voir plus
+  ou moins de lignes d'historique ; le réglage est gardé (double-clic : 3 lignes). F2 l'agrandit
+  toujours d'un coup.
+- Le réglage « Lignes d'historique » des `OPTIONS` va jusqu'à 60 lignes, et il est enfin respecté
+  au-delà de 4 lignes (la hauteur était bloquée).
+
+---
+
 ## 1.29.0 — 23 décembre 2026
 
 Xylform CAD 1.29.0 : les blocs 3D des bibliothèques DWG et DXF gardent leurs volumes.

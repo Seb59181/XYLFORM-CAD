@@ -31,7 +31,7 @@ ou le début d'une commande. Les réponses reprennent cette notice, le guide et 
 | Barre de menus | Toutes les commandes rangées par thème (Fichier, Édition, Dessin, Cotation…) |
 | Ruban | Les commandes courantes en boutons, par onglet ; les groupes se replient sans défilement quand la fenêtre rétrécit, et se réordonnent en glissant leur titre |
 | Zone de dessin | Molette = zoom au curseur, clic milieu = panoramique, Maj + clic milieu = orbite (3D), double-clic milieu = tout voir |
-| Ligne de commande | Tapez une commande ou son alias, ses options entre crochets se cliquent ; F2 = historique |
+| Ligne de commande | Tapez une commande ou son alias, ses options entre crochets se cliquent ; F2 = historique ; son bord du haut se tire à la souris pour voir plus ou moins de lignes (gardé d'une fois sur l'autre, double-clic = 3 lignes) |
 | Palettes (à droite) | Propriétés, Calques, Paramètres, Fonds de plan, Bibliothèques, Navigateur ; ⧉ les détache |
 | Barre d'état | Grille, résolution, ortho, polaire, accrochages, saisie dynamique, épaisseurs ; espace 2D / 3D ; échelle d'annotation |
 
@@ -132,6 +132,9 @@ coordonnées, rayons, hauteurs, textes… et les paramètres des blocs dynamique
   et OBJ ; `BIBLIOIMPORT` garde les volumes 3D des blocs d'un DWG ou DXF. Une pièce posée devient
   un solide indépendant, modifiable, qui reste reconnu comme venant de la bibliothèque (sélection
   des copies, remplacement, nomenclature).
+  **Poser au clavier ou par script** : `INSERERSYMBOLE` (ou `BIBLIOPOSER`) suivi du nom du symbole
+  (« Bibliothèque › Nom », le nom seul s'il est unique, ou quelques mots), puis des points ; options
+  Rotation, HauteurZ, Échelle, Variante (« 230V », ou nom du bloc), Mur, Série.
 - **Pièces 3D** (`PIECES`) : visserie, tubes et profilés, boîtes, charnières, raccords PVC, aux cotes
   modifiables.
 
@@ -368,7 +371,14 @@ gaines et leurs raccords, chemins de câbles, appareils.
 - `SCRIPT` exécute un fichier de commandes (`.xscr`) : une commande par ligne, objets nommés
   (`plaque = BOITE …`, puis `$plaque`), variables et boucles. La fiche [scripts-ia.md](scripts-ia.md)
   sert de consigne à une IA qui écrit le script.
-- `MCP` (version bureau) relie un assistant IA compatible MCP qui dessine directement.
+- `MCP` (version bureau) relie un assistant IA compatible MCP qui dessine directement. Il voit aussi
+  vos bibliothèques (liste, recherche, fiche d'un symbole), y pose des symboles et des pièces 3D,
+  en ajoute ou en importe (fichier ou dossier désigné par son chemin). Une **suppression** demandée
+  par l'assistant (bibliothèque, gabarit, composant) affiche toujours la fenêtre de confirmation :
+  c'est vous qui répondez.
+- Dans un script, les fenêtres d'une commande se remplissent sur sa ligne avec `clé=valeur`
+  (`BIBLIOAJOUTER $piece 0,0 nom="Coude 45" onglet=CVC`), les fichiers avec `fichier="C:\…"` ou
+  `dossier="C:\…"`.
 - `QUESTION` ou `F1` : aide par questions hors ligne ; l'**assistant IA** facultatif répond aux
   questions libres avec votre propre clé (rien du dessin n'est envoyé).
 
@@ -770,7 +780,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `AIDE` |  | Aide et liste des commandes |
 | `AJUSTEMENT` | `TOLERANCE`, `ISO286` | Ajustements ISO (H7/g6…) : tolérances d’alésage et d’arbre, jeu ou serrage |
 | `ARETES` | `STYLEARETES`, `PROFILS` | Arêtes du style visuel : affichage, couleur, arêtes cachées, profils épais, dépassements, main levée |
-| `BIBLIOPOSER` |  | Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) ; les pièces 3D deviennent des solides indépendants |
+| `BIBLIOPOSER` |  | Pose un symbole de la bibliothèque : celui choisi dans la palette, ou son nom tapé (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Variante, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) ; les pièces 3D deviennent des solides indépendants |
 | `BIBLIOREDEFINIR` | `REDEFINIRSYMBOLE` | Redessine un symbole de la bibliothèque à partir d’objets du dessin, puis met à jour ses copies (version précédente sauvegardée) |
 | `BIBLIORETIRER` | `BIBLIOSUPPRIMER` | Supprime une bibliothèque de cet ordinateur, après confirmation ; une sauvegarde datée est gardée pour la restaurer |
 | `BROUILLARD` | `BRUME` | Brouillard de profondeur de la vue 3D |

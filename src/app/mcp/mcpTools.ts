@@ -8,6 +8,9 @@ import type { Entity } from '../../core/document/Document';
 import { setSaveRedirect, type SaveOptions } from '../../io/fileAccess';
 import type { AppHost } from '../AppHost';
 import { buildAiGuide } from '../script/aiGuide';
+import { familyOfInsert, isBiblioSolid } from '../commands/biblio';
+import { libraries, loadLibraries } from '../biblio';
+import { biblioInfo } from './mcpBiblio';
 import { formatReport } from '../script/ScriptRunner';
 
 export interface McpRequest {
@@ -34,8 +37,10 @@ const text = (t: string, isError = false): McpResult => ({ content: [{ type: 'te
 const r1 = (v: number) => Math.round(v * 100) / 100;
 const pt = (p: { x: number; y: number; z: number }) => `${r1(p.x)},${r1(p.y)},${r1(p.z)}`;
 
-/** Résumé du dessin : objets, dimensions, volumes, noms donnés par les scripts. */
+/** Résumé du dessin : objets, dimensions, volumes, symboles posés, noms donnés par les scripts. */
 export function drawingState(app: AppHost): string {
+  // nom des symboles venus des bibliothèques (chargées par l'outil bibliothèque ou la palette)
+  if (!libraries()) void loadLibraries().catch(() => undefined);
   const doc = app.doc;
   const names = new Map<string, string[]>();
   for (const [n, hs] of app.script.names) for (const h of hs) names.set(h, [...(names.get(h) ?? []), `$${n}`]);
@@ -47,8 +52,10 @@ export function drawingState(app: AppHost): string {
     for (const s of solids) {
       const { min, max } = s.display.bbox;
       const kind = s.display.solidCount > 0 ? `volume ${r1(s.display.volume)} mm³` : 'surface (non imprimable)';
+      const fam = isBiblioSolid(s) ? familyOfInsert(app, s) : null;
+      const from = s.biblio ? `, pièce de bibliothèque « ${fam ? `${fam.lib.name} › ${fam.family.name}` : s.biblio.block} »` : '';
       out.push(
-        `- ${s.handle}${names.get(s.handle) ? ` ${names.get(s.handle)!.join(' ')}` : ''} « ${s.name} » : boîte ${pt(min)} → ${pt(max)} (${r1(max.x - min.x)} × ${r1(max.y - min.y)} × ${r1(max.z - min.z)}), ${kind}${s.color ? `, couleur ${s.color}` : ''}${s.hidden ? ', masqué' : ''}`,
+        `- ${s.handle}${names.get(s.handle) ? ` ${names.get(s.handle)!.join(' ')}` : ''} « ${s.name} » : boîte ${pt(min)} → ${pt(max)} (${r1(max.x - min.x)} × ${r1(max.y - min.y)} × ${r1(max.z - min.z)}), ${kind}${s.color ? `, couleur ${s.color}` : ''}${s.hidden ? ', masqué' : ''}${from}`,
       );
     }
   }
@@ -60,6 +67,31 @@ export function drawingState(app: AppHost): string {
     const named = others.filter((e) => names.has(e.handle));
     for (const e of named.slice(0, 40)) out.push(`- ${e.handle} ${names.get(e.handle)!.join(' ')} : ${e.type}`);
   }
+  // symboles posés (copies de blocs) : par symbole, avec position et rotation
+  const inserts = doc.all().filter((e): e is Extract<Entity, { type: 'UNDERLAY' }> => e.type === 'UNDERLAY' && doc.underlays[e.ref]?.kind === 'block');
+  if (inserts.length) {
+    const groups = new Map<string, typeof inserts>();
+    for (const e of inserts) {
+      const k = doc.underlays[e.ref]!.name;
+      groups.set(k, [...(groups.get(k) ?? []), e]);
+    }
+    out.push('', `Symboles posés (blocs) : ${inserts.length}`);
+    let shown = 0;
+    for (const [block, list] of groups) {
+      const fam = familyOfInsert(app, list[0]!);
+      const where = list
+        .slice(0, 8)
+        .map((e) => `${e.handle}${names.get(e.handle) ? ` ${names.get(e.handle)!.join(' ')}` : ''} @${pt(e.position)}${e.rotation ? ` ${r1((e.rotation * 180) / Math.PI)}°` : ''}`)
+        .join(', ');
+      out.push(`- ${list.length} × ${fam ? `« ${fam.lib.name} › ${fam.family.name} » (bloc ${block})` : `bloc « ${block} »`}, calque ${list[0]!.layer} : ${where}${list.length > 8 ? ', …' : ''}`);
+      if (++shown >= 40) {
+        out.push(`- … ${groups.size - shown} autre(s) symbole(s)`);
+        break;
+      }
+    }
+  }
+  const others2 = doc.all().filter((e) => e.type === 'UNDERLAY' && doc.underlays[e.ref]?.kind !== 'block').length;
+  if (others2) out.push('', `Fonds de plan (images, PDF, dessins attachés) : ${others2}`);
   if (app.script.names.size) out.push('', `Noms utilisables dans les scripts : ${[...app.script.names].filter(([, hs]) => hs.length).map(([n, hs]) => `$${n} (${hs.join(',')})`).join(', ')}`);
   return out.join('\n');
 }
@@ -85,12 +117,25 @@ export function handleMcp(app: AppHost, req: McpRequest, writer: McpWriter | nul
 
 async function dispatch(app: AppHost, req: McpRequest, writer: McpWriter | null): Promise<McpResult> {
   const a = req.args ?? {};
+  // bibliothèques chargées d'avance : noms des symboles posés dans l'état du dessin
+  await loadLibraries().catch(() => undefined);
   switch (req.tool) {
     case 'xylform_consigne':
       return text(buildAiGuide(app.registry, import.meta.env.VITE_APP_VERSION));
 
     case 'xylform_etat':
       return text(drawingState(app));
+
+    case 'xylform_bibliotheque': {
+      const r = await biblioInfo({
+        recherche: typeof a.recherche === 'string' ? a.recherche : undefined,
+        symbole: typeof a.symbole === 'string' ? a.symbole : undefined,
+        onglet: typeof a.onglet === 'string' ? a.onglet : undefined,
+        bibliotheque: typeof a.bibliotheque === 'string' ? a.bibliotheque : undefined,
+        limite: typeof a.limite === 'number' ? a.limite : undefined,
+      });
+      return text(r.text, !!r.isError);
+    }
 
     case 'xylform_executer_script': {
       const script = String(a.script ?? '');
@@ -101,7 +146,7 @@ async function dispatch(app: AppHost, req: McpRequest, writer: McpWriter | null)
       }
       app.log('— Script reçu de l’assistant IA (MCP) —');
       const written: string[] = [];
-      const previous = setSaveRedirect(redirectTo(writer, undefined, req.outputDir, written));
+      const previous = setSaveRedirect(redirectTo(writer, () => app.script.takeField('fichier', 'chemin', 'file'), req.outputDir, written));
       let report;
       try {
         report = await app.script.run(script, { headless: true, continueOnError: a.continuer_apres_erreur === true });
@@ -147,7 +192,7 @@ async function dispatch(app: AppHost, req: McpRequest, writer: McpWriter | null)
         pre.push(...hs);
       }
       const written: string[] = [];
-      const previous = setSaveRedirect(redirectTo(writer, typeof a.chemin === 'string' ? a.chemin : undefined, req.outputDir, written));
+      const previous = setSaveRedirect(redirectTo(writer, () => (typeof a.chemin === 'string' ? a.chemin : undefined), req.outputDir, written));
       let report;
       try {
         report = await app.script.run(cmd, { headless: true, singleUndo: false, preselect: pre.length ? pre : undefined });
@@ -177,10 +222,10 @@ async function dispatch(app: AppHost, req: McpRequest, writer: McpWriter | null)
 }
 
 /** Enregistrements des commandes redirigés vers un fichier (sans boîte de dialogue). */
-function redirectTo(writer: McpWriter | null, requested: string | undefined, outputDir: string, written: string[]) {
+function redirectTo(writer: McpWriter | null, requested: () => string | undefined, outputDir: string, written: string[]) {
   return async (bytes: Uint8Array, opts: SaveOptions) => {
     if (!writer) throw new Error('Écriture de fichiers impossible hors de la version bureau.');
-    const path = outputPath(requested, opts.name, outputDir);
+    const path = outputPath(requested(), opts.name, outputDir);
     await writer.writeFile(path, bytes);
     written.push(path);
     const name = path.split(/[\\/]/).pop() ?? opts.name;

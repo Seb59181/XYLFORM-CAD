@@ -49,6 +49,25 @@ POUR i DE 1 A 4
 FIN
 ```
 
+### Fenêtres et fichiers : valeurs nommées `clé=valeur` (Xylform CAD ≥ 1.30)
+
+Certaines commandes ouvrent une fenêtre (nom d'un symbole, onglet, réglages…) ou une boîte
+« Ouvrir ». Dans un script, on la remplit sur la même ligne avec des **valeurs nommées**, à
+n'importe quelle place après la commande :
+
+- `clé=valeur`, ou `clé="valeur avec espaces"`. La clé est le début du libellé du champ, sans
+  accent ni espace (`nom`, `onglet`, `motscles`, `hauteur`…). Une liste accepte le libellé d'un de
+  ses choix, une case à cocher `oui` ou `non`.
+- Le compte rendu de la ligne montre chaque fenêtre avec ses clés et les valeurs prises
+  (« Fenêtre « … » : nom=…, onglet=… ») : relis-le pour connaître les clés d'une fenêtre.
+- Les champs non donnés gardent leur valeur proposée. Une valeur nommée qu'aucune fenêtre ne
+  demande est une erreur (un texte qui contient `=` se met entre guillemets : `"L=120"`).
+- `fichier="C:\Plans\biblio.dwg"` répond à une boîte « Ouvrir », `dossier="C:\Pièces"` à une
+  boîte « Choisir un dossier » (chemin complet sur cet ordinateur, sans `\` final).
+- Une **suppression** (bibliothèque, gabarit…) n'est jamais faite par le script seul : une
+  fenêtre de confirmation s'affiche à l'écran et c'est la personne qui répond. N'en lance une que
+  si elle te l'a demandée.
+
 ## 2. Nommer et désigner les objets (indispensable)
 
 On ne peut pas cliquer : on **nomme** les objets à leur création, puis on les **désigne** par leur nom.
@@ -160,6 +179,40 @@ Un profil **fermé** (POLYLIGNE avec `C`, RECTANGLE, CERCLE, POLYGONE) donne un 
 | `CLASSEIFC` | objets, classe BIM : `Mur`, `Dalle`, `Poteau`, `Poutre`, `Toiture`, `Porte`, `Fenetre`, `Escalier`, `Garde-corps`, `Revetement`, `Fondation`, `Ossature`, `Plaque`, `Mobilier`, `Generique` ou `AU` (automatique d'après le nom, le calque et la forme) | `CLASSEIFC $plaque Dalle` |
 | `EXPORTSTL` / `EXPORT3MF` | — (exporte les solides ; le contrôle d'imprimabilité est fait) | |
 | `EXPORTIFC` | — (exporte les solides en IFC4 pour un logiciel BIM : murs, dalles, poteaux… avec calques, matériaux, dimensions) | |
+
+### Bibliothèques de symboles et pièces 3D
+
+Les bibliothèques (symboles CVC, électricité, plomberie, pièces 3D STEP/STL…) sont gardées sur
+l'ordinateur. Avec la connexion MCP, l'outil `xylform_bibliotheque` les liste et donne la fiche de
+chaque symbole (variantes, taille, 2D/3D, hauteur de pose) ; sinon `BIBLIO` ouvre la palette.
+
+- `INSERERSYMBOLE nom` puis les points d'insertion (plusieurs poses, `""` pour terminer). Le nom
+  est celui de la bibliothèque (« Bibliothèque › Nom », le nom seul s'il est unique, ou le nom de
+  bloc d'une variante). Avant un point, options : `R` angle (rotation), `H` hauteur Z en mm,
+  `E` échelle, `V` variante (« 230V, HB » ou nom de bloc), `M` coller au mur (bascule).
+  Les pièces 3D deviennent des solides indépendants (nommables, à soustraire, exporter…).
+- `BIBLIOAJOUTER objets point_de_base nom="…" onglet="…" groupe="…" motscles="…" hauteur=…` :
+  crée un symbole (2D et/ou pièces 3D) dans « Mes symboles ».
+- `BIBLIOIMPORT fichier="C:\…\biblio.dwg"` (DWG, DXF ou .xlib) et
+  `BIBLIODOSSIER dossier="C:\…\Pièces"` (STEP, IGES, STL, 3MF, OBJ, DWG, DXF ; `nom=`, `onglet=`).
+- `BIBLIOREMPLACER nouveau_nom objets` (symboles posés à remplacer, position gardée),
+  `BIBLIOREDEFINIR nom objets point_de_base`, `BIBLIONOMENCLATURE resultat=CSV` (quantités posées),
+  `BIBLIOEXPORT nom` (.xlib).
+
+Exemple (bibliothèques) :
+
+```
+cube = BOITE 0,0,0 40,40,40
+BIBLIOAJOUTER $cube 0,0,0 nom="Bloc essai" groupe="Essais" motscles="test, cube" hauteur=100
+EFFACER $cube
+p = INSERERSYMBOLE "Mes symboles › Bloc essai" R 90 H 250 1000,0 ""
+t = CYLINDRE 980,20,240 5 60
+SOUSTRACTION $p $t   ; une pièce posée est un solide comme les autres
+INSERERSYMBOLE "Bloc essai" 2000,0 3000,0 ""
+```
+
+Les changements des bibliothèques (ajout, import) restent sur l'ordinateur : `xylform_annuler`
+n'annule que le dessin.
 
 ## 5. Exemple complet
 

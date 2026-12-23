@@ -32,6 +32,8 @@ export interface DesktopApi {
   /** Existence, date de modification et taille de fichiers (absent des versions < 1.9.1). */
   fileStats?(paths: string[]): Promise<{ exists: boolean; mtime?: number; size?: number }[]>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
+  /** Fichiers d'un dossier et de ses sous-dossiers, chemins relatifs avec « / » (absent des versions < 1.30.0). */
+  listDir?(dir: string): Promise<string[]>;
   /** Boîte « Enregistrer sous » native ; null si annulée. */
   saveDialog(opts: { name: string; description: string; extensions: string[] }): Promise<string | null>;
   /** Version du logiciel et possibilités de mise à jour (absent des versions < 1.0.0 de Xylform CAD). */
