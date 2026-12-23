@@ -875,6 +875,44 @@ export function familyByName(name: string): { lib: BiblioLibrary; family: Biblio
   return null;
 }
 
+/**
+ * Symbole désigné au clavier ou par un script : nom exact (sans tenir compte des accents ni des
+ * majuscules), nom de bloc (variante précise), « Bibliothèque › Nom », puis mots cherchés dans les
+ * noms, types, variantes et mots-clés quand un seul symbole convient. Message d'erreur sinon.
+ */
+export function findSymbol(text: string, libs: BiblioLibrary[] = cache ?? []): { lib: BiblioLibrary; family: BiblioFamily; symbol?: BiblioSymbol } | { error: string } {
+  const f = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  let t = f(text);
+  if (!t) return { error: 'Aucun symbole choisi.' };
+  if (!libs.length) return { error: 'Aucune bibliothèque installée : BIBLIOIMPORT (fichier DWG/DXF/.xlib), BIBLIODOSSIER ou BIBLIOAJOUTER.' };
+  let pool = libs;
+  const sep = /\s*(?:›|>|::)\s*/.exec(t);
+  if (sep) {
+    const libName = t.slice(0, sep.index);
+    const inLib = libs.filter((l) => f(l.name) === libName || l.id === libName);
+    if (inLib.length) {
+      pool = inLib;
+      t = t.slice(sep.index + sep[0].length);
+    }
+  }
+  const all = pool.flatMap((lib) => lib.families.map((family) => ({ lib, family })));
+  const byName = all.filter((x) => f(x.family.name) === t);
+  if (byName.length === 1) return byName[0]!;
+  for (const x of all) {
+    const symbol = x.family.symbols.find((s) => f(s.block) === t);
+    if (symbol) return { ...x, symbol };
+  }
+  const words = t.split(' ').filter(Boolean);
+  const hits = byName.length > 1 ? byName : all.filter((x) => {
+    const hay = f(`${x.family.name} ${x.family.type} ${(x.family.tags ?? []).join(' ')} ${x.family.symbols.map((s) => `${s.block} ${Object.values(s.variant).join(' ')}`).join(' ')}`);
+    return words.every((w) => hay.includes(w));
+  });
+  if (hits.length === 1) return hits[0]!;
+  const label = (x: { lib: BiblioLibrary; family: BiblioFamily }) => `« ${x.lib.name} › ${x.family.name} »`;
+  if (!hits.length) return { error: `Symbole « ${text.trim()} » introuvable dans les bibliothèques (la liste est donnée par l’outil bibliothèque de l’assistant, ou la palette BIBLIO).` };
+  return { error: `« ${text.trim()} » désigne ${hits.length} symboles : ${hits.slice(0, 12).map(label).join(', ')}${hits.length > 12 ? '…' : ''}. Donnez le nom exact, au besoin « Bibliothèque › Nom ».` };
+}
+
 /** Onglet à montrer à la prochaine ouverture ou mise à jour de la palette (commandes). */
 let wantedTab: string | null = null;
 export function showBiblioTab(id: string): void {

@@ -246,6 +246,23 @@ if (!app.requestSingleInstanceLock()) {
         }),
       ),
     );
+    // dossier d'une bibliothèque piloté par script (BIBLIODOSSIER dossier="…") : fichiers des sous-dossiers
+    ipcMain.handle('list-dir', async (_e, dir) => {
+      const out = [];
+      const walk = async (abs, rel, depth) => {
+        if (depth > 8 || out.length >= 5000) return;
+        const items = await fs.readdir(abs, { withFileTypes: true });
+        items.sort((a, b) => a.name.localeCompare(b.name));
+        for (const it of items) {
+          if (it.name.startsWith('.')) continue;
+          const r = rel ? `${rel}/${it.name}` : it.name;
+          if (it.isDirectory()) await walk(path.join(abs, it.name), r, depth + 1);
+          else if (it.isFile() && out.length < 5000) out.push(r);
+        }
+      };
+      await walk(String(dir), '', 0);
+      return out;
+    });
     ipcMain.handle('write-file', async (_e, p, data) => {
       await fs.mkdir(path.dirname(p), { recursive: true });
       await fs.writeFile(p, Buffer.from(data));

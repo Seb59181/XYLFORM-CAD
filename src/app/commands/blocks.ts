@@ -17,8 +17,8 @@ import { cmd, DEG, getAngle, getKeyword, getNumber, getPoint, getPointOrKeyword,
 type Insert = Extract<Entity, { type: 'UNDERLAY' }>;
 
 import { readLibrary, type StoredComponent } from '../symbols';
-import { addFamilies, defaultSettings, familyByName, libraries, loadLibraries, migrateOldSymbols, PERSO_LIB_ID, PERSO_LIB_NAME, PERSO_TAB_NAME, persoTabId, showBiblioTab, trashFamily, updateTabs } from '../biblio';
-import { requestAddToTab, requestPlacement } from './biblio';
+import { addFamilies, defaultSettings, libraries, loadLibraries, migrateOldSymbols, PERSO_LIB_ID, PERSO_LIB_NAME, PERSO_TAB_NAME, persoTabId, showBiblioTab, trashFamily, updateTabs } from '../biblio';
+import { askSymbol, placeSymbolCmd, requestAddToTab, requestPlacement } from './biblio';
 
 export { readLibrary };
 export type { StoredComponent };
@@ -235,6 +235,8 @@ const library = cmd('MYCOMPONENTS', 'MESCOMPOSANTS', ['MCO', 'BIBLIOBLOCS', 'COM
   const f = fams.find((x) => x.id === v.lib);
   if (!f) return ctx.print('Aucun composant : ajoutez d’abord un bloc.');
   if (v.action === 'delete') {
+    if (!(await app.ui.confirm(`Retirer « ${f.name} » de vos symboles ?\n\nIl va dans la corbeille de la palette Bibliothèques (⚙ › Corbeille), d’où il se remet en place.`, 'Retirer un composant', { ok: 'Retirer', cancel: 'Annuler' }, { destructive: true })))
+      return ctx.print('Composant gardé.');
     await trashFamily(PERSO_LIB_ID, f.id);
     return ctx.print(`« ${f.name} » mis à la corbeille (palette Bibliothèques › ⚙ › Corbeille).`);
   }
@@ -288,10 +290,9 @@ const insertSymbol = cmd('INSERTSYMBOL', 'INSERERSYMBOLE', ['POSERSYMBOLE'], 'Po
   pendingSymbol = null;
   await loadLibraries();
   await migrateOldSymbols();
-  if (!name) name = (await getString(ctx, 'Symbole (nom dans la bibliothèque)'))?.trim() ?? null;
-  const found = name ? familyByName(name) : null;
-  if (!found) return ctx.print(name ? `Symbole « ${name} » introuvable dans les bibliothèques.` : 'Aucun symbole choisi.');
-  requestPlacement(app, { lib: found.lib.id, family: found.family.id, settings: defaultSettings(found.family) });
+  // la pose se fait dans cette commande (les points et options suivants d'un script lui parviennent)
+  const r = await askSymbol(ctx, name);
+  await placeSymbolCmd(ctx, app, r);
 });
 
 const TAG_OK = /^[A-Z0-9_\-]+$/;

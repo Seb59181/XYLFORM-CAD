@@ -298,6 +298,8 @@ const templates = cmd('TEMPLATES', 'GABARITS', ['GABARIT', 'NOUVEAUDEPUIS', 'NEW
     }
     case 'delete': {
       if (!readTemplates().some((t) => t.name === name)) return ctx.print('Les gabarits fournis ne se suppriment pas.');
+      if (!(await app.ui.confirm(`Supprimer le gabarit « ${name} » de cet ordinateur ?\n\nExportez-le d’abord (option Exporter) pour en garder une copie.`, 'Supprimer un gabarit', { ok: 'Supprimer', cancel: 'Annuler' }, { destructive: true })))
+        return ctx.print('Gabarit gardé.');
       removeTemplate(name);
       return ctx.print(`Gabarit « ${name} » supprimé.`);
     }

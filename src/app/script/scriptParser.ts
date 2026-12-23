@@ -35,7 +35,21 @@ export interface ScriptLine {
   command: string;
   /** Réponses aux invites, dans l'ordre. "" = Entrée. */
   args: string[];
+  /**
+   * Valeurs nommées `clé=valeur` (ou `clé="valeur avec espaces"`) : réponses des fenêtres ouvertes
+   * par la commande (nom d'un symbole, onglet…), `fichier=` / `dossier=` pour les boîtes Ouvrir.
+   */
+  fields?: Record<string, string>;
+  /**
+   * Réponses qui ont la forme d'une valeur nommée : position dans `args` → clé. Prises par une
+   * fenêtre ou une boîte « Ouvrir » si la commande en ouvre une ; sinon données à l'invite de texte
+   * où elles tombent (`PARAMETRES L=100`).
+   */
+  fieldArgs?: Record<number, string>;
 }
+
+/** Valeur nommée d'une ligne de script : `clé=valeur`, la clé sans guillemets ni espace. */
+export const FIELD_RE = /^([A-Za-z_À-ÿ][\wÀ-ÿ]*)=([\s\S]*)$/;
 
 export interface ScriptParseError {
   line: number;
@@ -62,10 +76,28 @@ function stripComment(s: string): string {
   return s;
 }
 
-/** Découpe une ligne en mots ; les guillemets gardent les espaces (`""` = Entrée, `\"` = guillemet). */
-export function tokenize(s: string): { tokens: string[]; error?: string } {
+/**
+ * Découpe une ligne en mots ; les guillemets gardent les espaces (`""` = Entrée, `\"` = guillemet).
+ * `clé="texte avec espaces"` donne un seul mot `clé=texte avec espaces`. `quoted[i]` : le mot i
+ * commençait par un guillemet (texte, jamais une valeur nommée).
+ */
+export function tokenize(s: string): { tokens: string[]; quoted: boolean[]; error?: string } {
   const tokens: string[] = [];
+  const quoted: boolean[] = [];
   let i = 0;
+  /** Texte entre guillemets à partir de s[i] = '"' : contenu et position après le guillemet fermant. */
+  // `path` : valeur nommée (chemin Windows) — `\"` suivi d'un espace ou de la fin ferme les guillemets
+  const readQuoted = (from: number, path = false): { out: string; next: number } | null => {
+    let j = from + 1;
+    let out = '';
+    while (j < s.length && s[j] !== '"') {
+      if (s[j] === '\\' && s[j + 1] === '"' && !(path && (j + 2 >= s.length || /\s/.test(s[j + 2]!)))) {
+        out += '"';
+        j += 2;
+      } else out += s[j++];
+    }
+    return j >= s.length ? null : { out, next: j + 1 };
+  };
   while (i < s.length) {
     const c = s[i]!;
     if (/\s/.test(c)) {
@@ -73,25 +105,31 @@ export function tokenize(s: string): { tokens: string[]; error?: string } {
       continue;
     }
     if (c === '"') {
-      let j = i + 1;
-      let out = '';
-      while (j < s.length && s[j] !== '"') {
-        if (s[j] === '\\' && s[j + 1] === '"') {
-          out += '"';
-          j += 2;
-        } else out += s[j++];
-      }
-      if (j >= s.length) return { tokens, error: 'Guillemet non refermé.' };
-      tokens.push(out);
-      i = j + 1;
+      const q = readQuoted(i);
+      if (!q) return { tokens, quoted, error: 'Guillemet non refermé.' };
+      tokens.push(q.out);
+      quoted.push(true);
+      i = q.next;
       continue;
     }
     let j = i;
-    while (j < s.length && !/\s/.test(s[j]!)) j++;
-    tokens.push(s.slice(i, j));
+    let word = '';
+    while (j < s.length && !/\s/.test(s[j]!)) {
+      // clé="valeur" : guillemets juste après le signe égal d'une valeur nommée
+      if (s[j] === '"' && word.endsWith('=') && FIELD_RE.test(word)) {
+        const q = readQuoted(j, true);
+        if (!q) return { tokens, quoted, error: 'Guillemet non refermé.' };
+        word += q.out;
+        j = q.next;
+        continue;
+      }
+      word += s[j++];
+    }
+    tokens.push(word);
+    quoted.push(false);
     i = j;
   }
-  return { tokens };
+  return { tokens, quoted };
 }
 
 /** Nombre maximal de lignes produites par les boucles (garde-fou). */
@@ -227,14 +265,22 @@ export function parseScript(source: string): ParsedScript {
         continue;
       }
     }
-    const { tokens, error } = tokenize(text);
+    const { tokens, quoted, error } = tokenize(text);
     if (error) {
       errors.push({ line: start, text, message: error });
       continue;
     }
-    const [command, ...args] = tokens;
+    const [command, ...rest] = tokens;
     if (!command) continue;
-    lines.push({ line: start, text, name, command, args });
+    let fields: Record<string, string> | undefined;
+    let fieldArgs: Record<number, string> | undefined;
+    rest.forEach((tok, k) => {
+      const f = quoted[k + 1] ? null : FIELD_RE.exec(tok);
+      if (!f) return;
+      (fields ??= {})[f[1]!] = f[2]!;
+      (fieldArgs ??= {})[k] = f[1]!;
+    });
+    lines.push({ line: start, text, name, command, args: rest, ...(fields ? { fields, fieldArgs } : {}) });
   }
   return { lines, errors };
 }

@@ -18,7 +18,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const CONNECTION = process.env.XYLFORM_MCP_CONNECTION || path.join(__dirname, 'connexion.json');
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
 const INSTRUCTIONS = [
@@ -26,6 +26,9 @@ const INSTRUCTIONS = [
   'Pour modéliser, appelle d’abord xylform_consigne (format des scripts et liste des commandes), puis xylform_executer_script avec un script de commandes.',
   'Après chaque script, lis le compte rendu : en cas d’erreur, corrige la ligne en cause et relance seulement la suite.',
   'Vérifie le résultat avec xylform_capture (image) ou xylform_etat (dimensions et volumes), puis exporte avec xylform_exporter (stl ou 3mf ; ifc pour un logiciel BIM).',
+  'Pour les symboles et pièces des bibliothèques (CVC, électricité, pièces 3D…), cherche-les avec xylform_bibliotheque puis pose-les par script : INSERERSYMBOLE "Bibliothèque › Nom" puis les points d’insertion.',
+  'Les fenêtres des commandes se remplissent sur la ligne du script avec clé=valeur (ex. nom="Coude 45" onglet=CVC), les fichiers avec fichier="C:\\…" ou dossier="C:\\…".',
+  'Une suppression (bibliothèque, gabarit…) est toujours confirmée à l’écran par la personne : n’en lance une que si elle te l’a demandée.',
 ].join(' ');
 
 const TOOLS = [
@@ -40,7 +43,7 @@ const TOOLS = [
     name: 'xylform_executer_script',
     title: 'Exécuter un script',
     description:
-      'Exécute un script de commandes dans le dessin ouvert de Xylform CAD (une commande par ligne, ex. « plaque = BOITE 0,0,0 100,60,8 » puis « SOUSTRACTION $plaque $trou »). Renvoie un compte rendu ligne par ligne (erreurs, question en attente, valeurs par défaut prises) et l’état du dessin. Les noms ($nom) restent valables d’un appel à l’autre. Tout le script s’annule en une fois avec xylform_annuler.',
+      'Exécute un script de commandes dans le dessin ouvert de Xylform CAD (une commande par ligne, ex. « plaque = BOITE 0,0,0 100,60,8 » puis « SOUSTRACTION $plaque $trou »). Renvoie un compte rendu ligne par ligne (erreurs, question en attente, valeurs par défaut prises) et l’état du dessin. Les noms ($nom) restent valables d’un appel à l’autre. Les fenêtres ouvertes par une commande se remplissent avec clé=valeur sur sa ligne (le compte rendu liste leurs clés). Tout le script s’annule en une fois avec xylform_annuler (sauf les changements des bibliothèques, gardés sur l’ordinateur).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -53,9 +56,27 @@ const TOOLS = [
     },
   },
   {
+    name: 'xylform_bibliotheque',
+    title: 'Bibliothèques de symboles',
+    description:
+      'Bibliothèques de symboles et de pièces 3D installées sur cet ordinateur : sans paramètre, la liste des bibliothèques et des onglets ; recherche="bouche hygro" pour trouver des symboles (noms, types, variantes, mots-clés) ; onglet ou bibliotheque pour lister leur contenu ; symbole="Bibliothèque › Nom" pour la fiche détaillée (variantes, taille, 2D/3D, hauteur de pose) et l’exemple de pose. Les symboles se posent ensuite par script avec INSERERSYMBOLE.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        recherche: { type: 'string', description: 'Mots cherchés dans les noms, types, variantes et mots-clés des symboles.' },
+        symbole: { type: 'string', description: 'Symbole dont on veut la fiche : « Bibliothèque › Nom », nom seul ou nom de bloc.' },
+        onglet: { type: 'string', description: 'Onglet de la palette Bibliothèques à lister (ex. CVC, Électricité, Mes symboles).' },
+        bibliotheque: { type: 'string', description: 'Bibliothèque à lister (ou à laquelle limiter la recherche).' },
+        limite: { type: 'number', description: 'Nombre maximal de symboles listés (défaut 60, au plus 500).' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: 'xylform_etat',
     title: 'État du dessin',
-    description: 'Liste les objets du dessin actif : solides avec boîte englobante, dimensions, volume, couleur, et les noms ($nom) utilisables dans les scripts.',
+    description: 'Liste les objets du dessin actif : solides avec boîte englobante, dimensions, volume, couleur, symboles posés (bibliothèque, position, rotation), et les noms ($nom) utilisables dans les scripts.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true },
   },

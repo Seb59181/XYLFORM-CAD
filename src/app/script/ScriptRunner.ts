@@ -11,14 +11,18 @@
  *    créés par la commande précédente), `PRECEDENT` (sélection précédente), `Tout` ;
  *  - aux invites d'arête ou de face : `$nom:haut` (bas, avant, arriere, gauche, droite),
  *    `$nom:verticales`, `$nom:toutes`, `$nom:3` (3e arête/face) ou `$nom:10,0,5` (la plus proche du point) ;
- *  - en fin de ligne, si la commande attend encore une réponse facultative, Entrée est envoyée.
+ *  - en fin de ligne, si la commande attend encore une réponse facultative, Entrée est envoyée ;
+ *  - valeurs nommées `clé=valeur` : réponses des fenêtres de la commande (voir scriptForms.ts),
+ *    `fichier=` / `dossier=` pour les boîtes « Ouvrir ».
  */
 import type { EntityPick, PromptResult, PromptSpec, Vec3 } from '../../core/commands';
 import { formatPrompt } from '../../core/commands/InputParser';
 import type { Entity } from '../../core/document/Document';
 import { curvePoints } from '../../core/entities/geometry';
 import { silentBusy, type AppHost, type UiApi } from '../AppHost';
+import { desktop, fileFromDesktop } from '../../io/desktop';
 import { parseScript, type ScriptLine } from './scriptParser';
+import { answerForm, FieldBag, slug } from './scriptForms';
 
 export type LineStatus = 'ok' | 'error' | 'cancelled' | 'skipped';
 
@@ -71,28 +75,150 @@ export interface RunOptions {
   onLine?(index: number, total: number, line: ScriptLine): void;
 }
 
-/** Interface sans fenêtre : chaque boîte de dialogue reçoit sa réponse par défaut. */
-export function headlessUi(base: UiApi, log: (m: string) => void): UiApi {
+/** Lecture des fichiers désignés par leur chemin (`fichier=`, `dossier=`) : version bureau, ou tests. */
+export interface ScriptFileSource {
+  read(path: string): Promise<Uint8Array>;
+  /** Fichiers d'un dossier et de ses sous-dossiers : chemins relatifs, séparés par « / ». */
+  list?(dir: string): Promise<string[]>;
+}
+
+let fileSource: ScriptFileSource | null = null;
+/** Remplace la lecture des fichiers par chemin (tests). null : version bureau. */
+export function setScriptFileSource(src: ScriptFileSource | null): void {
+  fileSource = src;
+}
+function files(): ScriptFileSource {
+  if (fileSource) return fileSource;
+  if (!desktop) throw new Error('Les chemins de fichiers (fichier=, dossier=) ne marchent que dans la version bureau.');
+  return { read: (p) => desktop!.readFile(p), ...(desktop.listDir ? { list: (d: string) => desktop!.listDir!(d) } : {}) };
+}
+
+const fileName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+const accepts = (accept: string, name: string) => {
+  const exts = accept.split(',').map((x) => x.trim().toLowerCase()).filter((x) => x.startsWith('.'));
+  return !exts.length || exts.some((e) => name.toLowerCase().endsWith(e));
+};
+
+/** Fichier lu à partir de son chemin (gardé, pour « Enregistrer » au même endroit). */
+async function fileAt(path: string): Promise<File> {
+  const p = path.trim();
+  let data: Uint8Array;
+  try {
+    data = await files().read(p);
+  } catch (e) {
+    throw new Error(`Fichier « ${p} » illisible : ${(e as Error).message}`);
+  }
+  return fileFromDesktop({ name: fileName(p), path: p, data });
+}
+
+/** Fichiers d'un dossier (avec webkitRelativePath = « dossier/sous-dossier/fichier », comme la boîte Ouvrir). */
+async function folderAt(dir: string, accept: string): Promise<File[]> {
+  const src = files();
+  if (!src.list) throw new Error('Cette version ne sait pas lire un dossier : mettez Xylform CAD à jour.');
+  const root = dir.trim().replace(/[\\/]+$/, '');
+  let rel: string[];
+  try {
+    rel = await src.list(root);
+  } catch (e) {
+    throw new Error(`Dossier « ${root} » illisible : ${(e as Error).message}`);
+  }
+  const sep = root.includes('\\') ? '\\' : '/';
+  const top = fileName(root);
+  const out: File[] = [];
+  for (const r of rel.filter((x) => accepts(accept, x))) {
+    const f = await fileAt(`${root}${sep}${r.split('/').join(sep)}`);
+    Object.defineProperty(f, 'webkitRelativePath', { value: `${top}/${r}` });
+    out.push(f);
+  }
+  return out;
+}
+
+export interface ScriptUiOptions {
+  /** Sans interface (serveur MCP) : aucune fenêtre ne s'ouvre, sauf la confirmation des suppressions. */
+  headless: boolean;
+  log(m: string): void;
+  /** Valeurs nommées de la ligne en cours. */
+  bag(): FieldBag | null;
+}
+
+/**
+ * Interface pendant un script : les fenêtres reçoivent les valeurs nommées de la ligne
+ * (`clé=valeur`) ; sans interface, les autres champs gardent leur valeur proposée. Les boîtes
+ * « Ouvrir » lisent `fichier=` / `dossier=`. Une suppression demande toujours confirmation à
+ * l'écran, même quand c'est un assistant IA qui pilote : il ne peut pas répondre à la place.
+ */
+export function scriptUi(base: UiApi, o: ScriptUiOptions): UiApi {
+  const quiet = o.headless;
   return {
     ...base,
-    toast: (m) => log(m),
-    openFile: async () => null,
-    prompt: async (_t, initial) => initial ?? null,
-    confirm: async () => true,
-    meshExport: async (_f, _n, unit) => ({ unit: unit ?? 'mm', linearDeflection: 0.02, angularDeflection: 10, repair: true, separate: true, check: true, minWall: 0.8, overhang: 45 }),
-    showHelp: () => undefined,
-    showNews: async () => undefined,
-    customize: () => undefined,
-    contextMenu: () => undefined,
-    form: async (spec) => Object.fromEntries(spec.fields.map((f) => [f.key, f.value])),
-    // Échap = dernier bouton (Annuler) : rien d'irréversible sans quelqu'un devant l'écran
-    choose: async (_m, _t, buttons) => buttons.length - 1,
-    scriptEditor: async () => null,
-    mcpPanel: () => undefined,
-    renderPanel: async () => null,
-    busy: silentBusy,
-    raytracePanel: async () => undefined,
+    ...(quiet
+      ? {
+          toast: (m: string) => o.log(m),
+          showHelp: () => undefined,
+          showNews: async () => undefined,
+          customize: () => undefined,
+          contextMenu: () => undefined,
+          scriptEditor: async () => null,
+          mcpPanel: () => undefined,
+          renderPanel: async () => null,
+          busy: silentBusy,
+          raytracePanel: async () => undefined,
+          meshExport: async (_f: unknown, _n: unknown, unit?: 'mm' | 'cm' | 'm' | 'in') => ({ unit: unit ?? 'mm', linearDeflection: 0.02, angularDeflection: 10, repair: true, separate: true, check: true, minWall: 0.8, overhang: 45 }),
+          prompt: async (_t: string, initial?: string) => initial ?? null,
+        }
+      : {}),
+    openFile: async (accept) => {
+      const path = o.bag()?.take('fichier', 'file');
+      if (path?.trim()) {
+        if (!accepts(accept, path)) throw new Error(`« ${fileName(path)} » : fichier attendu ${accept.split(',').join(' ')}.`);
+        return fileAt(path);
+      }
+      if (quiet) throw new Error(`Cette commande ouvre un fichier : donnez son chemin sur la ligne, fichier="C:\\dossier\\nom${accept.split(',')[0] ?? ''}".`);
+      return base.openFile(accept);
+    },
+    openFiles: async (accept, opts) => {
+      const bag = o.bag();
+      const dir = bag?.take('dossier', 'folder');
+      if (dir?.trim()) return folderAt(dir, accept);
+      const list = bag?.take('fichiers', 'fichier', 'file');
+      if (list?.trim()) return Promise.all(list.split(';').map((x) => x.trim()).filter(Boolean).map(fileAt));
+      if (quiet) throw new Error(opts?.directory ? 'Cette commande lit un dossier : donnez son chemin sur la ligne, dossier="C:\\dossier".' : 'Cette commande ouvre des fichiers : fichiers="C:\\a.stl;C:\\b.stl".');
+      return base.openFiles ? base.openFiles(accept, opts) : [];
+    },
+    form: async (spec) => {
+      const bag = o.bag();
+      if (!quiet && !bag?.size) return base.form(spec);
+      const { values, report } = answerForm(spec, bag);
+      o.log(report);
+      return values;
+    },
+    confirm: async (message, title, labels, opts) => {
+      if (!quiet) return base.confirm(message, title, labels, opts);
+      if (!opts?.destructive) return true;
+      // suppression : c'est la personne devant l'écran qui décide
+      o.log(`Confirmation demandée à l'écran : ${title ?? message.split('\n')[0]}`);
+      const ok = await base.confirm(`Demande de l'assistant IA :\n\n${message}`, title, labels, opts);
+      o.log(ok ? 'Confirmé à l’écran.' : 'Refusé à l’écran : rien n’a été supprimé.');
+      return ok;
+    },
+    choose: async (message, title, buttons) => {
+      const want = o.bag()?.take('bouton', 'choix');
+      if (want !== undefined) {
+        const s = slug(want);
+        const i = buttons.findIndex((b) => slug(b) === s);
+        const j = i >= 0 ? i : buttons.findIndex((b) => s && slug(b).startsWith(s));
+        if (j < 0) throw new Error(`bouton=${want} : choix possibles ${buttons.map((b) => `« ${b} »`).join(', ')}.`);
+        return j;
+      }
+      // Échap = dernier bouton (Annuler) : rien d'irréversible sans quelqu'un devant l'écran
+      return quiet ? buttons.length - 1 : base.choose(message, title, buttons);
+    },
   };
+}
+
+/** Interface sans fenêtre : chaque boîte de dialogue reçoit sa réponse par défaut. */
+export function headlessUi(base: UiApi, log: (m: string) => void): UiApi {
+  return scriptUi(base, { headless: true, log, bag: () => null });
 }
 
 const SIDES: Record<string, Vec3> = {
@@ -314,8 +440,15 @@ export class ScriptRunner {
   private previous: string[] = [];
   /** Objets donnés aux invites de la ligne en cours (pour faire suivre les noms). */
   private delivered: string[] = [];
+  /** Valeurs nommées (`clé=valeur`) de la ligne en cours. */
+  private bag: FieldBag | null = null;
 
   constructor(private readonly app: AppHost) {}
+
+  /** Valeur nommée de la ligne en cours (`fichier=` d'un enregistrement…), marquée utilisée. */
+  takeField(...keys: string[]): string | undefined {
+    return this.bag?.take(...keys);
+  }
 
   get busy(): boolean {
     return this.running;
@@ -352,7 +485,7 @@ export class ScriptRunner {
     proc.dynamicRelative = false;
     // un nombre seul à une invite de point = distance vers +X depuis le point précédent
     proc.cursorDirection = { x: 1, y: 0, z: 0 };
-    if (opts.headless) app.ui = headlessUi(saved.ui, (m) => app.log(m));
+    app.ui = scriptUi(saved.ui, { headless: !!opts.headless, log: (m) => app.log(m), bag: () => this.bag });
     const timeout = opts.lineTimeout ?? (opts.headless ? 600_000 : 0);
     const single = opts.singleUndo !== false;
     const doc = app.doc;
@@ -420,6 +553,7 @@ export class ScriptRunner {
     const offDoc = doc.subscribe((c) => c.touched.forEach((h) => touched.add(h)));
     const report: ScriptLineReport = { line: line.line, text: line.text, status: 'ok', messages, created: [] };
     this.delivered = [];
+    this.bag = line.fields ? new FieldBag(line.fields) : null;
     const fail = (error: string) => {
       failed = true;
       report.error = error;
@@ -447,11 +581,20 @@ export class ScriptRunner {
       if (/^'?_?(SCRIPT|SCR)$/i.test(line.command) || proc.activeCommand?.name === 'SCRIPT') throw new ScriptError('Un script ne peut pas lancer SCRIPT.');
       await settle();
       // les réponses
+      const fieldAt = line.fieldArgs ?? {};
       for (let k = 0; k < line.args.length; k++) {
         const tok = line.args[k]!;
         if (this.aborted) break;
+        // valeur nommée déjà prise par une fenêtre : sautée
+        const fk = fieldAt[k];
+        if (fk !== undefined && this.bag?.used.has(fk)) continue;
         if (proc.isIdle) {
-          const rest = line.args.slice(k).map((a) => (a === '' ? '""' : a.includes(' ') ? `"${a}"` : a)).join(' ');
+          // la commande s'est arrêtée sur une erreur : c'est elle qu'il faut montrer
+          const err = ends.includes('error') ? [...messages].reverse().find((m) => /^Erreur/.test(m)) : undefined;
+          if (err) throw new ScriptError(err);
+          // valeurs nommées restantes : contrôlées en fin de ligne (inutilisées → erreur)
+          if (line.args.slice(k).every((_, i) => fieldAt[k + i] !== undefined)) break;
+          const rest = line.args.slice(k).filter((_, i) => fieldAt[k + i] === undefined || !this.bag?.used.has(fieldAt[k + i]!)).map((a) => (a === '' ? '""' : a.includes(' ') ? `"${a}"` : a)).join(' ');
           throw new ScriptError(`La commande est terminée mais il reste des valeurs : ${rest}`);
         }
         const spec = proc.activePrompt;
@@ -459,6 +602,12 @@ export class ScriptRunner {
           await settle();
           k--;
           continue;
+        }
+        if (fk !== undefined) {
+          // « clé=valeur » à une invite de texte : réponse telle quelle (PARAMETRES L=100) ;
+          // ailleurs, gardée pour une fenêtre qui s'ouvrira plus loin
+          if (spec.kind !== 'string') continue;
+          this.bag?.used.add(fk);
         }
         const results = this.scriptAnswer(tok, spec);
         if (typeof results === 'string') throw new ScriptError(results);
@@ -503,6 +652,13 @@ export class ScriptRunner {
         await settle();
       }
       if (!proc.isIdle && !this.aborted) throw new ScriptError('Réponse manquante : la commande attend encore une valeur.');
+      const unused = this.bag?.unused() ?? [];
+      if (unused.length && !ends.includes('error') && !this.aborted) {
+        const forms = this.bag!.forms;
+        throw new ScriptError(
+          `Valeur(s) nommée(s) inutilisée(s) : ${unused.map((k) => `${k}=`).join(', ')} — ${forms.length ? forms.map((f) => `fenêtre « ${f.title} » : ${f.keys.join(', ')}`).join(' ; ') : 'la commande n’a ouvert aucune fenêtre (pour un texte contenant « = », mettez-le entre guillemets)'}.`,
+        );
+      }
       if (ends.includes('error')) {
         const err = [...messages].reverse().find((m) => /^Erreur/.test(m));
         failed = true;
@@ -515,6 +671,7 @@ export class ScriptRunner {
       offLog();
       offEnd();
       offDoc();
+      this.bag = null;
     }
     if (this.aborted && !failed) status = 'cancelled';
     if (failed) status = 'error';
@@ -644,7 +801,9 @@ export function formatReport(r: ScriptReport, verbose = false): string {
   const head = r.ok ? `Script terminé : ${r.executed} ligne(s) exécutée(s) sans erreur` : r.aborted ? `Script interrompu après ${r.executed} ligne(s)` : `Script : ${r.errors} erreur(s) sur ${r.executed} ligne(s) exécutée(s) (${r.total} au total)`;
   out.push(`${head} en ${(r.durationMs / 1000).toFixed(1)} s.`);
   for (const l of r.lines) {
-    if (l.status === 'ok' && !verbose && !l.warnings?.length) continue;
+    // fenêtres remplies par la ligne : leurs clés et valeurs sont utiles même quand tout va bien
+    const forms = l.messages.filter((m) => /^(Fenêtre « |Confirmation demandée|Confirmé à l’écran|Refusé à l’écran)/.test(m));
+    if (l.status === 'ok' && !verbose && !l.warnings?.length && !forms.length) continue;
     if (l.status === 'skipped') {
       out.push(`  ligne ${l.line} : non exécutée — ${l.text}`);
       continue;
@@ -655,6 +814,11 @@ export function formatReport(r: ScriptReport, verbose = false): string {
     for (const w of l.warnings ?? []) out.push(`      ! ${w}`);
     if (l.prompt) out.push(`      invite en attente : ${l.prompt}`);
     if (verbose || l.status !== 'ok') for (const m of l.messages.slice(-8)) out.push(`      | ${m}`);
+    else {
+      for (const m of forms) out.push(`      | ${m}`);
+      const last = l.messages.at(-1);
+      if (last && !forms.includes(last)) out.push(`      | ${last}`);
+    }
     if (l.created.length && verbose) out.push(`      objets créés : ${l.created.join(', ')}`);
   }
   const names = Object.entries(r.names);
