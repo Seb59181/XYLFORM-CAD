@@ -6,7 +6,8 @@
 import type { Vec3 } from '../core/commands/types';
 import type { NewEntity } from '../core/document/Document';
 import { curvePoints } from '../core/entities/geometry';
-import type { BiblioFamily, BiblioLibrary, BiblioSymbol } from '../core/biblio/library';
+import type { BiblioFamily, BiblioLibrary, BiblioSolid, BiblioSymbol } from '../core/biblio/library';
+import { has3d, isoLines } from '../core/biblio/solids';
 import { addTab, defaultTabs, normalizeTabs, restoreTab, type BiblioTab, type TabRef, type TabsConfig } from '../core/biblio/tabs';
 
 // ---------------------------------------------------------------------------
@@ -426,13 +427,14 @@ const thumbCache = new WeakMap<BiblioSymbol, Thumb>();
 export function symbolThumb(s: BiblioSymbol): Thumb {
   const hit = thumbCache.get(s);
   if (hit) return hit;
-  const t = makeThumb(s.entities);
+  // pièce 3D : vue isométrique de ses arêtes
+  const t = has3d(s) ? makeThumb([], 100, isoLines(s.solids!)) : makeThumb(s.entities);
   thumbCache.set(s, t);
   return t;
 }
 
-export function makeThumb(entities: NewEntity[], size = 100): Thumb {
-  const lines: Vec3[][] = [];
+export function makeThumb(entities: NewEntity[], size = 100, extra: Vec3[][] = []): Thumb {
+  const lines: Vec3[][] = [...extra];
   const fills: Vec3[][] = [];
   const texts: { at: Vec3; h: number; text: string; anchor: Thumb['texts'][number]['anchor']; rot: number; w: number }[] = [];
   for (const e of entities) {
@@ -581,7 +583,7 @@ export function freeBlockName(name: string, libs: BiblioLibrary[] = cache ?? [])
  * sauvegarde datée. Renvoie la bibliothèque et les symboles ajoutés.
  */
 export async function addFamilies(
-  add: { name: string; type: string; entities: NewEntity[]; layer: string; heightMm?: number; tags?: string[] }[],
+  add: { name: string; type: string; entities: NewEntity[]; layer: string; heightMm?: number; tags?: string[]; solids?: BiblioSolid[] }[],
   target: { id: string; name: string; source?: string; units: number; layers: { name: string; color: string }[] } = { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, units: 4, layers: [] },
 ): Promise<{ library: BiblioLibrary; added: BiblioFamily[] }> {
   const libs = await loadLibraries();
@@ -603,7 +605,7 @@ export async function addFamilies(
       trade: 'commun',
       type: a.type.trim() || PERSO_LIB_NAME,
       params: [],
-      symbols: [{ block, entities: a.entities, layer: a.layer, variant: {} }],
+      symbols: [{ block, entities: a.entities, layer: a.layer, variant: {}, ...(a.solids?.length ? { solids: a.solids } : {}) }],
       heightMm: a.heightMm ?? 0,
       ...(a.tags?.length ? { tags: a.tags } : {}),
     };

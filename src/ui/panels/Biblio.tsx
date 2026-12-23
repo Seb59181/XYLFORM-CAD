@@ -74,6 +74,12 @@ function Thumb({ s, size = 52 }: { s: BiblioSymbol; size?: number }) {
   const t = useMemo(() => symbolThumb(s), [s]);
   return (
     <svg className="bb-thumb" viewBox={t.viewBox} width={size} height={size}>
+      {s.solids?.length ? (
+        <text x={98} y={98} fontSize={18} textAnchor="end" fill="currentColor" opacity={0.7}>
+          <title>Pièce 3D : posée en solide indépendant</title>
+          3D
+        </text>
+      ) : null}
       {t.fills.map((d, i) => (
         <path key={`f${i}`} d={d} fill="currentColor" stroke="none" />
       ))}
@@ -306,7 +312,7 @@ export function BiblioPanel() {
     const inDrawing = it.family.symbols.some((s) => blockDefs(app).some((d) => d.name.toLowerCase() === s.block.toLowerCase()));
     const selInserts = app.selection.list().filter((h) => {
       const x = app.doc.get(h);
-      return x?.type === 'UNDERLAY' && app.doc.underlays[x.ref]?.kind === 'block';
+      return (x?.type === 'UNDERLAY' && app.doc.underlays[x.ref]?.kind === 'block') || (x?.type === '3DSOLID' && !!x.biblio);
     }).length;
     app.ui.contextMenu(e.clientX, e.clientY, [
       { label: 'Poser', action: () => place(it, defaultSettings(it.family)) },
@@ -483,7 +489,7 @@ export function BiblioPanel() {
           ))}
           <div className="pt-actions">
             <button onClick={() => app.run('BIBLIOIMPORT')}>Ajouter une bibliothèque…</button>
-            <button title="Chaque fichier DWG/DXF du dossier devient un symbole" onClick={() => app.run('BIBLIODOSSIER')}>
+            <button title="Chaque fichier du dossier devient un symbole : DWG/DXF, ou pièce 3D STEP, IGES, STL, 3MF, OBJ" onClick={() => app.run('BIBLIODOSSIER')}>
               Ajouter un dossier…
             </button>
             {libs.length > 1 && (

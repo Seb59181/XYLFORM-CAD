@@ -5,6 +5,38 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.28.0 — 23 décembre 2026
+
+Xylform CAD 1.28.0 : vos pièces 3D entrent dans la bibliothèque. Un solide du dessin, un corps
+STL/3MF ou un dossier de fichiers STEP, IGES, STL, 3MF, OBJ devient un symbole de la palette
+Bibliothèques, qui se pose comme les autres et devient un solide indépendant, modifiable.
+
+### Pièces 3D dans la bibliothèque
+
+- **`BIBLIOAJOUTER` accepte les solides 3D** et les corps maillés (STL, 3MF, OBJ importés), seuls
+  ou avec du dessin 2D (symbole de plan + volume). La forme exacte est gardée, ramenée au point de
+  base, avec son nom, sa couleur, sa matière, ses cotes modifiables et ses filetages. Le dessin
+  n'est pas modifié.
+- **Vignette 3D** : les pièces 3D s'affichent en vue isométrique dans la palette, marquées « 3D ».
+- **`BIBLIODOSSIER` lit aussi les pièces 3D** : chaque fichier STEP, IGES, STL, 3MF ou OBJ d'un
+  dossier devient un symbole (les sous-dossiers deviennent des groupes) ; unité des STL/OBJ choisie
+  une fois pour tout le dossier. Point de base : l'origine du fichier si elle est sur la pièce,
+  sinon le centre de la pièce en plan, posée sur son dessous. Les volumes des DWG sont repris aussi.
+- **Pose comme les symboles** : glisser-déposer ou `BIBLIOPOSER`, aperçu filaire de la pièce au
+  curseur, accrochages aux objets, hauteur Z, Tab = +90°, échelle, collé au mur, pose en série.
+- **Copies indépendantes** : chaque pièce posée est un solide ordinaire (perçage, booléens, congés,
+  export STL/3MF/STEP…). Elle garde la trace de son symbole : clic droit › Sélectionner les copies,
+  Tab sur les pièces sélectionnées (rotation autour de leur point d'insertion), `BIBLIOREMPLACER`
+  (pièce 3D ↔ symbole 2D, à la même place, même rotation et même calque) et
+  `BIBLIONOMENCLATURE` (une pose compte une fois, quel que soit le nombre de solides). Copier,
+  coller ou mettre en réseau une pièce donne de nouvelles poses.
+- **`BIBLIOREDEFINIR`** accepte aussi des solides ; les pièces déjà posées restent telles quelles
+  (copies indépendantes).
+- Les pièces 3D sont comprises dans l'export `.xlib`, les sauvegardes datées et la corbeille.
+- Aide par questions (F1) : « Mettre mes pièces 3D dans la bibliothèque ».
+
+---
+
 ## 1.27.0 — 22 décembre 2026
 
 Xylform CAD 1.27.0 : un rendu entièrement retravaillé, de l'esquisse à main levée à l'image photo, avec le soleil réel, les scènes animées, un éditeur de matériaux et le rendu interactif dans la vue.

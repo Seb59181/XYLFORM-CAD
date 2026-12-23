@@ -127,6 +127,10 @@ coordonnées, rayons, hauteurs, textes… et les paramètres des blocs dynamique
   propres onglets), favoris, récents, glisser-déposer sur le dessin, pose en série, rotation par
   Tab, hauteur Z. `BIBLIOIMPORT` lit les blocs d'un DWG ou DXF et les classe ; `BIBLIOEXPORT` et
   `BIBLIORESTAURER` sauvegardent et restaurent. `BIBLIONOMENCLATURE` compte les symboles posés.
+  **Pièces 3D à vous** : `BIBLIOAJOUTER` accepte les solides et les corps STL/3MF du dessin (seuls
+  ou avec un dessin 2D) ; `BIBLIODOSSIER` lit aussi les dossiers de fichiers STEP, IGES, STL, 3MF
+  et OBJ. Une pièce posée devient un solide indépendant, modifiable, qui reste reconnu comme venant
+  de la bibliothèque (sélection des copies, remplacement, nomenclature).
 - **Pièces 3D** (`PIECES`) : visserie, tubes et profilés, boîtes, charnières, raccords PVC, aux cotes
   modifiables.
 
@@ -510,12 +514,12 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | Commande | Alias | Rôle |
 |---|---|---|
 | `BIBLIO` | `BIBLIOTHEQUES`, `PALETTEBIBLIO` | Palette Bibliothèques : vos symboles rangés dans vos onglets (électricité, CVC, symboles à vous…), variantes, favoris, récents, glisser-déposer sur le dessin |
-| `BIBLIOAJOUTER` | `BIBLIONOUVEAU`, `NOUVEAUSYMBOLEBIBLIO` | Crée un symbole de bibliothèque à partir d’objets du dessin (point de base, nom, onglet, mots-clés) ; gardé sur cet ordinateur |
-| `BIBLIODOSSIER` | `BIBLIOFICHIERS` | Ajoute un dossier de fichiers DWG/DXF à la bibliothèque : chaque fichier devient un symbole, les sous-dossiers des groupes, rangés dans un onglet |
+| `BIBLIOAJOUTER` | `BIBLIONOUVEAU`, `NOUVEAUSYMBOLEBIBLIO`, `BIBLIOPIECE` | Crée un symbole de bibliothèque à partir d’objets du dessin : dessin 2D et/ou pièces 3D (solides, corps STL/3MF), point de base, nom, onglet, mots-clés ; gardé sur cet ordinateur |
+| `BIBLIODOSSIER` | `BIBLIOFICHIERS` | Ajoute un dossier de fichiers à la bibliothèque : DWG/DXF (dessin 2D et volumes) et pièces 3D STEP, IGES, STL, 3MF, OBJ ; chaque fichier devient un symbole, les sous-dossiers des groupes, rangés dans un onglet |
 | `BIBLIOEXPORT` | `EXPORTBIBLIO` | Enregistre une bibliothèque, ou toutes, en fichier .xlib avec leurs favoris (copie de sécurité, partage avec un autre poste) |
 | `BIBLIOIMPORT` | `IMPORTBIBLIO` | Ajoute une bibliothèque de symboles : blocs d’un DWG/DXF classés par métier et par type (ou fichier .xlib) ; gardée sur cet ordinateur |
 | `BIBLIONOMENCLATURE` | `NOMENCLATURESYMBOLES`, `BIBLIOCOMPTER`, `COMPTERSYMBOLES` | Nomenclature des symboles posés : quantités par symbole et variante, par onglet ou par bibliothèque ; tableau dans le dessin et/ou fichier CSV |
-| `BIBLIOREMPLACER` | `REMPLACERSYMBOLE` | Remplace des symboles posés par un autre symbole de la bibliothèque (position, rotation, calque gardés) |
+| `BIBLIOREMPLACER` | `REMPLACERSYMBOLE` | Remplace des symboles ou pièces 3D posés par un autre symbole de la bibliothèque (position, rotation, calque gardés) |
 | `BIBLIORESTAURER` | `BIBLIOSAUVEGARDES` | Liste les sauvegardes datées des bibliothèques (faites à chaque suppression ou remplacement) et en restaure une |
 
 ### Format
@@ -765,7 +769,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `AIDE` |  | Aide et liste des commandes |
 | `AJUSTEMENT` | `TOLERANCE`, `ISO286` | Ajustements ISO (H7/g6…) : tolérances d’alésage et d’arbre, jeu ou serrage |
 | `ARETES` | `STYLEARETES`, `PROFILS` | Arêtes du style visuel : affichage, couleur, arêtes cachées, profils épais, dépassements, main levée |
-| `BIBLIOPOSER` |  | Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) |
+| `BIBLIOPOSER` |  | Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) ; les pièces 3D deviennent des solides indépendants |
 | `BIBLIOREDEFINIR` | `REDEFINIRSYMBOLE` | Redessine un symbole de la bibliothèque à partir d’objets du dessin, puis met à jour ses copies (version précédente sauvegardée) |
 | `BIBLIORETIRER` | `BIBLIOSUPPRIMER` | Supprime une bibliothèque de cet ordinateur, après confirmation ; une sauvegarde datée est gardée pour la restaurer |
 | `BROUILLARD` | `BRUME` | Brouillard de profondeur de la vue 3D |

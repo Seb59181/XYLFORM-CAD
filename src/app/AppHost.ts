@@ -10,7 +10,7 @@ import type { EdgeStyle, EdgeStyleKey } from '../core/edgeStyle';
 import type { Vec3 } from '../core/commands/types';
 import type { LightDef, RenderEnvironment } from '../core/render';
 import type { RenderMaterial } from '../core/materials';
-import { DrawingDocument, featureId, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp, type TextAlign, type TextVAlign } from '../core/document/Document';
+import { DrawingDocument, featureId, placeBiblio, placeHistory, placePrimitive, type DocumentChange, type Entity, type Feature, type Joint, type NewEntity, type PrimitiveDef, type PrimitiveOp, type TextAlign, type TextVAlign } from '../core/document/Document';
 import { hasExpressions, hasRealThread, refreshExpressions, replayHistory } from './history';
 import { itemNumber } from './drawingExtra';
 import { solveConstraints } from '../core/constraints/Solver';
@@ -1492,9 +1492,10 @@ export class AppHost {
     const solidPatch = new Map(solids.map((s, i) => [s.handle, { shapeId: results[i]!.shapeId, display: results[i]!.display }]));
     const out: string[] = [];
     const copied = new Map<string, string>();
+    const fresh = opts.copy ? new Map<string, string>() : undefined;
     this.doc.transaction(opts.label, () => {
       for (const e of ents) {
-        const patch = e.type === '3DSOLID' ? { ...solidPatch.get(e.handle)!, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), threadsReal: e.threadsReal } : transformEntity(e, m);
+        const patch = e.type === '3DSOLID' ? { ...solidPatch.get(e.handle)!, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), threadsReal: e.threadsReal, biblio: placeBiblio(e.biblio, m, fresh) } : transformEntity(e, m);
         if (opts.copy) {
           const { handle: _h, ...rest } = e;
           out.push(this.doc.addEntity({ ...rest, ...patch } as NewEntity));
@@ -1525,11 +1526,12 @@ export class AppHost {
     this.doc.transaction(label, () => {
       ms.forEach((m, k) => {
         const copied = new Map<string, string>();
+        const fresh = new Map<string, string>();
         for (const e of ents) {
           const { handle: _h, ...rest } = e;
           if (e.type === '3DSOLID') {
             const r = results[k]![solids.indexOf(e)]!;
-            out.push(this.doc.addEntity({ ...rest, shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m) } as NewEntity));
+            out.push(this.doc.addEntity({ ...rest, shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), biblio: placeBiblio(e.biblio, m, fresh) } as NewEntity));
           } else out.push(this.doc.addEntity({ ...rest, ...transformEntity(e, m) } as NewEntity));
           copied.set(e.handle, out[out.length - 1]!);
         }
@@ -1574,7 +1576,7 @@ export class AppHost {
     await this.ensureKernel(ctx);
     const results = await Promise.all(solids.map((s) => this.kernel.solid({ op: 'transform', shapeId: s.shapeId, matrix: m })));
     this.doc.transaction(`Piloter ${j.name}`, () => {
-      solids.forEach((s, i) => this.doc.replaceEntity(s.handle, { shapeId: results[i]!.shapeId, display: results[i]!.display, primitive: placePrimitive(s.primitive, m), history: placeHistory(s.history, m) }));
+      solids.forEach((s, i) => this.doc.replaceEntity(s.handle, { shapeId: results[i]!.shapeId, display: results[i]!.display, primitive: placePrimitive(s.primitive, m), history: placeHistory(s.history, m), biblio: placeBiblio(s.biblio, m) }));
       this.doc.updateJoint(id, { value: v });
       // liaisons portées par les pièces déplacées (charnière sur un volet…)
       this.moveJointsWith(new Set(j.parts), m, id);
