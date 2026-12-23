@@ -38,7 +38,7 @@ const OPEN_ACCEPT = '.xcad,.sebcad,.ncad,.dxf,.dwg,.step,.stp,.iges,.igs,.stl,.3
 const IMPORT_ACCEPT = '.dxf,.dwg,.step,.stp,.iges,.igs,.stl,.3mf,.obj,.ifc';
 
 /** Unités possibles d'un STL (le format n'en porte pas) : facteur vers le mm. */
-const STL_UNITS: Record<string, number> = { Millimeters: 1, Centimeters: 10, Meters: 1000, Inches: 25.4 };
+export const STL_UNITS: Record<string, number> = { Millimeters: 1, Centimeters: 10, Meters: 1000, Inches: 25.4 };
 
 /** Projet natif (.xcad ; .sebcad et .ncad des versions précédentes). */
 const isProject = (name: string) => ['xcad', 'sebcad', 'ncad'].includes(extension(name));
@@ -133,8 +133,11 @@ export async function openInTab(ctx: CommandContext, app: AppHost, file: File): 
   }
 }
 
-/** Lit un fichier DXF, DWG ou STEP en entités (sans les ajouter au dessin). */
-async function readForeign(app: AppHost, ctx: CommandContext, file: File): Promise<{ entities: NewEntity[]; layers: LayerDef[] }> {
+/**
+ * Lit un fichier DXF, DWG, STEP, IGES, STL, 3MF, OBJ ou IFC en entités (sans les ajouter au dessin) ;
+ * les solides sont déjà dans le noyau. `meshScale` : unité des STL/OBJ donnée d'avance (sinon demandée).
+ */
+export async function readForeign(app: AppHost, ctx: CommandContext, file: File, opts: { meshScale?: number } = {}): Promise<{ entities: NewEntity[]; layers: LayerDef[]; insunits?: number }> {
   const ext = extension(file.name);
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (ext === 'dxf' || ext === 'dwg') {
@@ -158,7 +161,7 @@ async function readForeign(app: AppHost, ctx: CommandContext, file: File): Promi
     const skipped = Object.entries(r.skipped);
     ctx.print(`${entities.length} objet(s) lu(s), ${r.layers.length} calque(s).`);
     if (skipped.length) ctx.print(`Non importés : ${skipped.map(([k, n]) => `${k} ×${n}`).join(', ')}`);
-    return { entities, layers: r.layers };
+    return { entities, layers: r.layers, insunits: r.insunits };
   }
   if (ext === 'step' || ext === 'stp' || ext === 'iges' || ext === 'igs') {
     await app.ensureKernel(ctx);
@@ -171,7 +174,7 @@ async function readForeign(app: AppHost, ctx: CommandContext, file: File): Promi
     return { entities, layers: [] };
   }
   if (ext === 'ifc') return readIfcEntities(app, ctx, file.name, bytes);
-  if (isMeshFile(file.name)) return { entities: await readMesh(app, ctx, file.name, bytes), layers: [] };
+  if (isMeshFile(file.name)) return { entities: await readMesh(app, ctx, file.name, bytes, opts.meshScale), layers: [] };
   throw new Error(`Format non pris en charge : .${ext}`);
 }
 
@@ -204,9 +207,9 @@ async function createPendingSolids(app: AppHost, ctx: CommandContext, entities: 
  * STL / 3MF : chaque objet devient un corps maillé (modifiable : déplacer, pivoter, échelle,
  * miroir, booléens avec les autres solides, coupe, export). CONVSOLIDE le change en solide B-rep.
  */
-async function readMesh(app: AppHost, ctx: CommandContext, name: string, bytes: Uint8Array): Promise<NewEntity[]> {
-  let scale = 1;
-  if (extension(name) === 'stl' || extension(name) === 'obj') {
+async function readMesh(app: AppHost, ctx: CommandContext, name: string, bytes: Uint8Array, given?: number): Promise<NewEntity[]> {
+  let scale = given ?? 1;
+  if (given === undefined && (extension(name) === 'stl' || extension(name) === 'obj')) {
     const u = await getKeyword(
       ctx,
       `Unités du fichier ${extension(name).toUpperCase()}`,

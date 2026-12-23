@@ -4,7 +4,7 @@
  */
 import { toLocal } from '../../core/ucs';
 import { ask, type CommandContext, type CommandDefinition, type Vec3 } from '../../core/commands';
-import { placeHistory, placePrimitive, type Entity, type LayerDef, type NamedView, type NewEntity } from '../../core/document/Document';
+import { placeBiblio, placeHistory, placePrimitive, type Entity, type LayerDef, type NamedView, type NewEntity } from '../../core/document/Document';
 import { arcSweep, curvePoints, entityArea, entityBBox, entityLabel, entityLength, polygonArea, polylineLength, SNAP_LABEL, transformEntity, type SnapKind } from '../../core/entities/geometry';
 import { add, angleXY, dist, sub, translation } from '../../core/math/affine';
 import type { StandardView } from '../../render/CadViewport';
@@ -631,11 +631,12 @@ async function paste(ctx: CommandContext, app: AppHost, clip: { entities: Entity
   if (solids.length) await app.ensureKernel(ctx);
   const moved = await Promise.all(solids.map((s) => app.kernel.solid({ op: 'transform', shapeId: s.shapeId, matrix: m })));
   const out: string[] = [];
+  const fresh = new Map<string, string>();
   app.doc.transaction('Coller', () => {
     for (const e of clip.entities) {
       if (e.type === '3DSOLID') {
         const r = moved[solids.indexOf(e)]!;
-        out.push(app.doc.addEntity({ ...strip(e), shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m) } as NewEntity));
+        out.push(app.doc.addEntity({ ...strip(e), shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), biblio: placeBiblio(e.biblio, m, fresh) } as NewEntity));
       } else out.push(app.doc.addEntity({ ...strip(e), ...transformEntity(e, m) } as NewEntity));
     }
   });

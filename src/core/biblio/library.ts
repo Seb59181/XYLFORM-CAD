@@ -4,7 +4,7 @@
  * sur l'ordinateur (fichier .xlib).
  */
 import type { DeviceType } from '../mep/types';
-import type { NewEntity } from '../document/Document';
+import type { Feature, NewEntity, PrimitiveDef } from '../document/Document';
 import { blockBaseName, classify, defaultHeightMm, deviceTypeOf, familyKey, isJunkBlock, naturalCompare, parseFamily, type Classification, type TradeId } from './classify';
 
 export interface BiblioSymbol {
@@ -16,6 +16,28 @@ export interface BiblioSymbol {
   layer: string;
   /** Valeurs des paramètres de variante. */
   variant: Record<string, string>;
+  /** Pièces 3D du symbole (point de base à l'origine), posées en solides indépendants. */
+  solids?: BiblioSolid[];
+}
+
+/**
+ * Solide 3D d'un symbole : forme exacte (B-rep, ou corps maillé STL/3MF) telle que le noyau
+ * l'enregistre, en base64, et ce qu'il faut pour le reposer à l'identique.
+ */
+export interface BiblioSolid {
+  name: string;
+  /** Forme enregistrée par le noyau (saveBrep), en base64. */
+  data: string;
+  layer: string;
+  color?: string;
+  material?: string;
+  /** Historique paramétrique (cotes modifiables, filetages exacts), ramené au point de base. */
+  history?: Feature[];
+  primitive?: PrimitiveDef;
+  threadsReal?: boolean;
+  /** Arêtes allégées (x,y,z à la suite, une liste par arête) : vignette et aperçu de pose. */
+  edges: number[][];
+  bbox: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
 }
 
 export interface BiblioParam {

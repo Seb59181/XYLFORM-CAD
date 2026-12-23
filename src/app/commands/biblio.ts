@@ -11,14 +11,15 @@ import type { Entity, NewEntity, UnderlayDef } from '../../core/document/Documen
 import { curvePoints } from '../../core/entities/geometry';
 import { boundsOf, underlayEntities, unitScale } from '../../core/entities/underlay';
 import { transformEntity } from '../../core/entities/geometry';
-import { scaling, translation } from '../../core/math/affine';
+import { apply, dist, rotationZ, scaleFactor, scaling, translation } from '../../core/math/affine';
+import type { Affine } from '../../kernel/protocol';
 import { addTab, parseTags, placeLibrary } from '../../core/biblio/tabs';
 import { seriesPoints, segmentsOf, wallFit, type Seg } from '../../core/biblio/place';
 import { bomCells, buildBom, type BomGroup } from '../../core/biblio/bom';
 import { emptyTable, fitColumns, tableToCsv, type TableData } from '../../core/tables';
 import { placeTable } from './tables';
 import { tradeLabel, TRADES, type Classification, type TradeId } from '../../core/biblio/classify';
-import { buildLibrary, symbolCount, symbolFor, type BiblioFamily, type BiblioLibrary } from '../../core/biblio/library';
+import { buildLibrary, symbolCount, symbolFor, type BiblioFamily, type BiblioLibrary, type BiblioSolid, type BiblioSymbol } from '../../core/biblio/library';
 import type { DeviceInfo } from '../../core/mep/types';
 import { DEVICES } from '../../core/mep/elec';
 import { readDxf, readDxfLibrary } from '../../io/dxf';
@@ -27,6 +28,8 @@ import { baseName, saveFile } from '../../io/fileAccess';
 import { addFamilies, backupDate, familyByName, mergeTabs, setWallMode, wallMode, backupFileName, deleteLibrary, exportXlib, getBackup, importXlib, libraries, libraryId, loadBackups, loadLibraries, mergeFavorites, PERSO_LIB_ID, PERSO_LIB_NAME, pushRecent, readTabs, restoreBackup, saveLibrary, updateTabs, type BackupReason, type PlacementSettings } from '../biblio';
 import type { AppHost } from '../AppHost';
 import { blockDefs, defineBlock } from './blocks';
+import { captureSolids, SolidLoader, type Solid3D } from '../biblioSolids';
+import { has3d, placedEdges, placementMatrix } from '../../core/biblio/solids';
 import { cmd, fmt, getNumber, getPoint, getPointOrKeyword, getString, kw, selectObjects } from './helpers';
 import { fromMm, updateDeviceLabel, type Insert } from './mepCommon';
 
@@ -69,19 +72,32 @@ export function biblioTab(app: AppHost): boolean {
     return true;
   }
   if (!app.processor.isIdle || !app.selection.size) return false;
+  // pièces 3D posées depuis une bibliothèque : chaque pose tourne autour de son point d'insertion
+  const poses = solidCopies(app, app.selection.list().filter((h) => !app.doc.layer(app.doc.get(h)?.layer ?? '')?.locked));
+  if (poses.size) {
+    void (async () => {
+      for (const list of poses.values()) await app.transformEntities(list.map((x) => x.handle), rotationZ(copyOrigin(list[0]!.biblio!.matrix), Math.PI / 2), { label: 'Rotation 90°' });
+      app.log(`${poses.size} pièce(s) 3D tournée(s) de 90°.`);
+    })().catch((err: Error) => app.log(err.message));
+  }
   const hs = app.selection.list().filter((h) => {
     const e = app.doc.get(h);
     if (e?.type !== 'UNDERLAY' || app.doc.underlays[e.ref]?.kind !== 'block' || app.doc.layer(e.layer)?.locked) return false;
     // sans le module métier : seulement les symboles venus des bibliothèques
     return !!app.settings.metier || !!familyOfInsert(app, e);
   });
-  if (!hs.length) return false;
+  if (!hs.length) return poses.size > 0;
+  // symbole 2D + 3D : ses pièces 3D tournent avec la copie de bloc
+  const linked = hs.map((h) => ({ at: (app.doc.get(h) as Insert).position, solids: solidsWithInsert(app, app.doc.get(h) as Insert).filter((x) => !poses.has(x.biblio!.copy)) })).filter((x) => x.solids.length);
   app.doc.transaction('Rotation 90°', () => {
     for (const h of hs) {
       const e = app.doc.get(h) as Insert;
       app.doc.replaceEntity(h, { rotation: normAngle(e.rotation + Math.PI / 2) } as Partial<NewEntity>);
     }
   });
+  if (linked.length) void (async () => {
+    for (const l of linked) await app.transformEntities(l.solids.map((x) => x.handle), rotationZ(l.at, Math.PI / 2), { label: 'Rotation 90°' });
+  })().catch((err: Error) => app.log(err.message));
   app.log(`${hs.length} symbole(s) tourné(s) de 90°.`);
   return true;
 }
@@ -129,7 +145,7 @@ function wallSegments(app: AppHost): Seg[] {
   return segmentsOf(polys);
 }
 
-const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer)', async (ctx, app) => {
+const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi dans la palette Bibliothèques (accrochages aux objets, hauteur Z, Tab = rotation de 90°, Mur = collé au mur, Série = le long d’une ligne ; Entrée pour terminer) ; les pièces 3D deviennent des solides indépendants', async (ctx, app) => {
   const req = pending;
   pending = null;
   await loadLibraries();
@@ -139,18 +155,23 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
   const s: PlacementSettings = { ...req.settings, variant: { ...req.settings.variant } };
   const sym = symbolFor(family, s.variant);
   const unit = unitScale(lib.units, app.sysvars.INSUNITS);
-  const def = blockFor(app, lib, sym.block, sym.entities);
+  const solids = sym.solids ?? [];
+  // symbole 3D seul : pas de bloc 2D dans le dessin
+  const def = sym.entities.length || !solids.length ? blockFor(app, lib, sym.block, sym.entities) : null;
   const tabLayer = req.tab ? readTabs().tabs.find((t) => t.id === req.tab)?.layer : undefined;
-  const layerName = req.layer?.trim() || tabLayer || sym.layer;
+  const forced = req.layer?.trim() || tabLayer;
+  const layerName = forced || sym.layer;
   let rotation = s.rotation * DEG;
   let count = 0;
   let wall = wallMode();
   let segs: Seg[] | null = null;
+  const loader = new SolidLoader(app, ctx);
   // distance de capture d'un mur : deux fois la taille du symbole, au moins 30 cm
   const reach = () => {
-    const b = def.bounds;
-    const size = b ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y) * s.scale * unit : 0;
-    return Math.max(size * 2, fromMm(app, 300));
+    const b = def?.bounds;
+    let size = b ? Math.max(b.max.x - b.min.x, b.max.y - b.min.y) : 0;
+    for (const p of solids) size = Math.max(size, p.bbox.max.x - p.bbox.min.x, p.bbox.max.y - p.bbox.min.y);
+    return Math.max(size * s.scale * unit * 2, fromMm(app, 300));
   };
   let fitted = false;
   /** Point et angle de pose : collés au mur le plus proche en mode Mur, sinon tels quels. */
@@ -171,34 +192,52 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
     },
   };
   const lift = (p: Vec3): Vec3 => ({ ...p, z: p.z + fromMm(app, s.heightMm) });
-  const layerFor = () => (app.doc.layer(layerName) ? layerName : app.doc.addLayer(layerName, lib.layers.find((l) => l.name === layerName)?.color ?? '#ffffff'));
-  const add = (at: Vec3, rot: number) => {
-    // appareil compté par les calculs électriques : seulement avec le module métier
-    const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
-    const h = app.addEntity({ type: 'UNDERLAY', ref: def.id, position: lift(at), scale: s.scale * unit, rotation: rot, bounds: def.bounds, layer: layerFor(), ...(mep ? { mep } : {}) } as NewEntity);
-    if (mep) updateDeviceLabel(app, app.doc.get(h) as Insert);
-    count++;
+  const ensureLayer = (name: string) => (app.doc.layer(name) ? name : app.doc.addLayer(name, lib.layers.find((l) => l.name === name)?.color ?? '#ffffff'));
+  /** Objets d'une pose : copie du bloc 2D et/ou pièces 3D (calculées par le noyau avant l'ajout). */
+  const build = async (at: Vec3, rot: number): Promise<NewEntity[]> => {
+    const p = lift(at);
+    const out: NewEntity[] = [];
+    if (def) {
+      // appareil compté par les calculs électriques : seulement avec le module métier
+      const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
+      out.push({ type: 'UNDERLAY', ref: def.id, position: p, scale: s.scale * unit, rotation: rot, bounds: def.bounds, layer: layerName, ...(mep ? { mep } : {}) } as NewEntity);
+    }
+    if (solids.length) out.push(...(await loader.place(solids, placementMatrix(p, rot, s.scale * unit), { lib: lib.id, family: family.id, block: sym.block, counted: !def }, (q) => forced || q.layer)));
+    return out;
   };
-  const put = (p: Vec3) => {
+  /** Ajoute des poses au dessin, en une seule étape d'annulation. */
+  const commit = (label: string, poses: NewEntity[][]) =>
+    app.doc.transaction(label, () => {
+      for (const pose of poses) {
+        for (const e of pose) {
+          const h = app.addEntity({ ...e, layer: ensureLayer(e.layer ?? layerName) } as NewEntity);
+          if (e.type === 'UNDERLAY' && e.mep) updateDeviceLabel(app, app.doc.get(h) as Insert);
+        }
+        count++;
+      }
+    });
+  const put = async (p: Vec3) => {
     const f = fit(p);
-    app.doc.transaction('Symbole', () => add(f.at, f.rot));
+    const pose = await build(f.at, f.rot);
+    commit(solids.length && !def ? 'Pièce 3D' : 'Symbole', [pose]);
   };
-  if (req.at) {
-    put(req.at);
-    active = null;
-    pushRecent(lib.id, family, { ...s, rotation: rotation / DEG });
-    return ctx.print(`${family.name} posé${fitted ? ' (collé au mur)' : wall ? ' (aucun mur assez proche : pose libre)' : ''}.`);
-  }
+  const preview = (p: Vec3) => {
+    const f = fit(p);
+    const at = lift(f.at);
+    return [...(def ? ghost(def, at, s.scale * unit, f.rot) : []), ...(solids.length ? placedEdges(solids, placementMatrix(at, f.rot, s.scale * unit)) : [])];
+  };
   try {
+    if (req.at) {
+      await put(req.at);
+      pushRecent(lib.id, family, { ...s, rotation: rotation / DEG });
+      return ctx.print(`${family.name} posé${fitted ? ' (collé au mur)' : wall ? ' (aucun mur assez proche : pose libre)' : ''}.`);
+    }
     for (;;) {
       const r = await getPointOrKeyword(ctx, `Point d’insertion de « ${family.name} » (Tab = +90°, Z = ${s.heightMm} mm, mur : ${wall ? 'oui' : 'non'})${count ? ', Entrée pour terminer' : ''}`, {
         noRubberBand: true,
         allowNone: count > 0,
         keywords: [kw('Rotate', 'Rotation', 'R'), kw('Height', 'HauteurZ', 'H'), kw('Scale', 'Échelle', 'E'), kw('Wall', 'Mur', 'M'), kw('Series', 'Série', 'S')],
-        preview: (p: Vec3) => {
-          const f = fit(p);
-          return ghost(def, lift(f.at), s.scale * unit, f.rot);
-        },
+        preview,
       });
       if (r.keyword === 'Rotate') {
         const v = await getNumber(ctx, wall ? 'Rotation ajoutée à celle du mur (°)' : 'Rotation (°)', { defaultValue: rotation / DEG });
@@ -223,24 +262,25 @@ const placeCmd = cmd('BIBLIOPLACE', 'BIBLIOPOSER', [], 'Pose le symbole choisi d
         continue;
       }
       if (r.keyword === 'Series') {
-        await series(ctx, app, { fit, add, rotation: () => rotation, wall: () => wall, name: family.name });
+        await series(ctx, app, { fit, build, commit, rotation: () => rotation, wall: () => wall, name: family.name });
         continue;
       }
       if (!r.point) break;
-      put(r.point);
+      await put(r.point);
     }
   } finally {
     active = null;
+    loader.release();
   }
   if (count) pushRecent(lib.id, family, { ...s, rotation: rotation / DEG });
-  ctx.print(count ? `${count} × ${family.name}.` : 'Aucun symbole posé.');
+  ctx.print(count ? `${count} × ${family.name}${solids.length ? ' (pièces 3D indépendantes, modifiables)' : ''}.` : 'Aucun symbole posé.');
 });
 
 /** Pose en série de deux points : par nombre ou par pas, orientés le long de la ligne ou collés au mur. */
 async function series(
   ctx: CommandContext,
   app: AppHost,
-  p: { fit: (q: Vec3) => { at: Vec3; rot: number }; add: (at: Vec3, rot: number) => void; rotation: () => number; wall: () => boolean; name: string },
+  p: { fit: (q: Vec3) => { at: Vec3; rot: number }; build: (at: Vec3, rot: number) => Promise<NewEntity[]>; commit: (label: string, poses: NewEntity[][]) => void; rotation: () => number; wall: () => boolean; name: string },
 ): Promise<void> {
   const a = await getPoint(ctx, 'Série : premier point');
   const b = await getPoint(ctx, 'Série : dernier point', { basePoint: a });
@@ -259,12 +299,12 @@ async function series(
   if (!v) return;
   const pts = seriesPoints(a, b, v.mode === 'pitch' ? { pitch: Number(v.pitch) } : { count: Number(v.count) });
   const along = Math.atan2(b.y - a.y, b.x - a.x);
-  app.doc.transaction('Pose en série', () => {
-    for (const q of pts) {
-      const f = p.fit(q);
-      p.add(f.at, p.wall() || v.orient !== true ? f.rot : normAngle(along + p.rotation()));
-    }
-  });
+  const poses: NewEntity[][] = [];
+  for (const q of pts) {
+    const f = p.fit(q);
+    poses.push(await p.build(f.at, p.wall() || v.orient !== true ? f.rot : normAngle(along + p.rotation())));
+  }
+  p.commit('Pose en série', poses);
   ctx.print(`${pts.length} × ${p.name} en série (un seul Ctrl+Z pour les retirer).`);
 }
 
@@ -441,6 +481,14 @@ const restoreCmd = cmd('LIBRARYRESTORE', 'BIBLIORESTAURER', ['BIBLIOSAUVEGARDES'
 
 /** Famille et réglages d'un symbole posé (pour la palette : « Reprendre ce symbole »). */
 export function familyOfInsert(app: AppHost, e: Entity): { lib: BiblioLibrary; family: BiblioFamily } | null {
+  if (isBiblioSolid(e)) {
+    const b = e.biblio!;
+    const lib = libraries()?.find((l) => l.id === b.lib);
+    const family = lib?.families.find((f) => f.id === b.family);
+    if (lib && family) return { lib, family };
+    for (const l of libraries() ?? []) for (const f of l.families) if (f.symbols.some((s) => s.block.toLowerCase() === b.block.toLowerCase())) return { lib: l, family: f };
+    return null;
+  }
   if (e.type !== 'UNDERLAY') return null;
   const name = app.doc.underlays[e.ref]?.name.toLowerCase();
   for (const lib of libraries() ?? []) for (const family of lib.families) if (family.symbols.some((s) => s.block.toLowerCase() === name)) return { lib, family };
@@ -507,21 +555,25 @@ const mostUsedLayer = (entities: NewEntity[]): string => {
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '0';
 };
 
-const addCmd = cmd('LIBRARYADD', 'BIBLIOAJOUTER', ['BIBLIONOUVEAU', 'NOUVEAUSYMBOLEBIBLIO'], 'Crée un symbole de bibliothèque à partir d’objets du dessin (point de base, nom, onglet, mots-clés) ; gardé sur cet ordinateur', async (ctx, app) => {
+const addCmd = cmd('LIBRARYADD', 'BIBLIOAJOUTER', ['BIBLIONOUVEAU', 'NOUVEAUSYMBOLEBIBLIO', 'BIBLIOPIECE'], 'Crée un symbole de bibliothèque à partir d’objets du dessin : dessin 2D et/ou pièces 3D (solides, corps STL/3MF), point de base, nom, onglet, mots-clés ; gardé sur cet ordinateur', async (ctx, app) => {
   const tab0 = pendingTab;
   pendingTab = null;
-  const hs = await selectObjects(ctx, 'Choisissez les objets du symbole', (e) => e.type !== '3DSOLID');
+  const hs = await selectObjects(ctx, 'Choisissez les objets du symbole (dessin 2D, solides 3D)');
   if (!hs.length) return ctx.print('Aucun objet choisi.');
   const base = await getPoint(ctx, 'Point de base (point d’insertion du symbole)');
   const entities = symbolEntities(app, hs, base);
-  if (!entities.length) return ctx.print('Aucun objet 2D dans la sélection (les solides 3D ne vont pas dans un symbole).');
+  const bodies = hs.map((h) => app.doc.get(h)).filter((e): e is Solid3D => e?.type === '3DSOLID');
+  if (!entities.length && !bodies.length) return ctx.print('Aucun objet utilisable dans la sélection.');
   await loadLibraries();
+  // pièces 3D enregistrées dans les unités de la bibliothèque « Mes symboles »
+  const libUnits = libraries()?.find((l) => l.id === PERSO_LIB_ID)?.units || app.sysvars.INSUNITS;
+  const solids = await captureSolids(app, ctx, bodies, base, unitScale(app.sysvars.INSUNITS, libUnits));
   const tabs = readTabs().tabs;
   const v = await app.ui.form({
     title: 'Nouveau symbole de bibliothèque',
-    intro: `${entities.length} objet(s). Le symbole est gardé sur cet ordinateur, dans « ${PERSO_LIB_NAME} », et rangé dans l’onglet choisi.`,
+    intro: `${[entities.length ? `${entities.length} objet(s) 2D` : '', solids.length ? `${solids.length} pièce(s) 3D (posées ensuite en solides indépendants)` : ''].filter(Boolean).join(', ')}. Le symbole est gardé sur cet ordinateur, dans « ${PERSO_LIB_NAME} », et rangé dans l’onglet choisi.`,
     fields: [
-      { key: 'name', label: 'Nom', type: 'text', value: '' },
+      { key: 'name', label: 'Nom', type: 'text', value: bodies.length === 1 && !entities.length ? bodies[0]!.name : '' },
       { key: 'tab', label: 'Onglet', type: 'select', value: tab0 && tabs.some((t) => t.id === tab0) ? tab0 : 'new', options: [...tabs.map((t) => ({ value: t.id, label: t.name })), { value: 'new', label: 'Nouvel onglet…' }] },
       { key: 'newTab', label: 'Nom du nouvel onglet', type: 'text', value: PERSO_LIB_NAME },
       { key: 'group', label: 'Groupe dans l’onglet', type: 'text', value: PERSO_LIB_NAME },
@@ -533,11 +585,11 @@ const addCmd = cmd('LIBRARYADD', 'BIBLIOAJOUTER', ['BIBLIONOUVEAU', 'NOUVEAUSYMB
   if (!v) return ctx.print('Symbole non créé.');
   const name = String(v.name ?? '').trim();
   if (!name) return ctx.print('Symbole non créé (nom vide).');
-  const used = new Set(entities.map((e) => e.layer ?? '0'));
+  const used = new Set([...entities.map((e) => e.layer ?? '0'), ...solids.map((p) => p.layer)]);
   const layers = app.doc.layers.filter((l) => used.has(l.name)).map((l) => ({ name: l.name, color: l.color }));
   const { library, added } = await addFamilies(
-    [{ name, type: String(v.group ?? ''), entities, layer: mostUsedLayer(entities), heightMm: Number(v.height) || 0, tags: parseTags(String(v.tags ?? '')) }],
-    { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, units: app.sysvars.INSUNITS, layers },
+    [{ name, type: String(v.group ?? ''), entities, layer: entities.length ? mostUsedLayer(entities) : (solids[0]?.layer ?? '0'), heightMm: Number(v.height) || 0, tags: parseTags(String(v.tags ?? '')), solids }],
+    { id: PERSO_LIB_ID, name: PERSO_LIB_NAME, units: libUnits, layers },
   );
   const fam = added[0]!;
   let tabName = '';
@@ -570,47 +622,93 @@ export function fileSymbol(entities: NewEntity[]): NewEntity[] {
   return flat.map((e) => ({ ...e, ...transformEntity({ ...e, handle: '', layer: e.layer ?? '0' } as Entity, back) }) as NewEntity);
 }
 
-const folderCmd = cmd('LIBRARYFOLDER', 'BIBLIODOSSIER', ['BIBLIOFICHIERS'], 'Ajoute un dossier de fichiers DWG/DXF à la bibliothèque : chaque fichier devient un symbole, les sous-dossiers des groupes, rangés dans un onglet', async (ctx, app) => {
-  const pick = app.ui.openFiles ? await app.ui.openFiles('.dwg,.dxf', { directory: true }) : [];
-  const files = pick.filter((f) => ['dwg', 'dxf'].includes(ext(f.name)));
-  if (!files.length) return ctx.print(pick.length ? 'Aucun fichier DWG ou DXF dans ce dossier.' : 'Aucun dossier choisi.');
+/** Fichiers d'un dossier de symboles : dessins 2D (et volumes des DWG), pièces 3D. */
+const FOLDER_2D = ['dwg', 'dxf'];
+const FOLDER_3D = ['step', 'stp', 'iges', 'igs', 'stl', '3mf', 'obj'];
+
+/**
+ * Point de base d'un fichier entier : l'origine du fichier si elle est dans (ou près de) son emprise
+ * en plan, sinon le centre de l'emprise ; pour les pièces 3D, posé sur le dessous de la pièce.
+ */
+export function fileBase(flat: NewEntity[], solids: { display: { bbox: { min: Vec3; max: Vec3 } } }[]): Vec3 {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity;
+  const b2 = flat.length ? boundsOf(flat) : null;
+  if (b2 && Number.isFinite(b2.min.x)) (x0 = b2.min.x), (y0 = b2.min.y), (x1 = b2.max.x), (y1 = b2.max.y);
+  for (const s of solids) {
+    const b = s.display.bbox;
+    x0 = Math.min(x0, b.min.x), y0 = Math.min(y0, b.min.y), x1 = Math.max(x1, b.max.x), y1 = Math.max(y1, b.max.y), z0 = Math.min(z0, b.min.z);
+  }
+  if (!Number.isFinite(x0)) return { x: 0, y: 0, z: 0 };
+  const pad = Math.max(x1 - x0, y1 - y0) * 0.1;
+  const originInside = x0 - pad <= 0 && x1 + pad >= 0 && y0 - pad <= 0 && y1 + pad >= 0;
+  const z = solids.length && Number.isFinite(z0) && !originInside ? z0 : 0;
+  return originInside ? { x: 0, y: 0, z: 0 } : { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z };
+}
+
+const folderCmd = cmd('LIBRARYFOLDER', 'BIBLIODOSSIER', ['BIBLIOFICHIERS'], 'Ajoute un dossier de fichiers à la bibliothèque : DWG/DXF (dessin 2D et volumes) et pièces 3D STEP, IGES, STL, 3MF, OBJ ; chaque fichier devient un symbole, les sous-dossiers des groupes, rangés dans un onglet', async (ctx, app) => {
+  const accept = [...FOLDER_2D, ...FOLDER_3D].map((e) => `.${e}`).join(',');
+  const pick = app.ui.openFiles ? await app.ui.openFiles(accept, { directory: true }) : [];
+  const files = pick.filter((f) => FOLDER_2D.includes(ext(f.name)) || FOLDER_3D.includes(ext(f.name)));
+  if (!files.length) return ctx.print(pick.length ? 'Aucun fichier DWG, DXF, STEP, IGES, STL, 3MF ou OBJ dans ce dossier.' : 'Aucun dossier choisi.');
   const rel = (f: File) => ((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name).split('/');
   const folder = rel(files[0]!).length > 1 ? rel(files[0]!)[0]! : 'Mes fichiers';
+  const unitless = files.some((f) => ['stl', 'obj'].includes(ext(f.name)));
+  const n3d = files.filter((f) => FOLDER_3D.includes(ext(f.name))).length;
   await loadLibraries();
   const v = await app.ui.form({
     title: 'Ajouter un dossier de symboles',
-    intro: `${files.length} fichier(s) DWG/DXF : chacun devient un symbole (son nom de fichier), les sous-dossiers deviennent des groupes. Les fichiers restent sur cet ordinateur.`,
+    intro: `${files.length} fichier(s)${n3d ? `, dont ${n3d} pièce(s) 3D` : ''} : chacun devient un symbole (son nom de fichier), les sous-dossiers deviennent des groupes. Les pièces 3D se posent ensuite en solides indépendants. Les fichiers restent sur cet ordinateur.`,
     fields: [
       { key: 'name', label: 'Nom de la bibliothèque', type: 'text', value: folder },
       { key: 'tab', label: 'Ranger dans', type: 'select', value: 'new', options: tabTargets(folder).filter((o) => o.value !== 'auto') },
+      ...(unitless
+        ? [{ key: 'meshUnit', label: 'Unités des fichiers STL / OBJ', type: 'select' as const, value: 'Millimeters', options: [{ value: 'Millimeters', label: 'Millimètres' }, { value: 'Centimeters', label: 'Centimètres' }, { value: 'Meters', label: 'Mètres' }, { value: 'Inches', label: 'Pouces' }] }]
+        : []),
     ],
     ok: 'Ajouter',
   });
   if (!v) return;
   const name = String(v.name ?? '').trim() || folder;
+  const { readForeign, STL_UNITS } = await import('./files');
+  const meshScale = STL_UNITS[String(v.meshUnit ?? 'Millimeters')] ?? 1;
   const busy = app.beginTask(`Lecture de ${files.length} fichier(s)…`);
   const add: Parameters<typeof addFamilies>[0] = [];
   const layers = new Map<string, string>();
   const failed: string[] = [];
-  let units = app.sysvars.INSUNITS;
+  // unités de la bibliothèque : celles du premier dessin DWG/DXF, sinon le millimètre (pièces 3D)
+  let units = 0;
+  const quiet: CommandContext = { ...ctx, print: () => undefined };
   try {
     for (const [i, f] of files.entries()) {
       busy.progress(i / files.length, f.name);
+      let made: Solid3D[] = [];
       try {
-        const text = await cadText(new Uint8Array(await f.arrayBuffer()), ext(f.name), () => undefined);
-        const r = readDxf(text);
-        const entities = fileSymbol(r.entities);
-        if (!entities.length) {
-          failed.push(`${f.name} (sans dessin 2D)`);
+        const r = await readForeign(app, quiet, f, { meshScale });
+        made = r.entities.filter((e): e is Solid3D => e.type === '3DSOLID' && !!e.shapeId) as Solid3D[];
+        const is3d = FOLDER_3D.includes(ext(f.name));
+        // STEP, IGES, STL… sont lus en millimètres ; un DWG/DXF garde ses unités
+        const fileUnits = is3d ? 4 : r.insunits || app.sysvars.INSUNITS;
+        if (!units) units = fileUnits;
+        const flat = r.entities.filter((e) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY' && e.type !== 'POINT');
+        if (!flat.length && !made.length) {
+          failed.push(`${f.name} (vide)`);
           continue;
         }
-        if (i === 0 && r.insunits) units = r.insunits;
+        const base = fileBase(flat, made);
+        const back = translation({ x: -base.x, y: -base.y, z: -base.z });
+        const entities = flat.map((e) => ({ ...e, ...transformEntity({ ...e, handle: '', layer: e.layer ?? '0' } as Entity, back) }) as NewEntity);
+        const solids = await captureSolids(app, quiet, made, base, unitScale(fileUnits, units));
         for (const l of r.layers) if (!layers.has(l.name)) layers.set(l.name, l.color);
+        for (const p of solids) if (!layers.has(p.layer)) layers.set(p.layer, '#ffffff');
         const parts = rel(f);
         const group = parts.length > 2 ? parts.slice(1, -1).join(' › ') : name;
-        add.push({ name: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim(), type: group, entities, layer: mostUsedLayer(entities) });
+        const layer = entities.length ? mostUsedLayer(entities) : (solids[0]?.layer ?? '0');
+        add.push({ name: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim(), type: group, entities, layer, ...(solids.length ? { solids } : {}) });
       } catch {
         failed.push(f.name);
+      } finally {
+        // formes lues : gardées dans la bibliothèque, plus utiles dans le noyau
+        if (made.length) void app.kernel.call({ op: 'release', shapeIds: made.map((m) => m.shapeId) }).catch(() => undefined);
       }
       await new Promise((res) => setTimeout(res, 0));
     }
@@ -620,9 +718,10 @@ const folderCmd = cmd('LIBRARYFOLDER', 'BIBLIODOSSIER', ['BIBLIOFICHIERS'], 'Ajo
     throw err;
   }
   if (!add.length) return ctx.print(`Aucun symbole lu${failed.length ? ` (${failed.join(', ')})` : ''}.`);
-  const { library, added } = await addFamilies(add, { id: libraryId(name), name, source: folder, units, layers: [...layers].map(([n, c]) => ({ name: n, color: c })) });
+  const { library, added } = await addFamilies(add, { id: libraryId(name), name, source: folder, units: units || app.sysvars.INSUNITS, layers: [...layers].map(([n, c]) => ({ name: n, color: c })) });
   const where = storeInTab(String(v.tab ?? 'new'), { ...library, families: added }, name);
-  ctx.print(`${added.length} symbole(s) ajouté(s) à « ${library.name} »${where ? `, ${where}` : ''}.${failed.length ? ` Non lus : ${failed.join(', ')}.` : ''}`);
+  const n3 = added.filter((f) => f.symbols.some(has3d)).length;
+  ctx.print(`${added.length} symbole(s) ajouté(s) à « ${library.name} »${n3 ? ` (dont ${n3} avec pièces 3D)` : ''}${where ? `, ${where}` : ''}.${failed.length ? ` Non lus : ${failed.join(', ')}.` : ''}`);
   if (app.settings.panel !== 'biblio') app.showPanel('biblio');
 });
 
@@ -635,8 +734,30 @@ export function copiesOf(app: AppHost, family: BiblioFamily): string[] {
   const names = new Set(family.symbols.map((s) => s.block.toLowerCase()));
   return app.doc
     .all()
-    .filter((e) => e.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block' && names.has(app.doc.underlays[e.ref]!.name.toLowerCase()))
+    .filter((e) => (e.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block' && names.has(app.doc.underlays[e.ref]!.name.toLowerCase())) || (e.type === '3DSOLID' && !!e.biblio && names.has(e.biblio.block.toLowerCase())))
     .map((e) => e.handle);
+}
+
+/** Pièce 3D posée depuis une bibliothèque. */
+export const isBiblioSolid = (e: Entity | undefined): e is Solid3D => e?.type === '3DSOLID' && !!e.biblio;
+
+/** Poses 3D (solides d'une même pose regroupés) des solides donnés : tous les solides de chaque pose. */
+export function solidCopies(app: AppHost, handles: string[]): Map<string, Solid3D[]> {
+  const ids = new Set(handles.map((h) => app.doc.get(h)).filter(isBiblioSolid).map((e) => e.biblio!.copy));
+  const out = new Map<string, Solid3D[]>();
+  if (!ids.size) return out;
+  for (const e of app.doc.all()) if (isBiblioSolid(e) && ids.has(e.biblio!.copy)) out.set(e.biblio!.copy, [...(out.get(e.biblio!.copy) ?? []), e]);
+  return out;
+}
+
+/** Point d'insertion d'une pose 3D (son point de base dans le dessin). */
+const copyOrigin = (m: Affine): Vec3 => apply(m, { x: 0, y: 0, z: 0 });
+
+/** Pièces 3D posées avec une copie de bloc (symbole 2D + 3D) : même symbole, même point d'insertion. */
+function solidsWithInsert(app: AppHost, e: Insert): Solid3D[] {
+  const name = app.doc.underlays[e.ref]?.name.toLowerCase();
+  const tol = Math.max(1e-6, Math.abs(e.scale) * 1e-6);
+  return app.doc.all().filter((x): x is Solid3D => isBiblioSolid(x) && x.biblio!.counted === false && x.biblio!.block.toLowerCase() === name && dist(copyOrigin(x.biblio!.matrix), e.position) <= tol);
 }
 
 /** Sélectionne toutes les copies d'un symbole ; renvoie leur nombre. */
@@ -654,7 +775,7 @@ export function selectCopies(app: AppHost, family: BiblioFamily): number {
 export function updateCopies(app: AppHost, lib: BiblioLibrary, family: BiblioFamily): number {
   const defs = blockDefs(app);
   const n = copiesOf(app, family).length;
-  const todo = family.symbols.filter((s) => defs.some((d) => d.name.toLowerCase() === s.block.toLowerCase()));
+  const todo = family.symbols.filter((s) => s.entities.length && defs.some((d) => d.name.toLowerCase() === s.block.toLowerCase()));
   if (!todo.length) return 0;
   app.doc.transaction('Mettre à jour les copies', () => {
     for (const s of todo) {
@@ -724,12 +845,71 @@ async function takeRef(ctx: CommandContext, prompt: string): Promise<{ lib: Bibl
 
 const isBlockInsert = (app: AppHost) => (e: Entity) => e.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block';
 
-const replaceCmd = cmd('LIBRARYREPLACE', 'BIBLIOREMPLACER', ['REMPLACERSYMBOLE'], 'Remplace des symboles posés par un autre symbole de la bibliothèque (position, rotation, calque gardés)', async (ctx, app) => {
-  const pre = app.takePreselection().filter((h) => isBlockInsert(app)(app.doc.get(h)!));
+/**
+ * Remplace des symboles posés (copies de blocs et/ou pièces 3D) par un autre symbole : même point
+ * d'insertion, rotation, calque et échelle choisie ; l'échelle d'unités suit la nouvelle
+ * bibliothèque. Une pose 3D est remplacée en entier (tous ses solides). Renvoie le nombre de poses.
+ */
+export async function replaceCopies(app: AppHost, ctx: CommandContext | undefined, handles: string[], lib: BiblioLibrary, family: BiblioFamily, variant?: Record<string, string>): Promise<number> {
+  const sym = symbolFor(family, variant ?? family.symbols[0]!.variant);
+  const solids = sym.solids ?? [];
+  const host = app.sysvars.INSUNITS;
+  const unit = unitScale(lib.units, host);
+  const unlocked = (e: Entity) => !app.doc.layer(e.layer)?.locked;
+  const inserts = handles.map((h) => app.doc.get(h)).filter((e): e is Insert => e?.type === 'UNDERLAY' && app.doc.underlays[e.ref]?.kind === 'block' && unlocked(e));
+  const poses = solidCopies(app, handles);
+  // poses 3D d'un symbole 2D + 3D : remplacées avec leur copie de bloc
+  const withIns = new Map(inserts.map((e) => [e.handle, solidsWithInsert(app, e)]));
+  for (const list of withIns.values()) for (const x of list) poses.delete(x.biblio!.copy);
+  for (const [k, list] of poses) if (!list.every(unlocked)) poses.delete(k);
+  if (!inserts.length && !poses.size) return 0;
+  /** Une pose à refaire : où, comment, sur quel calque, et ce qu'elle remplace. */
+  type Job = { at: Vec3; rot: number; userScale: number; layer: string; insert?: Insert; old: string[] };
+  const jobs: Job[] = [];
+  for (const e of inserts) {
+    const old = libOfInsert(app, e);
+    jobs.push({ at: e.position, rot: e.rotation, userScale: e.scale / (old ? unitScale(old.units, host) : 1), layer: e.layer, insert: e, old: (withIns.get(e.handle) ?? []).map((x) => x.handle) });
+  }
+  for (const list of poses.values()) {
+    const b = list[0]!.biblio!;
+    const oldLib = libraries()?.find((l) => l.id === b.lib);
+    const k = scaleFactor(b.matrix);
+    jobs.push({ at: copyOrigin(b.matrix), rot: Math.atan2(b.matrix[4], b.matrix[0]), userScale: k / (oldLib ? unitScale(oldLib.units, host) : 1), layer: list[0]!.layer, old: list.map((x) => x.handle) });
+  }
+  const loader = new SolidLoader(app, ctx);
+  try {
+    // pièces 3D calculées d'abord, puis tout remplacé en une seule étape d'annulation
+    const made = new Map<Job, NewEntity[]>();
+    for (const j of jobs) if (solids.length) made.set(j, await loader.place(solids, placementMatrix(j.at, j.rot, j.userScale * unit), { lib: lib.id, family: family.id, block: sym.block, counted: !sym.entities.length }, () => j.layer));
+    const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
+    app.doc.transaction('Remplacer le symbole', () => {
+      const def = sym.entities.length ? blockFor(app, lib, sym.block, sym.entities) : null;
+      for (const j of jobs) {
+        for (const h of j.old) app.doc.removeEntity(h);
+        if (def && j.insert) {
+          app.doc.replaceEntity(j.insert.handle, { ref: def.id, bounds: def.bounds, scale: j.userScale * unit, mep } as Partial<NewEntity>);
+          if (mep) updateDeviceLabel(app, app.doc.get(j.insert.handle) as Insert);
+        } else if (def) {
+          const h = app.addEntity({ type: 'UNDERLAY', ref: def.id, position: j.at, scale: j.userScale * unit, rotation: j.rot, bounds: def.bounds, layer: j.layer, ...(mep ? { mep } : {}) } as NewEntity);
+          if (mep) updateDeviceLabel(app, app.doc.get(h) as Insert);
+        } else if (j.insert) app.doc.removeEntity(j.insert.handle);
+        for (const e of made.get(j) ?? []) app.addEntity(e);
+      }
+    });
+  } finally {
+    loader.release();
+  }
+  return jobs.length;
+}
+
+const replaceable = (app: AppHost) => (e: Entity) => isBlockInsert(app)(e) || isBiblioSolid(e);
+
+const replaceCmd = cmd('LIBRARYREPLACE', 'BIBLIOREMPLACER', ['REMPLACERSYMBOLE'], 'Remplace des symboles ou pièces 3D posés par un autre symbole de la bibliothèque (position, rotation, calque gardés)', async (ctx, app) => {
+  const pre = app.takePreselection().filter((h) => replaceable(app)(app.doc.get(h)!));
   const r = await takeRef(ctx, 'Nouveau symbole (nom dans la bibliothèque)');
   if (!r) return;
-  const hs = pre.length ? pre : await selectObjects(ctx, `Symboles à remplacer par « ${r.family.name} »`, isBlockInsert(app));
-  const n = replaceInserts(app, hs, r.lib, r.family, r.variant);
+  const hs = pre.length ? pre : await selectObjects(ctx, `Symboles ou pièces 3D à remplacer par « ${r.family.name} »`, replaceable(app));
+  const n = await replaceCopies(app, ctx, hs, r.lib, r.family, r.variant);
   ctx.print(n ? `${n} symbole(s) remplacé(s) par « ${r.family.name} » (Ctrl+Z pour revenir).` : 'Aucun symbole posé choisi.');
 });
 
@@ -742,10 +922,15 @@ const toLibUnits = (app: AppHost, lib: BiblioLibrary, entities: NewEntity[]): Ne
 };
 
 /** Remplace le dessin d'un symbole de la bibliothèque (sauvegarde datée de la version précédente). */
-async function setSymbolEntities(lib: BiblioLibrary, family: BiblioFamily, block: string, entities: NewEntity[]): Promise<BiblioLibrary> {
+async function setSymbolEntities(lib: BiblioLibrary, family: BiblioFamily, block: string, entities: NewEntity[], solids?: BiblioSolid[]): Promise<BiblioLibrary> {
+  const content = (s: BiblioSymbol): BiblioSymbol => {
+    if (!solids) return { ...s, entities };
+    const { solids: _old, ...rest } = s;
+    return { ...rest, entities, ...(solids.length ? { solids } : {}) };
+  };
   const next: BiblioLibrary = {
     ...lib,
-    families: lib.families.map((f) => (f.id !== family.id ? f : { ...f, symbols: f.symbols.map((s) => (s.block === block ? { ...s, entities } : s)) })),
+    families: lib.families.map((f) => (f.id !== family.id ? f : { ...f, symbols: f.symbols.map((s) => (s.block === block ? content(s) : s)) })),
   };
   await saveLibrary(next, { backupReason: 'remplacement' });
   return next;
@@ -755,15 +940,18 @@ const redefineCmd = cmd('LIBRARYREDEFINE', 'BIBLIOREDEFINIR', ['REDEFINIRSYMBOLE
   const r = await takeRef(ctx, 'Symbole à redéfinir (nom dans la bibliothèque)');
   if (!r) return;
   const block = r.block ?? r.family.symbols[0]!.block;
-  const hs = await selectObjects(ctx, `Nouveaux objets de « ${r.family.name} »`, (e) => e.type !== '3DSOLID');
+  const hs = await selectObjects(ctx, `Nouveaux objets de « ${r.family.name} » (dessin 2D, solides 3D)`);
   if (!hs.length) return ctx.print('Aucun objet choisi : symbole inchangé.');
   const base = await getPoint(ctx, 'Point de base (point d’insertion du symbole)');
   const entities = toLibUnits(app, r.lib, symbolEntities(app, hs, base));
-  if (!entities.length) return ctx.print('Aucun objet 2D : symbole inchangé.');
-  const lib = await setSymbolEntities(r.lib, r.family, block, entities);
+  const bodies = hs.map((h) => app.doc.get(h)).filter((e): e is Solid3D => e?.type === '3DSOLID');
+  if (!entities.length && !bodies.length) return ctx.print('Aucun objet utilisable : symbole inchangé.');
+  const solids = await captureSolids(app, ctx, bodies, base, r.lib.units ? unitScale(app.sysvars.INSUNITS, r.lib.units) : 1);
+  const lib = await setSymbolEntities(r.lib, r.family, block, entities, solids);
   const fam = lib.families.find((f) => f.id === r.family.id)!;
-  const n = updateCopies(app, lib, fam);
-  ctx.print(`« ${fam.name} » redéfini dans « ${lib.name} » (ancienne version sauvegardée)${n ? ` ; ${n} copie(s) du dessin mise(s) à jour` : ''}.`);
+  const n = entities.length ? updateCopies(app, lib, fam) : 0;
+  const n3 = copiesOf(app, fam).filter((h) => isBiblioSolid(app.doc.get(h))).length;
+  ctx.print(`« ${fam.name} » redéfini dans « ${lib.name} » (ancienne version sauvegardée)${n ? ` ; ${n} copie(s) du dessin mise(s) à jour` : ''}${n3 ? ` ; les pièces 3D déjà posées restent telles quelles (copies indépendantes : BIBLIOREMPLACER pour les refaire)` : ''}.`);
 });
 
 /** Reprend dans la bibliothèque la version du bloc modifiée dans le dessin (MODIFBLOC). Renvoie vrai si fait. */
@@ -789,7 +977,8 @@ export async function takeFromDrawing(app: AppHost, lib: BiblioLibrary, family: 
 const bomCmd = cmd('LIBRARYBOM', 'BIBLIONOMENCLATURE', ['NOMENCLATURESYMBOLES', 'BIBLIOCOMPTER', 'COMPTERSYMBOLES'], 'Nomenclature des symboles posés : quantités par symbole et variante, par onglet ou par bibliothèque ; tableau dans le dessin et/ou fichier CSV', async (ctx, app) => {
   await loadLibraries();
   const isIns = isBlockInsert(app);
-  const pre = app.takePreselection().filter((h) => isIns(app.doc.get(h)!));
+  const counts3d = (e: Entity) => isBiblioSolid(e) && e.biblio!.counted !== false;
+  const pre = app.takePreselection().filter((h) => isIns(app.doc.get(h)!) || counts3d(app.doc.get(h)!));
   const v = await app.ui.form({
     title: 'Nomenclature des symboles',
     intro: pre.length ? `${pre.length} symbole(s) sélectionné(s).` : 'Tous les symboles posés dans le dessin (sélectionnez-en d’abord pour n’en compter qu’une partie).',
@@ -802,10 +991,14 @@ const bomCmd = cmd('LIBRARYBOM', 'BIBLIONOMENCLATURE', ['NOMENCLATURESYMBOLES', 
     ok: 'Compter',
   });
   if (!v) return;
-  const inserts = (pre.length ? pre.map((h) => app.doc.get(h)!) : app.doc.all().filter(isIns)) as Insert[];
+  const chosen = pre.length ? pre.map((h) => app.doc.get(h)!) : app.doc.all();
+  const inserts = chosen.filter(isIns) as Insert[];
+  // pièces 3D : une pose compte une fois, quel que soit son nombre de solides
+  const poses3d = new Map<string, string>();
+  for (const e of chosen) if (counts3d(e)) poses3d.set((e as Solid3D).biblio!.copy, (e as Solid3D).biblio!.block);
   const group = String(v.group) as BomGroup;
-  const rows = buildBom(inserts.map((e) => app.doc.underlays[e.ref]!.name), libraries() ?? [], readTabs(), { group, others: v.others === true });
-  if (!rows.length) return ctx.print(inserts.length ? 'Aucun symbole venu des bibliothèques (cochez « blocs hors bibliothèques » pour compter les autres).' : 'Aucun symbole posé.');
+  const rows = buildBom([...inserts.map((e) => app.doc.underlays[e.ref]!.name), ...poses3d.values()], libraries() ?? [], readTabs(), { group, others: v.others === true });
+  if (!rows.length) return ctx.print(inserts.length || poses3d.size ? 'Aucun symbole venu des bibliothèques (cochez « blocs hors bibliothèques » pour compter les autres).' : 'Aucun symbole posé.');
   const cells = bomCells(rows, group);
   const total = rows.reduce((n, r) => n + r.count, 0);
   for (const r of rows) ctx.print(`  ${r.group ? `${r.group} › ` : ''}${r.name}${r.variant ? ` (${r.variant})` : ''} : ${r.count}`);

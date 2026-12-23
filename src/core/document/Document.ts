@@ -167,7 +167,7 @@ export type Entity =
       breakSize?: number;
     })
   /** `primitive` : primitive d'origine (cotes modifiables dans la palette Propriétés). */
-  | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo })
+  | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo; biblio?: BiblioCopy })
   /**
    * Fond de plan (référence externe) : instance d'une définition `UnderlayDef` du document,
    * placée par point d'insertion, échelle, rotation (radians) et symétrie éventuelle ; `attrs` :
@@ -192,6 +192,35 @@ export interface AttrDef {
 
 /** Opérations du noyau qui créent une primitive 3D paramétrique. */
 export type PrimitiveOp = Extract<KernelOp, { op: 'box' | 'cylinder' | 'cone' | 'sphere' | 'torus' | 'pyramid' }>;
+
+/**
+ * Pièce 3D posée depuis une bibliothèque (copie indépendante, modifiable) : d'où elle vient et
+ * comment elle a été placée. `copy` regroupe les solides d'une même pose ; `matrix` suit les
+ * déplacements (remplacement à la même place) ; `counted` faux quand la pose est déjà comptée
+ * par la copie de bloc 2D du même symbole.
+ */
+export interface BiblioCopy {
+  lib: string;
+  family: string;
+  block: string;
+  copy: string;
+  matrix: Affine;
+  counted?: boolean;
+}
+
+/**
+ * Repère de pièce de bibliothèque après la transformation `m`. `fresh` : copie (COPIER, coller,
+ * réseau) — chaque pose copiée reçoit un nouveau numéro, le même pour tous ses solides.
+ */
+export function placeBiblio(b: BiblioCopy | undefined, m: Affine, fresh?: Map<string, string>): BiblioCopy | undefined {
+  if (!b) return undefined;
+  let copy = b.copy;
+  if (fresh) {
+    copy = fresh.get(b.copy) ?? featureId();
+    fresh.set(b.copy, copy);
+  }
+  return { ...b, matrix: multiply(m, b.matrix), copy };
+}
 
 /**
  * Historique d'une primitive : l'opération qui l'a créée et le placement rigide (déplacements,
