@@ -236,3 +236,22 @@ Xylform CAD renvoie un compte rendu ligne par ligne : numéro de ligne, raison d
 question en attente (avec ses options entre crochets). Corrige seulement la ligne en cause et les
 suivantes, en suivant l'ordre des questions indiqué. Une ligne qui prend une valeur par défaut est
 signalée (« Valeur par défaut … prise ») : ajoute la valeur manquante si ce n'est pas voulu.
+
+### Implanter un logement (électricité, ventilation, chauffage)
+
+Avec le module métier, les pièces se créent avec `LOCAL` (nom et usage : séjour, chambre,
+cuisine, salle de bains, WC, bureau, circulation, cellier, garage). L'outil
+`xylform_implantation` (ou la commande `IMPLANTATION`) donne alors pour chaque pièce son aire, son
+contour, ses ouvertures et la liste des équipements à poser : nombre minimal, hauteur de pose en mm,
+emplacement conseillé et mots à chercher avec `xylform_bibliotheque` (prises, points lumineux,
+commandes, RJ45, TV, sortie 32 A, prises spécialisées, DAAF, bouches VMC, entrées d'air, émetteurs),
+puis les exigences du logement (tableau, DAAF, 3 circuits spécialisés, prises TV et RJ45). Il
+indique aussi ce qui est déjà posé et ce qui manque : rappelez-le après la pose pour contrôler
+(`controle_seul=true` pour ne lister que les manques). Sans pièce dans le dessin,
+`usage="cuisine" surface=9` donne les règles d'un usage. Règles usuelles résumées, à vérifier
+avec les textes en vigueur.
+
+Démarche conseillée : `xylform_implantation`, puis pour chaque équipement `xylform_bibliotheque`
+recherche="…" (les mots cherchés commencent des mots du nom, du type, des variantes ou des
+mots-clés : « pac » ne trouve pas « compact »), puis `INSERERSYMBOLE "Bibliothèque › Nom" H hauteur
+points ""`, et de nouveau `xylform_implantation` pour vérifier.

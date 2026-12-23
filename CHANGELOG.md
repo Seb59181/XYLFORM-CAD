@@ -5,6 +5,39 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.31.0 — 23 décembre 2026
+
+Xylform CAD 1.31.0 : l'assistant IA équipe un plan pièce par pièce en suivant les règles
+d'implantation, et sa recherche dans les bibliothèques se fait par mots entiers.
+
+### Implantation électricité et CVC (module métier)
+
+- **Nouvelle commande `IMPLANTATION`** (alias `REGLESIMPLANTATION`, `CONTROLEIMPLANTATION`) :
+  pour chaque pièce créée avec `LOCAL`, les équipements à poser selon son usage et son aire, avec
+  leur nombre minimal, leur hauteur de pose et leur emplacement conseillé : prises de courant (une
+  par 4 m² dans le séjour, 5 à 7 ; 4 au-dessus du plan de travail en cuisine), points lumineux,
+  commandes, RJ45, TV, sortie cuisson 32 A, prises spécialisées, DAAF, bouches d'extraction VMC
+  (cuisine, salle de bains, WC), entrées d'air (pièces principales), émetteurs ; puis les exigences
+  du logement (tableau, DAAF, 3 circuits spécialisés, prises TV et RJ45).
+- **Contrôle du plan équipé** : les symboles posés (appareils électriques et symboles des
+  bibliothèques, reconnus par leur nom et leurs mots-clés) sont comptés dans chaque pièce, et ce
+  qui manque est listé (option Contrôle pour ne voir que les manques).
+- **Nouvel outil `xylform_implantation`** pour l'assistant IA : le même contenu, avec le contour,
+  le centre et les ouvertures de chaque pièce et les mots à chercher dans la bibliothèque, pour
+  poser les symboles puis contrôler le résultat. Sans pièce dans le dessin, `usage=` et `surface=`
+  donnent les règles d'un usage. La consigne pour l'IA a une partie « Implanter un logement ».
+- Règles usuelles résumées (NF C 15-100, ventilation générale permanente) : à vérifier avec les
+  textes en vigueur.
+
+### Connexion IA et bibliothèques
+
+- **Recherche par mots entiers** dans l'outil `xylform_bibliotheque` : chaque mot cherché doit
+  commencer un mot du nom, du type, des variantes ou des mots-clés (« pac » trouve « PAC » mais
+  plus « Compact »). Accents et casse sont ignorés, et un mot peut couvrir des mots qui se suivent
+  (« 230v » trouve « 230 V »).
+
+---
+
 ## 1.30.0 — 23 décembre 2026
 
 Xylform CAD 1.30.0 : un assistant IA relié par la connexion MCP se sert de vos bibliothèques

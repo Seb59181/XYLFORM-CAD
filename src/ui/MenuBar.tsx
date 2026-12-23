@@ -588,6 +588,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Chemin de câbles', cmd: 'CHEMINCABLE', icon: 'mep-tray' },
       { label: 'Affecter un circuit', cmd: 'CIRCUIT', icon: 'mep-circuit' },
       { label: 'Circuits et contrôle NF C 15-100', cmd: 'CIRCUITS', icon: 'mep-check' },
+      { label: 'Règles et contrôle d’implantation', cmd: 'IMPLANTATION', icon: 'mep-check' },
       { label: 'Schéma unifilaire', cmd: 'UNIFILAIRE', icon: 'mep-singleline' },
       '-',
       { label: 'Maquette 3D', cmd: 'MAQUETTE3D', icon: 'mep-model3d' },

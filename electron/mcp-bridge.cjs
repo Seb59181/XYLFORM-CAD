@@ -27,6 +27,7 @@ const INSTRUCTIONS = [
   'Après chaque script, lis le compte rendu : en cas d’erreur, corrige la ligne en cause et relance seulement la suite.',
   'Vérifie le résultat avec xylform_capture (image) ou xylform_etat (dimensions et volumes), puis exporte avec xylform_exporter (stl ou 3mf ; ifc pour un logiciel BIM).',
   'Pour les symboles et pièces des bibliothèques (CVC, électricité, pièces 3D…), cherche-les avec xylform_bibliotheque puis pose-les par script : INSERERSYMBOLE "Bibliothèque › Nom" puis les points d’insertion.',
+  'Pour équiper un plan (électricité, ventilation, chauffage), appelle xylform_implantation : il donne pour chaque pièce (LOCAL) les équipements à poser, leurs hauteurs et emplacements, et ce qui manque déjà ; pose les symboles trouvés avec xylform_bibliotheque, puis rappelle xylform_implantation pour contrôler.',
   'Les fenêtres des commandes se remplissent sur la ligne du script avec clé=valeur (ex. nom="Coude 45" onglet=CVC), les fichiers avec fichier="C:\\…" ou dossier="C:\\…".',
   'Une suppression (bibliothèque, gabarit…) est toujours confirmée à l’écran par la personne : n’en lance une que si elle te l’a demandée.',
 ].join(' ');
@@ -68,6 +69,22 @@ const TOOLS = [
         onglet: { type: 'string', description: 'Onglet de la palette Bibliothèques à lister (ex. CVC, Électricité, Mes symboles).' },
         bibliotheque: { type: 'string', description: 'Bibliothèque à lister (ou à laquelle limiter la recherche).' },
         limite: { type: 'number', description: 'Nombre maximal de symboles listés (défaut 60, au plus 500).' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'xylform_implantation',
+    title: 'Règles d’implantation',
+    description:
+      'Règles pour équiper un logement pièce par pièce (électricité NF C 15-100, bouches VMC, entrées d’air, émetteurs) et contrôle du plan : sans paramètre, pour chaque pièce du dessin (créée avec LOCAL) son usage, son aire, son contour, ses ouvertures, les équipements à poser (nombre, hauteur de pose en mm, emplacement, mots à chercher dans la bibliothèque) et ce qui manque encore ; usage="cuisine" surface=9 pour les règles d’un usage sans dessin ; controle_seul=true pour ne lister que ce qui manque.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        usage: { type: 'string', description: 'Usage d’une pièce : sejour, chambre, cuisine, sdb, wc, bureau, circulation, cellier, garage, autre (ou son libellé).' },
+        surface: { type: 'number', description: 'Aire de la pièce en m² (avec usage).' },
+        controle_seul: { type: 'boolean', description: 'Ne donne que ce qui manque dans chaque pièce et dans le logement.' },
       },
       additionalProperties: false,
     },

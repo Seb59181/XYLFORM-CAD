@@ -11,6 +11,7 @@ import { buildAiGuide } from '../script/aiGuide';
 import { familyOfInsert, isBiblioSolid } from '../commands/biblio';
 import { libraries, loadLibraries } from '../biblio';
 import { biblioInfo } from './mcpBiblio';
+import { layoutText } from '../commands/mepLayout';
 import { formatReport } from '../script/ScriptRunner';
 
 export interface McpRequest {
@@ -133,6 +134,15 @@ async function dispatch(app: AppHost, req: McpRequest, writer: McpWriter | null)
         onglet: typeof a.onglet === 'string' ? a.onglet : undefined,
         bibliotheque: typeof a.bibliotheque === 'string' ? a.bibliotheque : undefined,
         limite: typeof a.limite === 'number' ? a.limite : undefined,
+      });
+      return text(r.text, !!r.isError);
+    }
+
+    case 'xylform_implantation': {
+      const r = layoutText(app, {
+        usage: typeof a.usage === 'string' ? a.usage : undefined,
+        surface: typeof a.surface === 'number' ? a.surface : undefined,
+        controleSeul: a.controle_seul === true,
       });
       return text(r.text, !!r.isError);
     }

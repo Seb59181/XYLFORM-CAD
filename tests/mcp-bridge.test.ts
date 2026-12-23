@@ -76,7 +76,7 @@ describe('pont MCP', () => {
       expect(old.result.protocolVersion).toBe('2025-06-18');
       const list = await c.call('tools/list');
       const names = list.result.tools.map((t: { name: string }) => t.name);
-      expect(names).toEqual(['xylform_consigne', 'xylform_executer_script', 'xylform_bibliotheque', 'xylform_etat', 'xylform_capture', 'xylform_exporter', 'xylform_annuler']);
+      expect(names).toEqual(['xylform_consigne', 'xylform_executer_script', 'xylform_bibliotheque', 'xylform_implantation', 'xylform_etat', 'xylform_capture', 'xylform_exporter', 'xylform_annuler']);
       for (const t of list.result.tools) expect(t.inputSchema.type).toBe('object');
       const r = await c.call('tools/call', { name: 'xylform_executer_script', arguments: { script: 'BOITE 0,0,0 1,1,1' } });
       expect(r.result.content[0].text).toBe('reçu xylform_executer_script : BOITE 0,0,0 1,1,1');

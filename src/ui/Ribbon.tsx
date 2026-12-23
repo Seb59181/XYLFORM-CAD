@@ -918,6 +918,7 @@ const TABS: Tab[] = [
           { label: 'Affecter un circuit', icon: 'mep-circuit', cmd: 'CIRCUIT', tip: 'Range les appareils choisis sur un circuit (C1, C2…) ou automatiquement (option Auto)' },
           { label: 'Chemin de câbles', icon: 'mep-tray', cmd: 'CHEMINCABLE', tip: 'Chemin de câbles par son axe : largeur, hauteur de pose' },
           { label: 'Unifilaire', icon: 'mep-singleline', cmd: 'UNIFILAIRE', tip: 'Schéma unifilaire du tableau dessiné à partir des circuits' },
+          { label: 'Implantation', icon: 'mep-check', cmd: 'IMPLANTATION', tip: 'Équipements à poser dans chaque pièce (prises, éclairage, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs) avec hauteurs et emplacements, et contrôle du plan équipé (IMPLANTATION)' },
         ],
       },
       {

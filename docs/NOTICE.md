@@ -292,7 +292,9 @@ Les évacuations sont vérifiées par leur capacité à mi-hauteur (Manning-Stri
 `APPAREIL` (prises, points lumineux, interrupteurs, tableau, radiateurs, chauffe-eau, VMC, RJ45, TV),
 `CIRCUIT` (affectation, option Auto), `CIRCUITS` (contrôle NF C 15-100 : sections, calibres,
 nombre de points, différentiels, chutes de tension, équipement des pièces), `UNIFILAIRE` (schéma),
-`CHEMINCABLE`.
+`CHEMINCABLE`. `IMPLANTATION` donne, pour chaque pièce créée avec `LOCAL`, les équipements à poser
+(électricité, bouches VMC, entrées d'air, émetteurs) avec leur hauteur et leur emplacement, et
+contrôle ce qui est posé ; l'assistant IA s'en sert avec l'outil `xylform_implantation`.
 
 #### Chemins de câbles fil et dalle marine
 
@@ -419,7 +421,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 
 <!-- INDEX-DEBUT : généré, ne pas modifier à la main -->
 
-336 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
+337 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
 
 ### Fichier
 
@@ -749,6 +751,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `EMETTEURS` ◆ | `RADIATEURS`, `PLANCHERCHAUFFANT`, `EMETTEUR` | Choix des émetteurs d’après les déperditions : radiateurs à panneaux (type, hauteur, longueur) ou plancher chauffant (pas, longueur de tube, boucles), régime d’eau, débits ; étiquettes des pièces, tableau ou CSV |
 | `FENETRE` ◆ | `FEN` | Fenêtre dans un mur : cliquez sur le mur (côté d’ouverture pour une porte) ; largeur, hauteur, allège et U réglables |
 | `GAINE` ◆ | `GAINES`, `CONDUIT`, `VENTILATION` | Gaine de ventilation 3D (soufflage, reprise, extraction, air neuf, rejet) : ronde ou rectangulaire, hauteur d’axe ; part d’une gaine existante en reprenant son réseau (piquage) |
+| `IMPLANTATION` ◆ | `REGLESIMPLANTATION`, `CONTROLEIMPLANTATION` | Règles d’implantation pièce par pièce (prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs, hauteurs de pose) et contrôle du plan équipé |
 | `LOCAL` ◆ | `PIECEMETIER`, `LOCAUX` | Pièce : clic à l’intérieur d’un espace fermé par des murs → contour, nom, usage, consigne, hauteur, plancher, plafond, ventilation ; étiquette avec l’aire |
 | `MAQUETTE3D` ◆ | `MAQUETTE`, `MODELE3DMETIER` | Volumes 3D des murs (ouvertures soustraites), des tuyaux, des gaines (coudes, réductions et transitions compris) et des chemins de câbles, sur le calque Métier-3D ; relancer la commande les régénère |
 | `METRES` ◆ | `QUANTITATIF` | Métré des objets métier : murs (longueurs, surfaces nettes), menuiseries, pièces, tuyaux par réseau et diamètre, raccords, chemins de câbles, appareils ; tableau ou CSV |
