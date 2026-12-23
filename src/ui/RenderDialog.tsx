@@ -42,7 +42,7 @@ export function suggestLightPlace(box: { min: Vec3; max: Vec3 } | null, kind: Li
   };
 }
 
-function Slider({ value, min, max, step = 1, unit = '%', onChange }: { value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
+export function Slider({ value, min, max, step = 1, unit = '%', onChange }: { value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
   return (
     <div className="rp-slider">
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />

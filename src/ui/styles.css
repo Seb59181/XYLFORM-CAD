@@ -4991,3 +4991,157 @@ code {
 .help-ai-bar { display: flex; align-items: center; gap: 10px; }
 .help-ai-config { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border, #3a4452); border-radius: 6px; }
 .help-ai-note { margin: 0; font-size: 12px; opacity: 0.8; }
+
+/* --- Style de la vue (arêtes, soleil, brouillard) --- */
+.vs-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 6px;
+}
+.vs-tabs button {
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: none;
+}
+.vs-tabs button.on {
+  background: var(--accent-soft);
+}
+.rp-vec.vs-two {
+  grid-template-columns: 1fr 1fr;
+}
+.vs-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vs-inline input[type='number'] {
+  width: 70px;
+}
+.vs-time {
+  font-variant-numeric: tabular-nums;
+}
+.sb-sun {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sb-sun input[type='range'] {
+  width: 110px;
+  height: auto;
+  padding: 0;
+}
+.vp-controls.on-light {
+  color: #3a4552;
+}
+.vp-controls.on-light > span:hover {
+  color: #0b62b8;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* --- Onglets de scènes (haut de la vue 3D) --- */
+.scene-tabs {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  max-width: 60%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scene-tabs > button {
+  padding: 2px 10px;
+  font-size: 12px;
+  border-radius: 4px 4px 0 0;
+  background: rgba(20, 26, 34, 0.72);
+  color: var(--text-dim);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+}
+.scene-tabs > button:hover {
+  color: var(--text);
+}
+.scene-tabs > button.on {
+  color: #fff;
+  background: var(--accent, #2f7fd8);
+}
+.scene-tabs.on-light > button {
+  background: rgba(255, 255, 255, 0.8);
+  color: #3a4552;
+  border-color: rgba(0, 0, 0, 0.12);
+}
+.scene-tabs.on-light > button.on {
+  color: #fff;
+  background: #2f7fd8;
+}
+
+/* --- Éditeur de matériaux --- */
+.mat-editor .me-top {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.mat-editor .me-preview {
+  width: 180px;
+  height: 180px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+}
+.mat-editor .me-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.mat-editor .me-new select {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* --- Lancer de rayons : préréglages, zone --- */
+.rt-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.rt-view.picking {
+  cursor: crosshair;
+}
+.rt-pick {
+  position: absolute;
+  border: 1.5px dashed #4aa3ff;
+  background: rgba(74, 163, 255, 0.12);
+  pointer-events: none;
+  z-index: 2;
+}
+.rt-panel button.on {
+  background: var(--accent-soft);
+}
+
+/* --- Rendu interactif dans la vue --- */
+.live-rt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.live-rt-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.live-rt-badge {
+  position: absolute;
+  left: 50%;
+  top: 34px;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  color: #e6edf3;
+  background: rgba(15, 20, 27, 0.7);
+}

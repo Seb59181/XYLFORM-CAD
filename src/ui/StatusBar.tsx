@@ -12,6 +12,46 @@ import { useHost, useInteraction } from './context';
 import { Icon } from './icons';
 import { duplicateLayout } from '../app/layouts';
 import { exportLayoutsPdf, printLayouts } from '../app/commands/layouts';
+import { sunOf } from '../core/render';
+import { formatMinutes } from '../core/sun';
+
+/**
+ * Curseur de l'heure du soleil réel : les ombres suivent en direct pendant le glissement, le
+ * relâchement enregistre l'heure dans le dessin (une seule étape d'annulation).
+ */
+function SunTime({ app }: { app: AppHost }) {
+  const sun = sunOf(app.doc.renderEnv);
+  const [drag, setDrag] = useState<number | null>(null);
+  const minutes = drag ?? sun.minutes;
+  const commit = (m: number) => {
+    setDrag(null);
+    app.viewport?.previewRender(null);
+    if (m !== sun.minutes) app.doc.setRender({ env: { ...app.doc.renderEnv, sun: { ...sun, minutes: m } } }, 'Heure du soleil');
+  };
+  return (
+    <span className="sb-sun" title={`Soleil réel (${sun.place}, ${sun.date.split('-').reverse().join('/')}) : glissez pour changer l’heure ; clic sur l’heure : réglages (SOLEIL)`}>
+      <Icon name="sun" size={15} />
+      <input
+        type="range"
+        min={0}
+        max={1439}
+        step={5}
+        value={minutes}
+        aria-label="Heure du soleil"
+        onChange={(e) => {
+          const m = Number(e.target.value);
+          setDrag(m);
+          app.viewport?.previewRender({ lights: app.doc.lights, env: { ...app.doc.renderEnv, sun: { ...sun, minutes: m } } });
+        }}
+        onPointerUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
+        onKeyUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
+      />
+      <button className="sb-toggle" onClick={() => app.run('SOLEIL')}>
+        {formatMinutes(minutes)}
+      </button>
+    </span>
+  );
+}
 
 /** Éléments de la barre d'état que l'on peut masquer (menu ☰ « Personnalisation »). */
 export const STATUS_ITEMS: { id: string; label: string }[] = [
@@ -28,6 +68,7 @@ export const STATUS_ITEMS: { id: string; label: string }[] = [
   { id: 'lwt', label: 'Épaisseurs de ligne' },
   { id: 'showConstraints', label: 'Contraintes' },
   { id: 'vports', label: 'Fenêtres de vue' },
+  { id: 'sun', label: 'Heure du soleil (soleil réel)' },
   { id: 'kernel', label: 'État du noyau 3D' },
   { id: 'clean', label: 'Écran épuré' },
 ];
@@ -270,6 +311,7 @@ export function StatusBar() {
         {toggle('lwt', 'EP', 'Afficher les épaisseurs de ligne')}
         {toggle('showConstraints', 'CONTR', 'Afficher les contraintes')}
         {app.doc.constraints.length > 0 && <span className={`sb-dof ${app.constraintStatus.ok ? '' : 'bad'}`}>{app.constraintStatus.ok ? `DDL ${app.constraintStatus.dof}` : 'Conflit'}</span>}
+        {shown('sun') && app.settings.workspace === '3d' && sunOf(app.doc.renderEnv).enabled && <SunTime app={app} />}
         {shown('vports') && (
           <div className="sb-group">
             <button className={`sb-icon ${s.viewports !== '1' ? 'on' : ''}`} title={`Fenêtres de vue : ${LAYOUT_LABEL[s.viewports]} (FENETRES)`} onClick={() => setPop(pop === 'vports' ? null : 'vports')}>

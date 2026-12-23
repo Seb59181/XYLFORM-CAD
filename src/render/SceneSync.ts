@@ -17,6 +17,10 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import type { Vec3 } from '../core/commands/types';
 import type { Entity, LayerDef, TextAlign, TextVAlign, UnderlayDef } from '../core/document/Document';
 import { solidEdges } from './solidEdges';
+import { sketchLineMaterial } from './sketchLines';
+import { hdriTexture } from './hdri';
+import { edgeStyleFor, sketchFaceColor, SKETCH_INK, SKETCH_PAPER, type EdgeStyle } from '../core/edgeStyle';
+import { sunOf } from '../core/render';
 import { inkOnWhite, outlineMaterial, TECH_HIDDEN, TECH_INK, techFaceMaterial } from './technical';
 import { CONSTRAINT_GLYPH, isDimensional } from '../core/constraints/types';
 import { gripsOf, partPosition, partSegment } from '../core/entities/edit';
@@ -24,7 +28,7 @@ import { curvePoints, dimensionGeometry, dimensionLabel, dimensionText, entityBB
 import { fadeColor, underlayEntities, underlayPickData } from '../core/entities/underlay';
 import type { AppHost } from '../app/AppHost';
 import { constraintDisplay } from '../app/commands/constraints';
-import { materialById } from '../core/materials';
+import { materialById, setUserMaterials } from '../core/materials';
 import { boxUVs, reliefPercent, type LightDef, type TextureDef, type TextureMapping } from '../core/render';
 import { heightFromPhoto, libraryTexture, libraryUrl, normalsFromHeight } from '../core/textureLibrary';
 import { dashPolys, patternOf } from '../core/linetypes';
@@ -36,6 +40,9 @@ import type { DocumentChange } from '../core/document/Document';
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
 
 /** Styles à ombres portées : Rendu et Photoréaliste. */
+/** Marque « jamais vu » (matériaux personnels). */
+const NOT_SEEN = {};
+
 export const isRenderStyle = (s: string): boolean => s === 'render' || s === 'photo';
 
 /** Matériau d'un solide texturé sans matériau choisi : surface satinée. */
@@ -234,6 +241,8 @@ export class SceneSync {
   private readonly beforeRender = () => {
     const w = this.vp.container.clientWidth, h = this.vp.container.clientHeight;
     for (const m of this.lineMats.values()) m.resolution.set(w, h);
+    for (const m of this.sketchMats.values()) m.resolution.set(w, h);
+    for (const m of this.profileMats.values()) m.uniforms.uResolution!.value.set(w * this.vp.renderer.getPixelRatio(), h * this.vp.renderer.getPixelRatio());
     const k = this.vp.worldUnitsPerPixel();
     if (this.hiddenMat) {
       // tirets de taille constante à l'écran (6 px, espaces de 4 px)
@@ -275,11 +284,51 @@ export class SceneSync {
         depthWrite: !opts.overlay && !opts.underlay,
       });
       m.toneMapped = false;
+      // arêtes des solides : elles se fondent dans le brouillard comme les faces
+      if (opts.solidEdge) m.fog = true;
       m.resolution.set(this.vp.container.clientWidth, this.vp.container.clientHeight);
       this.lineMats.set(key, m);
     }
     return m;
   }
+
+  private readonly sketchMats = new Map<string, LineMaterial>();
+  private readonly profileMats = new Map<string, THREE.ShaderMaterial>();
+
+  /** Traits d'arêtes avec dépassement / tremblé (style Croquis, réglages ARETES). */
+  private sketchMat(color: string, width: number, es: EdgeStyle, seed: number, opacity = 1): LineMaterial {
+    const key = `${color}|${width}|${es.extension}|${es.jitter}|${seed}|${opacity}`;
+    let m = this.sketchMats.get(key);
+    if (!m) {
+      m = sketchLineMaterial({ color, linewidth: width, extend: es.extension, jitter: es.jitter, seed, opacity });
+      m.resolution.set(this.vp.container.clientWidth, this.vp.container.clientHeight);
+      this.sketchMats.set(key, m);
+    }
+    return m;
+  }
+
+  /** Profils (contour du volume vu) : enveloppe inversée d'une épaisseur en pixels. */
+  private profileMat(color: string, px: number): THREE.ShaderMaterial {
+    const key = `${color}|${px}`;
+    let m = this.profileMats.get(key);
+    if (!m) {
+      m = outlineMaterial();
+      m.uniforms.uThickness!.value = px / 2;
+      (m.uniforms.uColor!.value as THREE.Color).set(color);
+      m.uniforms.uResolution!.value.set(this.vp.container.clientWidth * this.vp.renderer.getPixelRatio(), this.vp.container.clientHeight * this.vp.renderer.getPixelRatio());
+      this.profileMats.set(key, m);
+    }
+    return m;
+  }
+
+  /** Ombres du soleil réel dans les styles sans rendu (Réaliste, Ombré, Croquis). */
+  private liveShadowsWanted(): boolean {
+    const style = this.app.settings.visualStyle;
+    const s = sunOf(this.app.doc.renderEnv);
+    return this.app.settings.workspace === '3d' && s.enabled && s.liveShadows && (style === 'realistic' || style === 'shaded' || style === 'sketch');
+  }
+
+  private liveSeen = false;
 
   private solidMat(color: string, surface: boolean, material?: string, texture?: TextureDef, mapping?: TextureMapping): THREE.Material {
     const style = this.app.settings.visualStyle;
@@ -324,6 +373,16 @@ export class SceneSync {
       }
       if (surface || lib.opacity !== undefined) pm.side = THREE.DoubleSide;
       m = pm;
+      this.meshMats.set(key, m);
+    }
+    if (!m && style === 'sketch') {
+      // Croquis : faces adoucies vers le papier, éclairage doux et mat
+      const sm = CadViewport.solidMaterial(sketchFaceColor(shadeColor(color)));
+      sm.roughness = 0.95;
+      sm.metalness = 0;
+      sm.envMapIntensity = 0.6;
+      if (surface) sm.side = THREE.DoubleSide;
+      m = sm;
       this.meshMats.set(key, m);
     }
     if (!m && style === 'technical') {
@@ -430,21 +489,52 @@ export class SceneSync {
     const style = this.app.settings.visualStyle;
     const on = isRenderStyle(style) && this.app.settings.workspace !== '2d';
     this.vp.setRenderMode(on, on && style === 'photo');
+    this.vp.setStyleBackground(style === 'sketch' && this.app.settings.workspace !== '2d' && !this.app.settings.appearance?.bg3d ? SKETCH_PAPER : null);
+    this.vp.setLiveShadows(this.liveShadowsWanted());
   }
+
+  private matsSeen: unknown = NOT_SEEN;
 
   private syncRenderSetup(): void {
     const doc = this.app.doc;
+    // matériaux personnels du dessin : connus de materialById ; modifiés = matériaux refaits
+    setUserMaterials(doc.renderEnv.materials);
+    if (doc.renderEnv.materials !== this.matsSeen) {
+      const had = this.matsSeen !== NOT_SEEN;
+      this.matsSeen = doc.renderEnv.materials;
+      if (had && this.syncedDoc) queueMicrotask(() => this.rebuild());
+    }
     const key = [doc, doc.lights, doc.renderEnv, this.app.settings.workspace, this.app.settings.visualStyle];
     if (key.length === this.renderKey.length && key.every((k, i) => k === this.renderKey[i])) return;
     this.renderKey = key;
-    this.applyRenderMode();
+    this.vp.setHdri(this.hdriOf(doc.renderEnv));
     this.vp.setRenderSetup(doc.lights, doc.renderEnv);
+    this.applyRenderMode();
     this.drawLightMarkers(doc.lights);
+    // ombres en direct activées ou coupées : les solides doivent porter (ou non) des ombres
+    const live = this.liveShadowsWanted();
+    if (live !== this.liveSeen) {
+      this.liveSeen = live;
+      if (this.syncedDoc) queueMicrotask(() => this.rebuild());
+    }
+  }
+
+  /** Texture du ciel HDR du dessin (null si absent ou illisible). */
+  hdriOf(env: import('../core/render').RenderEnvironment): THREE.Texture | null {
+    const def = env.hdri ? this.app.doc.textures[env.hdri.ref] : undefined;
+    if (!def) return null;
+    try {
+      return hdriTexture(def);
+    } catch (e) {
+      console.warn(e);
+      return null;
+    }
   }
 
   /** Aperçu en direct des réglages de lumière (fenêtre Lumières et ambiance), sans annulation. */
   previewRender(lights: LightDef[], env: import('../core/render').RenderEnvironment): void {
     this.renderKey = [];
+    this.vp.setHdri(this.hdriOf(env));
     this.vp.setRenderSetup(lights, env);
     this.drawLightMarkers(lights);
   }
@@ -519,6 +609,11 @@ export class SceneSync {
     this.renderKey = [];
     for (const m of this.meshMats.values()) m.dispose();
     this.meshMats.clear();
+    for (const m of this.sketchMats.values()) m.dispose();
+    this.sketchMats.clear();
+    for (const m of this.profileMats.values()) m.dispose();
+    this.profileMats.clear();
+    this.liveSeen = this.liveShadowsWanted();
     this.sync();
     this.updateConstraints();
   }
@@ -1283,14 +1378,50 @@ export class SceneSync {
       geo.setAttribute('uv', new THREE.BufferAttribute(boxUVs(d.positions, n.array, e.texture, texDef.width && texDef.height ? texDef.height / texDef.width : 1), 2));
     }
     const mesh = new THREE.Mesh(geo, this.solidMat(color, d.solidCount === 0, e.material, texDef, e.texture));
-    mesh.castShadow = mesh.receiveShadow = isRenderStyle(style);
+    mesh.castShadow = mesh.receiveShadow = isRenderStyle(style) || this.liveSeen;
     mesh.userData.handle = e.handle;
     mesh.userData.closedSolid = d.solidCount > 0; // bouchage des coupes possible
     mesh.visible = style !== 'wireframe';
     g.add(mesh);
     g.userData.mesh = mesh;
     g.userData.solid = true; // concerné par l'analyse de coupe
-    if (style !== 'shaded' && !isRenderStyle(style)) {
+    const es = edgeStyleFor(style, this.app.settings.edgeStyles);
+    if (es) {
+      if (es.show || es.back) {
+        const segs = solidEdges(d);
+        if (segs.length) {
+          const eg = new LineSegmentsGeometry();
+          eg.setPositions(segs);
+          const ink = style === 'sketch' ? SKETCH_INK : '#141414';
+          const edgeColor = es.color === 'ink' ? ink : es.color === 'object' ? color : darken(color);
+          const w = Math.max(es.width, this.app.settings.lwt ? width : 0);
+          if (es.show) {
+            const plain = es.extension === 0 && es.jitter === 0;
+            g.add(new LineSegments2(eg, plain ? this.lineMat(edgeColor, w, { solidEdge: true }) : this.sketchMat(edgeColor, w, es, 0)));
+            if (es.double && !plain) {
+              const second = new LineSegments2(eg, this.sketchMat(edgeColor, Math.max(0.75, w * 0.7), es, 1, 0.55));
+              second.userData.sharedGeometry = true;
+              g.add(second);
+            }
+          }
+          if (es.back) {
+            const hidden = new LineSegments2(eg, this.hiddenEdgeMat());
+            hidden.computeLineDistances();
+            hidden.renderOrder = 3;
+            if (es.show) hidden.userData.sharedGeometry = true;
+            g.add(hidden);
+          }
+        }
+      }
+      if (es.profile > 0 && d.solidCount > 0) {
+        const ink = style === 'sketch' ? SKETCH_INK : es.color === 'object' ? color : darken(color);
+        const hull = new THREE.Mesh(geo, this.profileMat(ink, es.profile));
+        hull.userData.outline = true;
+        hull.userData.sharedGeometry = true;
+        hull.raycast = () => undefined;
+        g.add(hull);
+      }
+    } else if (style !== 'shaded' && !isRenderStyle(style)) {
       const segs = solidEdges(d);
       if (segs.length) {
         const eg = new LineSegmentsGeometry();

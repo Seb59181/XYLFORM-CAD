@@ -5,7 +5,9 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Interaction } from '../app/Interaction';
-import { restoreNamedView, saveNamedView, STYLE_LABEL, VIEW_LABEL } from '../app/commands/utility';
+import { SKETCH_PAPER } from '../core/edgeStyle';
+import { stopLiveRaytrace } from '../app/commands/render';
+import { restoreNamedView, saveNamedView, STYLE_LABEL, transitionToNamedView, VIEW_LABEL } from '../app/commands/utility';
 import { openDroppedFile } from '../app/commands/files';
 import { requestPlacement } from '../app/commands/biblio';
 import { BIBLIO_DRAG, defaultSettings, resolveFavorite, type BiblioDrag } from '../app/biblio';
@@ -16,7 +18,7 @@ import { CadViewport, type StandardView } from '../render/CadViewport';
 import { SceneSync } from '../render/SceneSync';
 import { drawingUnit } from '../app/printCheck';
 import { MM_PER_UNIT, type LengthUnit } from '../io/exporters/PrintPreparation';
-import type { ViewportLayout, VisualStyle } from '../app/AppHost';
+import type { RaytraceSettings, ViewportLayout, VisualStyle } from '../app/AppHost';
 import { AuxViewport } from './AuxViewport';
 import { CommandLine, PromptText } from './CommandLine';
 import { InteractionContext, useApp, useHost, useInteraction } from './context';
@@ -73,6 +75,28 @@ export function Viewport() {
     };
     detectRef.current = detectView;
     vp.controls.addEventListener('end', detectView);
+    /** Lancer de rayons sur la vue (fenêtre RAYONS et rendu interactif). */
+    const makeTracer = async (settings: RaytraceSettings) => {
+      const { RayTracer } = await import('../render/RayTracer');
+      const { materialById } = await import('../core/materials');
+      return new RayTracer(
+        {
+          vp,
+          lights: app.doc.lights,
+          env: app.doc.renderEnv,
+          materialOf: (h) => {
+            const e = app.doc.get(h);
+            return e && 'material' in e ? materialById(e.material as string | undefined) : undefined;
+          },
+          screenColor: '#212830',
+          hdri: scene.hdriOf(app.doc.renderEnv),
+          mmPerUnit: MM_PER_UNIT[drawingUnit(app.sysvars.INSUNITS) as LengthUnit] ?? 1,
+        },
+        settings,
+      );
+    };
+    let live: import('../render/LiveRaytrace').LiveRaytrace | null = null;
+    let offLiveDoc: (() => void) | null = null;
     app.viewport = {
       zoomExtents: () => vp.zoomExtents(),
       zoomWindow: (a, b) => vp.zoomWindow(v3(a), v3(b)),
@@ -118,23 +142,18 @@ export function Viewport() {
       screenshot: () => vp.screenshot(),
       thumbnail: (w, h) => vp.thumbnail(w, h),
       renderImage: (w, h, bg, ss) => vp.renderImage(w, h, bg, ss),
-      raytrace: async (settings) => {
-        const { RayTracer } = await import('../render/RayTracer');
-        const { materialById } = await import('../core/materials');
-        return new RayTracer(
-          {
-            vp,
-            lights: app.doc.lights,
-            env: app.doc.renderEnv,
-            materialOf: (h) => {
-              const e = app.doc.get(h);
-              return e && 'material' in e ? materialById(e.material as string | undefined) : undefined;
-            },
-            screenColor: '#212830',
-            mmPerUnit: MM_PER_UNIT[drawingUnit(app.sysvars.INSUNITS) as LengthUnit] ?? 1,
-          },
-          settings,
-        );
+      raytrace: (settings) => makeTracer(settings),
+      liveRaytrace: (settings) => {
+        live?.dispose();
+        live = null;
+        offLiveDoc?.();
+        offLiveDoc = null;
+        if (!settings) return;
+        void import('../render/LiveRaytrace').then(({ LiveRaytrace }) => {
+          live?.dispose();
+          live = new LiveRaytrace(vp, (w, h) => makeTracer({ ...settings, width: w, height: h, maxSamples: settings.maxSamples || 512 }));
+          offLiveDoc = app.on('doc', () => live?.scheduleRebuild());
+        });
       },
       previewRender: (setup) => (setup ? scene.previewRender(setup.lights, setup.env) : scene.rebuild()),
       viewSize: () => vp.viewSize,
@@ -153,7 +172,7 @@ export function Viewport() {
         vp.setViewState(v);
         detectView();
       },
-      transitionTo: (v, ms) => vp.transitionTo(v, ms).then(detectView),
+      transitionTo: (v, ms, onStep) => vp.transitionTo(v, ms, onStep).then(detectView),
       container: vp.container,
       canvas: vp.canvas,
       renderFrame: () => vp.renderFrame(),
@@ -190,6 +209,8 @@ export function Viewport() {
       vp.grid.visible = app.settings.grid;
       applyLook();
       vp.requestRender();
+      // rendu interactif : arrêté si l'on quitte le style Photoréaliste ou l'espace 3D
+      if (live && (app.settings.visualStyle !== 'photo' || app.settings.workspace !== '3d')) stopLiveRaytrace(app);
     });
     vp.renderer.domElement.style.cursor = 'none';
     vp.renderer.domElement.tabIndex = -1;
@@ -202,6 +223,8 @@ export function Viewport() {
     vp.frameBox(new THREE.Box3(new THREE.Vector3(-20, -20, 0), new THREE.Vector3(180, 120, 0)), 1);
     return () => {
       offSettings();
+      live?.dispose();
+      offLiveDoc?.();
       vp.controls.removeEventListener('end', detectView);
       it.dispose();
       scene.dispose();
@@ -247,6 +270,7 @@ export function Viewport() {
       <div className={`viewport ${drag ? 'drop' : ''} ${aux.length ? 'active-pane' : ''}`} ref={ref} style={{ gridArea: 'main' }}>
         {ready && <Overlay />}
         {ready && <ViewportControls viewName={viewName} />}
+        {ready && ws === '3d' && <SceneTabs />}
         {vpObj && ws === '3d' && <NavCube vp={vpObj} onViewChanged={() => detectRef.current()} />}
         {ready && <NavBar />}
         {ready && <DynamicInput />}
@@ -310,11 +334,26 @@ function Marker({ kind, x, y }: { kind: SnapKind; x: number; y: number }) {
   }
 }
 
+/** Fond effectif de la vue (apparence choisie, blanc du style Technique, papier du Croquis). */
+function viewBackground(app: ReturnType<typeof useApp>): string {
+  const a = app.settings.appearance;
+  const ws = app.settings.workspace;
+  const st = app.settings.visualStyle;
+  return (ws === '2d' ? a.bg2d : a.bg3d) || (st === 'technical' ? '#ffffff' : st === 'sketch' && ws === '3d' ? SKETCH_PAPER : '#212830');
+}
+
+/** Fond clair : textes de la vue en sombre. */
+function lightBackground(app: ReturnType<typeof useApp>): boolean {
+  const env = app.doc.renderEnv;
+  if (app.settings.workspace === '3d' && app.settings.visualStyle === 'photo' && env.background === 'environment' && env.environment !== 'night') return true;
+  const c = new THREE.Color(viewBackground(app));
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45;
+}
+
 /** Réticule selon PERSONNALISER › Apparence : couleur (auto = contraste avec le fond), longueur, cible. */
 function crosshairLook(app: ReturnType<typeof useApp>): { color: string; arm: number; pb: number } {
   const a = app.settings.appearance;
-  const bg = (app.settings.workspace === '2d' ? a.bg2d : a.bg3d) || (app.settings.visualStyle === 'technical' ? '#ffffff' : '#212830');
-  const c = new THREE.Color(bg);
+  const c = new THREE.Color(viewBackground(app));
   const light = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45;
   const size = Math.max(2, Math.min(100, a.crosshairSize || 100));
   return { color: a.crosshairColor || (light ? '#1c2530' : '#e6edf3'), arm: size >= 100 ? 4000 : size * 20, pb: Math.max(2, Math.min(15, a.pickbox || 5)) };
@@ -438,6 +477,60 @@ function DynamicInput() {
   );
 }
 
+/**
+ * Onglets de scènes en haut de la vue 3D : un clic rappelle la scène avec une transition animée
+ * (caméra, style, calques, coupe, heure du soleil et brouillard) ; clic droit : mettre à jour,
+ * renommer, supprimer ; « + » enregistre la vue courante comme nouvelle scène.
+ */
+function SceneTabs() {
+  const app = useHost(['settings', 'doc']);
+  const [current, setCurrent] = useState<string | null>(null);
+  const views = app.doc.namedViews;
+  if (app.settings.sceneTabs === false || !views.length) return null;
+  const go = (name: string) => {
+    setCurrent(name);
+    void transitionToNamedView(app, name, 1100);
+  };
+  const add = () => {
+    let i = views.length + 1;
+    while (app.doc.namedView(`Scène ${i}`)) i++;
+    void app.ui.prompt('Nouvelle scène', `Scène ${i}`, 'Nom de la scène').then((n) => {
+      if (n && saveNamedView(app, n)) setCurrent(n.trim());
+    });
+  };
+  const menu = (e: React.MouseEvent, name: string) => {
+    e.preventDefault();
+    app.ui.contextMenu(e.clientX, e.clientY, [
+      { label: 'Mettre à jour avec la vue actuelle', action: () => saveNamedView(app, name) && app.ui.toast(`Scène « ${name} » mise à jour.`) },
+      {
+        label: 'Renommer…',
+        action: () =>
+          void app.ui.prompt('Renommer la scène', name, 'Nom').then((n) => {
+            const v = app.doc.namedView(name);
+            if (!n || !v || n.trim() === name) return;
+            app.doc.deleteNamedView(name);
+            app.doc.putNamedView({ ...v, name: n.trim() });
+          }),
+      },
+      { label: 'Supprimer', action: () => app.doc.deleteNamedView(name) },
+      { separator: true, label: '' },
+      { label: 'Masquer les onglets de scènes', action: () => app.set('sceneTabs', false) },
+    ]);
+  };
+  return (
+    <div className={`scene-tabs ${lightBackground(app) ? 'on-light' : ''}`} onMouseDown={(e) => e.stopPropagation()}>
+      {views.map((v) => (
+        <button key={v.name} className={v.name === current ? 'on' : ''} onClick={() => go(v.name)} onContextMenu={(e) => menu(e, v.name)} title="Clic : aller à la scène (transition animée) — clic droit : mettre à jour, renommer, supprimer">
+          {v.name}
+        </button>
+      ))}
+      <button className="scene-add" onClick={add} title="Nouvelle scène : enregistre la vue, le style, les calques, la coupe, le soleil et le brouillard">
+        +
+      </button>
+    </div>
+  );
+}
+
 function ViewportControls({ viewName }: { viewName: string }) {
   const app = useHost(['settings', 'doc']);
   const [menu, setMenu] = useState<null | 'main' | 'view' | 'style'>(null);
@@ -466,7 +559,7 @@ function ViewportControls({ viewName }: { viewName: string }) {
   );
   if (app.settings.workspace === '2d')
     return (
-      <div className="vp-controls" onMouseDown={(e) => e.stopPropagation()}>
+      <div className={`vp-controls ${lightBackground(app) ? 'on-light' : ''}`} onMouseDown={(e) => e.stopPropagation()}>
         <span onClick={() => setMenu(menu === 'main' ? null : 'main')}>[−]</span>
         <span title="Espace 2D : vue de dessus, sans orbite" onClick={() => setMenu(menu === 'main' ? null : 'main')}>
           [Plan 2D]
@@ -482,7 +575,7 @@ function ViewportControls({ viewName }: { viewName: string }) {
       </div>
     );
   return (
-    <div className="vp-controls" onMouseDown={(e) => e.stopPropagation()}>
+    <div className={`vp-controls ${lightBackground(app) ? 'on-light' : ''}`} onMouseDown={(e) => e.stopPropagation()}>
       <span onClick={() => setMenu(menu === 'main' ? null : 'main')}>[−]</span>
       <span onClick={() => setMenu(menu === 'view' ? null : 'view')}>[{viewName}]</span>
       <span onClick={() => setMenu(menu === 'style' ? null : 'style')}>[{STYLE_LABEL[app.settings.visualStyle]}]</span>
@@ -492,6 +585,7 @@ function ViewportControls({ viewName }: { viewName: string }) {
           {item('Perspective', () => app.set('projection', 'perspective'), app.settings.projection === 'perspective')}
           {item('Parallèle', () => app.set('projection', 'orthographic'), app.settings.projection === 'orthographic')}
           {item('Grille', () => app.toggle('grid'), app.settings.grid)}
+          {item('Onglets de scènes', () => app.set('sceneTabs', app.settings.sceneTabs === false), app.settings.sceneTabs !== false)}
           {item('Passer en 2D', () => app.set('workspace', '2d'))}
         </div>
       )}

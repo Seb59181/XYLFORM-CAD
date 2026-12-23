@@ -146,7 +146,7 @@ export const MENUS: MenuDef[] = [
       {
         label: 'Styles visuels',
         only3d: true,
-        children: [style('realistic', 'Réaliste'), style('shaded', 'Ombré'), style('wireframe', 'Filaire'), style('xray', 'Rayons X'), style('technical', 'Technique'), style('photo', 'Photoréaliste')],
+        children: [style('realistic', 'Réaliste'), style('shaded', 'Ombré'), style('wireframe', 'Filaire'), style('xray', 'Rayons X'), style('technical', 'Technique'), style('sketch', 'Croquis'), style('photo', 'Photoréaliste')],
       },
       {
         label: 'Rendu',

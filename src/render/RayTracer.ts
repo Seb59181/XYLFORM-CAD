@@ -13,14 +13,22 @@
  * choix, profondeur de champ, verre d'épaisseur réelle (vitrages), métaux sans reflets parasites.
  */
 import * as THREE from 'three';
+import { sunDirection, sunTint, type SunSettings } from '../core/sun';
 import { GradientEquirectTexture, PhysicalCamera, PhysicalSpotLight, WebGLPathTracer } from 'three-gpu-pathtracer';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { RenderMaterial } from '../core/materials';
-import { pointIntensity, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
+import { pointIntensity, sunOf, type EnvironmentKind, type LightDef, type RenderEnvironment } from '../core/render';
 import type { RaytraceBackground, RaytraceFloor, RaytraceJob, RaytraceSettings, RaytraceStatus, RaytraceToneMapping } from '../app/AppHost';
 import { environmentScene, type CadViewport } from './CadViewport';
 import { GuidedDenoiser } from './GuidedDenoiser';
 import { plateThickness, tilesFor } from './raytraceMath';
+import { hdriRotation } from './hdri';
+
+/** Direction vers le soleil réel (au-dessus de l'horizon). */
+function sunVector(s: SunSettings): THREE.Vector3 {
+  const { dir } = sunDirection(s);
+  return new THREE.Vector3(dir.x, dir.y, Math.max(dir.z, 0.02)).normalize();
+}
 
 const TONE_MAPPINGS: Record<RaytraceToneMapping, THREE.ToneMapping> = {
   agx: THREE.AgXToneMapping,
@@ -135,6 +143,8 @@ export interface RayTracerSource {
   screenColor: string;
   /** Millimètres par unité du dessin (profondeur de champ à l'échelle réelle) ; défaut 1. */
   mmPerUnit?: number;
+  /** Ciel en image HDR du dessin (éclairage et fond), à la place de l'ambiance intégrée. */
+  hdri?: THREE.Texture | null;
 }
 
 /**
@@ -179,7 +189,10 @@ export class RayTracer implements RaytraceJob {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.applyTone();
     this.renderer.setClearColor(0x000000, 0);
-    this.camera = this.snapshotCamera(W / H);
+    const reg = settings.region;
+    this.camera = this.snapshotCamera(reg ? reg.fullW / reg.fullH : W / H);
+    // zone : la caméra garde le cadrage de l'image entière, seul le rectangle demandé est calculé
+    if (reg) this.camera.setViewOffset(reg.fullW, reg.fullH, reg.x, reg.y, reg.w, reg.h);
     this.tracer = new WebGLPathTracer(this.renderer);
     this.tracer.renderDelay = 0;
     this.tracer.minSamples = 1;
@@ -276,6 +289,38 @@ export class RayTracer implements RaytraceJob {
       this.loop();
     } else if (this.status === 'done' || this.status === 'paused') this.present();
     this.onUpdate?.();
+  }
+
+  /**
+   * Rendu interactif : la caméra de la vue a bougé. L'accumulation repart de zéro (image
+   * grossière pendant le mouvement, qui s'affine dès que la vue s'arrête).
+   */
+  syncCamera(aspect = this.canvas.width / this.canvas.height): void {
+    if (this.status === 'building' || this.status === 'error' || this.disposed) return;
+    const c = this.snapshotCamera(aspect);
+    this.camera.copy(c as never, false);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+    this.applyFocus();
+    this.tracer.updateCamera();
+    this.denoiser?.renderGuides(this.scene, this.camera);
+    this.denoisedAt = -1;
+    this.elapsed = 0;
+    if (this.status === 'done' || this.status === 'paused') {
+      this.paused = false;
+      this.status = 'running';
+      this.lastTick = performance.now();
+      this.loop();
+    }
+  }
+
+  /** Rendu interactif : image grossière tant que la vue bouge (plus fluide). */
+  setInteractive(on: boolean): void {
+    this.tracer.dynamicLowRes = on;
+    this.tracer.lowResScale = 0.25;
+    this.tracer.renderDelay = on ? 60 : 0;
+    this.tracer.minSamples = on ? 3 : 1;
+    if (on) this.tracer.tiles.set(1, 1);
   }
 
   /** Image PNG (taille réelle), après la dernière passe. */
@@ -505,14 +550,12 @@ export class RayTracer implements RaytraceJob {
       }
     }
     if (env.defaultLights || !on.length) {
-      // même soleil que la vue Photoréaliste : à ~70° de la caméra, 55° de hauteur
-      const vp = this.src.vp;
-      const off = this.camera.position.clone().sub(vp.controls.target);
-      const az = Math.hypot(off.x, off.y) > 1e-9 ? Math.atan2(off.y, off.x) : -Math.PI / 2;
-      const sa = az - (70 * Math.PI) / 180, el = (55 * Math.PI) / 180;
-      const dir = new THREE.Vector3(Math.cos(el) * Math.cos(sa), Math.cos(el) * Math.sin(sa), Math.sin(el));
-      const color = env.environment === 'workshop' ? 0xffd2a1 : env.environment === 'night' ? 0x9db4ff : 0xfff4e6;
-      sun(dir, env.environment === 'night' ? 0.35 : 2.6, color);
+      // même soleil que la vue : soleil réel (lieu, date, heure) ou fixe à ~70° de la caméra
+      const real = sunOf(env);
+      const dir = real.enabled ? sunVector(real) : this.src.vp.sunDir();
+      const tint = real.enabled ? sunTint(sunDirection(real).elevation) : { color: '#ffffff', strength: 1 };
+      const color = new THREE.Color(env.environment === 'workshop' ? 0xffd2a1 : env.environment === 'night' ? 0x9db4ff : 0xfff4e6).multiply(new THREE.Color(tint.color));
+      if (tint.strength > 0) sun(dir, (env.environment === 'night' ? 0.35 : 2.6) * tint.strength, color);
     }
   }
 
@@ -520,15 +563,31 @@ export class RayTracer implements RaytraceJob {
   private applyEnvironment(env: RenderEnvironment, background: RaytraceBackground): void {
     const scene = this.scene;
     // ciel physique : ambiance extérieure, ou fond « ciel » demandé (soleil haut dans le ciel requis)
-    const skyLit = (env.environment === 'outdoor' || background === 'sky') && !!this.sunDir && this.sunDir.z > 0.02;
-    const cube = environmentCube(this.renderer, skyLit ? 'outdoor' : env.environment, skyLit ? this.sunDir! : undefined);
-    this.disposers.push(cube.dispose);
+    const hdri = this.src.hdri;
+    if (hdri && (background === 'environment' || background === 'sky' || background === 'transparent' || background === 'white' || background === 'screen' || background === 'studio')) {
+      // ciel HDR importé : il éclaire la scène ; il sert de fond si « Environnement » ou « Ciel » est choisi
+      scene.environment = hdri;
+      scene.environmentIntensity = ((env.hdri?.intensity ?? 100) / 100) * (env.envIntensity / 100);
+      hdriRotation(env.hdri?.rotation ?? 0, scene.environmentRotation);
+      hdriRotation(env.hdri?.rotation ?? 0, scene.backgroundRotation);
+      if (background === 'environment' || background === 'sky') {
+        scene.background = hdri;
+        scene.backgroundBlurriness = 0;
+        scene.backgroundIntensity = Math.max(0.05, scene.environmentIntensity);
+        return;
+      }
+    }
+    const skyLit = !hdri && (env.environment === 'outdoor' || background === 'sky') && !!this.sunDir && this.sunDir.z > 0.02;
+    const cube = hdri ? null : environmentCube(this.renderer, skyLit ? 'outdoor' : env.environment, skyLit ? this.sunDir! : undefined);
+    if (cube) this.disposers.push(cube.dispose);
     const base = skyLit ? 1 : env.environment === 'night' ? 0.12 : env.environment === 'outdoor' ? 0.8 : 1;
-    scene.environment = cube.texture;
-    scene.environmentIntensity = (base * env.envIntensity) / 100;
-    scene.environmentRotation.set(Math.PI / 2, 0, 0);
+    if (cube) {
+      scene.environment = cube.texture;
+      scene.environmentIntensity = (base * env.envIntensity) / 100;
+      scene.environmentRotation.set(Math.PI / 2, 0, 0);
+    }
     scene.backgroundRotation.set(Math.PI / 2, 0, 0);
-    if (background === 'environment' || background === 'sky') {
+    if (cube && (background === 'environment' || background === 'sky')) {
       scene.background = cube.texture;
       // ciel net (on voit les nuances de l'horizon), ambiance de studio floutée
       scene.backgroundBlurriness = skyLit ? 0 : 0.35;

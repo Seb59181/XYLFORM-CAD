@@ -10,12 +10,14 @@
  */
 import type { CommandContext, CommandDefinition, Vec3 } from '../../core/commands';
 import type { Entity } from '../../core/document/Document';
-import { MATERIALS } from '../../core/materials';
+import { materialById, MATERIALS } from '../../core/materials';
 import { defaultLight, LIGHT_PRESETS, newTextureId, reliefPercent, sanitizeLight, type LightKind, type TextureMapping } from '../../core/render';
 import { libraryTexture, libraryUrl, type LibraryTexture } from '../../core/textureLibrary';
 import { baseName, saveFile } from '../../io/fileAccess';
 import type { AppHost, RaytraceSettings } from '../AppHost';
-import { cmd, fmt, getAngle, getDistance, getKeyword, getPoint, isBody, kw, selectObjects } from './helpers';
+import { cmd, fmt, getAngle, getDistance, getKeyword, getNumber, getPoint, getString, isBody, kw, selectObjects } from './helpers';
+import { formatMinutes, parseMinutes, sanitizeSun, SUN_PLACES, sunDirection } from '../../core/sun';
+import { fogOf, sanitizeFog, sunOf } from '../../core/render';
 
 type Solid = Extract<Entity, { type: '3DSOLID' }>;
 
@@ -53,7 +55,7 @@ const material = cmd('MATERIAL', 'MATERIAU', ['MATERIAUX', 'MAT'], 'Attribue un 
         label: 'Matériau',
         type: 'select',
         value: first.material ?? '',
-        options: [{ value: '', label: 'Aucun (couleur seule)' }, ...MATERIALS.map((m) => ({ value: m.id, label: `${m.group} — ${m.label}` }))],
+        options: [{ value: '', label: 'Aucun (couleur seule)' }, ...[...(app.doc.renderEnv.materials ?? []), ...MATERIALS].map((m) => ({ value: m.id, label: `${m.group} — ${m.label}` }))],
       },
       { key: 'render', label: 'Passer au style Rendu (ombres)', type: 'checkbox', value: app.settings.visualStyle !== 'render' },
     ],
@@ -63,7 +65,7 @@ const material = cmd('MATERIAL', 'MATERIAU', ['MATERIAUX', 'MAT'], 'Attribue un 
   const id = String(v.material) || undefined;
   app.doc.transaction('Matériau', () => hs.forEach((h) => app.doc.replaceEntity(h, { material: id })));
   if (v.render) app.set('visualStyle', 'render');
-  ctx.print(`${hs.length} solide(s) : ${MATERIALS.find((m) => m.id === id)?.label ?? 'sans matériau'}.`);
+  ctx.print(`${hs.length} solide(s) : ${materialById(id)?.label ?? 'sans matériau'}.`);
 });
 
 const SIZES: Record<string, [number, number] | null> = {
@@ -419,4 +421,183 @@ const raytrace = cmd('RAYTRACE', 'RAYONS', ['LANCERRAYONS', 'RENDUPHOTO', 'RENDU
   await openRaytrace(ctx, app);
 });
 
-export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace];
+
+/**
+ * CIELHDR : ciel en image HDR (.hdr, .exr) importée — éclairage et reflets réalistes d'un lieu
+ * réel, et fond de l'image. Rotation et intensité réglables ; retirer revient à l'ambiance choisie.
+ */
+const hdriCmd = cmd('HDRI', 'CIELHDR', ['HDR', 'CIELIMAGE', 'ENVIRONNEMENTHDR'], 'Ciel en image HDR (.hdr, .exr) : éclairage, reflets et fond du rendu réaliste', async (ctx, app) => {
+  const cur = app.doc.renderEnv.hdri;
+  const k = cur
+    ? await getKeyword(ctx, `Ciel HDR « ${app.doc.textures[cur.ref]?.name ?? '?'} » (rotation ${cur.rotation}°, intensité ${cur.intensity} %)`, [kw('Load', 'Charger', 'C'), kw('Rotate', 'Rotation', 'R'), kw('Intensity', 'Intensité', 'I'), kw('Remove', 'Retirer', 'RE')], 'Rotate')
+    : 'Load';
+  if (k === 'Remove') {
+    app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: undefined } }, 'Ciel HDR');
+    return ctx.print('Ciel HDR retiré : l’ambiance choisie dans LUMIERES éclaire de nouveau la scène.');
+  }
+  if (k === 'Rotate' && cur) {
+    const a = await getNumber(ctx, 'Rotation du ciel autour de la verticale (°)', { defaultValue: cur.rotation, allowNegative: true });
+    if (typeof a === 'number') app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: { ...cur, rotation: ((a % 360) + 360) % 360 } } }, 'Ciel HDR');
+    return;
+  }
+  if (k === 'Intensity' && cur) {
+    const a = await getNumber(ctx, 'Intensité (%)', { defaultValue: cur.intensity });
+    if (typeof a === 'number') app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: { ...cur, intensity: Math.max(0, Math.min(1000, a)) } } }, 'Ciel HDR');
+    return;
+  }
+  const { HDRI_ACCEPT, hdriMime, hdriTexture } = await import('../../render/hdri');
+  const file = await app.ui.openFile(HDRI_ACCEPT);
+  if (!file) return;
+  const mime = hdriMime(file.name);
+  if (!mime) return ctx.print('Choisissez une image HDR (.hdr ou .exr).');
+  const data = new Uint8Array(await file.arrayBuffer());
+  let width = 0, height = 0;
+  try {
+    const t = hdriTexture({ id: 'test', name: file.name, mime, data });
+    width = t.image.width;
+    height = t.image.height;
+  } catch {
+    return ctx.print(`« ${file.name} » n’est pas une image HDR lisible.`);
+  }
+  const id = newTextureId(app.doc.textures);
+  app.doc.transaction('Ciel HDR', () => {
+    app.doc.addTexture({ id, name: file.name, mime, data, width, height }, 'Ciel HDR');
+    app.doc.setRender({ env: { ...app.doc.renderEnv, hdri: { ref: id, rotation: cur?.rotation ?? 0, intensity: cur?.intensity ?? 100 }, background: 'environment' } }, 'Ciel HDR');
+  });
+  ensureRenderStyle(app, ctx);
+  ctx.print(`Ciel HDR « ${file.name} » (${width} × ${height}) : il éclaire la scène en Photoréaliste et dans le lancer de rayons. CIELHDR pour le tourner ou le retirer.`);
+});
+
+/** Rendu interactif en cours (style à rétablir à l'arrêt). */
+let live: { style: AppHost['settings']['visualStyle']; app: AppHost } | null = null;
+
+/** Rendu interactif dans la vue actif ? (bouton du ruban) */
+export function liveRaytraceOn(app: AppHost): boolean {
+  return !!live && live.app === app;
+}
+
+/** Arrête le rendu interactif (rétablit le style visuel d'avant). */
+export function stopLiveRaytrace(app: AppHost): void {
+  if (!live || live.app !== app) return;
+  const prev = live.style;
+  live = null;
+  app.viewport?.liveRaytrace?.(null);
+  if (app.settings.visualStyle === 'photo' && prev !== 'photo') app.set('visualStyle', prev);
+  app.emit('settings');
+}
+
+/**
+ * RAYONSDIRECT : rendu par lancer de rayons directement dans la vue, qui s'affine quand la vue
+ * s'arrête ; on continue à tourner autour du modèle et à le modifier. Relancer la commande l'arrête.
+ */
+const liveRaytrace = cmd('LIVERAYTRACE', 'RAYONSDIRECT', ['RENDUDIRECT', 'RENDUINTERACTIF', 'RENDUVUE'], 'Rendu interactif par lancer de rayons dans la vue (relancer pour arrêter)', async (ctx, app) => {
+  if (liveRaytraceOn(app)) {
+    stopLiveRaytrace(app);
+    return ctx.print('Rendu interactif arrêté.');
+  }
+  const vp = app.viewport;
+  if (!vp?.liveRaytrace) return ctx.print('Le rendu interactif demande une vue 3D.');
+  if (app.settings.workspace !== '3d') return ctx.print('Le rendu se fait dans l’espace 3D (bouton 3D de la barre de titre).');
+  if (!app.doc.all().some((e) => e.type === '3DSOLID' && app.doc.isVisible(e))) return ctx.print('Aucun solide visible à rendre.');
+  live = { style: app.settings.visualStyle, app };
+  // les matériaux et textures de la vue Photoréaliste servent de base au lancer de rayons
+  if (app.settings.visualStyle !== 'photo') app.set('visualStyle', 'photo');
+  await new Promise((r) => setTimeout(r, 80));
+  const sky = !!app.doc.renderEnv.hdri || app.doc.renderEnv.environment === 'outdoor';
+  vp.liveRaytrace(raytraceDefaults(app, { maxSamples: 512, ...(sky ? { background: 'sky' as const } : {}) }));
+  app.emit('settings');
+  ctx.print('Rendu interactif : tournez autour du modèle, l’image s’affine à l’arrêt. RAYONSDIRECT de nouveau pour arrêter.');
+});
+
+/** EDITMATIERE : matériaux personnels du dessin (aperçu sur sphère), appliqués aux solides choisis. */
+const materialEditor = cmd('MATEDIT', 'EDITMATIERE', ['EDITEURMATERIAUX', 'MATPERSO', 'NOUVEAUMATERIAU'], 'Éditeur de matériaux : couleur, rugosité, métal, vernis, verre, matière lumineuse, avec aperçu', async (ctx, app) => {
+  const pre = app.selection.list().filter((h) => { const e = app.doc.get(h); return !!e && isBody(e); });
+  const hs = pre.length ? pre : await selectObjects(ctx, 'Choisissez les solides à habiller (Entrée : modifier les matériaux seulement)', isBody).catch(() => [] as string[]);
+  const first = hs.length ? (app.doc.get(hs[0]!) as Solid | undefined) : undefined;
+  const r = await app.ui.materialEditor(hs.length, first?.material ?? null);
+  if (!r) return;
+  app.doc.transaction('Matériaux personnels', () => {
+    app.doc.setRender({ env: { ...app.doc.renderEnv, materials: r.materials.length ? r.materials : undefined } }, 'Matériaux personnels');
+    if (r.apply) for (const h of hs) app.doc.replaceEntity(h, { material: r.apply });
+  });
+  ctx.print(`${r.materials.length} matériau(x) personnel(s)${r.apply ? ` ; « ${r.materials.find((m) => m.id === r.apply)?.label} » sur ${hs.length} solide(s)` : ''}.`);
+});
+
+/** Ouvre la fenêtre « Style de la vue » sur un onglet ; OK enregistre soleil et brouillard dans le dessin. */
+async function viewStyle(ctx: CommandContext, app: AppHost, tab: 'edges' | 'sun' | 'fog'): Promise<void> {
+  if (app.settings.workspace !== '3d') return ctx.print('Le style de la vue se règle dans l’espace 3D (bouton 3D de la barre de titre).');
+  const r = await app.ui.viewStylePanel(tab);
+  app.viewport?.previewRender(null);
+  if (!r) return;
+  const before = app.doc.renderEnv;
+  if (JSON.stringify(before.sun) !== JSON.stringify(r.env.sun) || JSON.stringify(before.fog) !== JSON.stringify(r.env.fog)) app.doc.setRender({ env: r.env }, 'Soleil et brouillard');
+  const s = sunOf(app.doc.renderEnv);
+  if (s.enabled) {
+    const d = sunDirection(s);
+    ctx.print(`Soleil : ${s.place}, ${s.date.split('-').reverse().join('/')} à ${formatMinutes(s.minutes)} — hauteur ${fmt(d.elevation)}°, azimut ${Math.round(d.azimuth)}°.`);
+  }
+}
+
+const edgesCmd = cmd('EDGESTYLE', 'ARETES', ['STYLEARETES', 'PROFILS'], 'Arêtes du style visuel : affichage, couleur, arêtes cachées, profils épais, dépassements, main levée', (ctx, app) => viewStyle(ctx, app, 'edges'), { transparent: true });
+
+const sunCmd = cmd('SUNSTUDY', 'SOLEIL', ['OMBRES', 'ENSOLEILLEMENT'], 'Soleil réel : lieu, date, heure ; ombres en direct dans la vue 3D', (ctx, app) => viewStyle(ctx, app, 'sun'), { transparent: true });
+
+const fogCmd = cmd('FOG', 'BROUILLARD', ['BRUME'], 'Brouillard de profondeur de la vue 3D', (ctx, app) => viewStyle(ctx, app, 'fog'), { transparent: true });
+
+/** REGLERSOLEIL : réglage du soleil réel à la ligne de commande (scripts). */
+const sunLine = cmd('SUNSET', 'REGLERSOLEIL', ['SOLEILHEURE'], 'Soleil réel à la ligne de commande : activer, heure, date, lieu, nord', async (ctx, app) => {
+  let s = sanitizeSun(sunOf(app.doc.renderEnv));
+  for (;;) {
+    const k = await getKeyword(
+      ctx,
+      `Soleil ${s.enabled ? 'activé' : 'désactivé'} (${s.place}, ${s.date}, ${formatMinutes(s.minutes)}, nord ${s.north}°)`,
+      [kw('On', 'Activer', 'A'), kw('Off', 'Désactiver', 'D'), kw('Time', 'Heure', 'H'), kw('Date', 'Date', 'DA'), kw('Place', 'Lieu', 'L'), kw('North', 'Nord', 'N'), kw('Shadows', 'Ombres', 'O', 'Ombres en direct dans les styles sans rendu'), kw('Exit', 'Quitter', 'Q')],
+      'Exit',
+    );
+    if (k === 'Exit') break;
+    if (k === 'On' || k === 'Off') s = { ...s, enabled: k === 'On' };
+    else if (k === 'Time') {
+      const t = await getString(ctx, 'Heure locale (hh:mm)', formatMinutes(s.minutes));
+      const m = t === null ? null : parseMinutes(t);
+      if (m === null) ctx.print('Heure illisible (exemple : 14:30).');
+      else s = { ...s, minutes: m, enabled: true };
+    } else if (k === 'Date') {
+      const t = await getString(ctx, 'Date (jj/mm/aaaa ou aaaa-mm-jj)', s.date);
+      const a = t?.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+      const iso = a ? `${a[3]}-${a[2]!.padStart(2, '0')}-${a[1]!.padStart(2, '0')}` : t?.trim();
+      if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) && !Number.isNaN(Date.parse(iso))) s = { ...s, date: iso, enabled: true };
+      else ctx.print('Date illisible (exemple : 21/06/2026).');
+    } else if (k === 'Place') {
+      const t = await getString(ctx, `Ville (${SUN_PLACES.slice(0, 6).map((p) => p.name).join(', ')}…) ou latitude,longitude`, s.place);
+      const ll = t?.trim().match(/^(-?\d+(?:[.,]\d+)?)\s*[;,]\s*(-?\d+(?:[.,]\d+)?)$/);
+      const p = SUN_PLACES.find((x) => x.name.toLowerCase() === t?.trim().toLowerCase());
+      if (p) s = { ...s, place: p.name, latitude: p.latitude, longitude: p.longitude, utcOffset: p.utcOffset };
+      else if (ll) s = { ...s, place: 'Personnalisé', latitude: Number(ll[1]!.replace(',', '.')), longitude: Number(ll[2]!.replace(',', '.')) };
+      else ctx.print('Lieu inconnu : choisissez une ville de la liste ou tapez latitude,longitude.');
+    } else if (k === 'North') {
+      const n = await getNumber(ctx, 'Angle du nord (°, sens horaire depuis le haut du plan)', { defaultValue: s.north });
+      if (typeof n === 'number') s = { ...s, north: n };
+    } else if (k === 'Shadows') s = { ...s, liveShadows: !s.liveShadows };
+    s = sanitizeSun(s);
+    app.doc.setRender({ env: { ...app.doc.renderEnv, sun: s } }, 'Soleil');
+  }
+  if (s.enabled) {
+    const d = sunDirection(s);
+    ctx.print(`Soleil : hauteur ${fmt(d.elevation)}°, azimut ${Math.round(d.azimuth)}°${d.elevation < 0 ? ' (sous l’horizon)' : ''}.`);
+  }
+});
+
+/** REGLERBROUILLARD : brouillard à la ligne de commande (scripts). */
+const fogLine = cmd('FOGSET', 'REGLERBROUILLARD', [], 'Brouillard à la ligne de commande : activer, début, fin', async (ctx, app) => {
+  let f = sanitizeFog(fogOf(app.doc.renderEnv));
+  const k = await getKeyword(ctx, `Brouillard ${f.on ? 'activé' : 'désactivé'} (${f.start} % → ${f.end} %)`, [kw('On', 'Activer', 'A'), kw('Off', 'Désactiver', 'D')], f.on ? 'Off' : 'On');
+  f = { ...f, on: k === 'On' };
+  if (f.on) {
+    const a = await getNumber(ctx, 'Début (% de la profondeur du modèle)', { defaultValue: f.start, allowNegative: true });
+    const b = await getNumber(ctx, 'Fin (%)', { defaultValue: f.end });
+    f = { ...f, start: typeof a === 'number' ? a : f.start, end: typeof b === 'number' ? b : f.end };
+  }
+  app.doc.setRender({ env: { ...app.doc.renderEnv, fog: sanitizeFog(f) } }, 'Brouillard');
+});
+
+export const renderCommands: CommandDefinition[] = [material, library, texture, light, lights, render, raytrace, edgesCmd, sunCmd, fogCmd, sunLine, fogLine, materialEditor, hdriCmd, liveRaytrace];

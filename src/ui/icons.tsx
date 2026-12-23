@@ -1055,6 +1055,25 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M8 12l8 4 8-4" stroke="#111" strokeDasharray="2 1.6" strokeOpacity={0.7} />
     </>
   ),
+  'vs-sketch': (
+    <>
+      <rect x={4} y={4} width={24} height={24} rx={2} fill="#f5f2ea" stroke="none" />
+      <path d="M6.5 22.4l10-4.6 9 4.4M7.6 22l8.6 4.3 8.4-4.2M8 23.5V11.2M7 12.3l9-4.6 9.4 4.5M24.4 11V23.6M16.2 17.6V6.4M15.8 26.5V16" stroke="#2a2a2e" strokeWidth={1.4} />
+      <path d="M8 12.2l8.2 4.2 8.2-4.3" stroke="#2a2a2e" strokeWidth={2.4} strokeOpacity={0.85} />
+    </>
+  ),
+  fog: (
+    <>
+      <path d="M5 11h22M8 16h19M5 21h18M10 26h14" />
+      <path d="M9 6h14" strokeOpacity={0.5} />
+    </>
+  ),
+  edges: (
+    <>
+      <path d="M6 22l10-5 10 5-10 5zM6 22V11l10-5 10 5v11M16 17V6" />
+      <path d="M3 11h6M23 6.5l5-2" stroke={A} />
+    </>
+  ),
   'named-views': (
     <>
       <rect x={4} y={9} width={18} height={14} rx={2} />
