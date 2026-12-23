@@ -12,6 +12,7 @@ import { curvePoints, dimensionGeometry, dimensionLabel, ellipsePoints, hatchSeg
 import { polylineSamples } from '../core/entities/bulge';
 import { apply, determinant, multiply, rotationZ, scaling, translation, type Affine } from '../core/math/affine';
 import type { SabMesh } from './dwg3d/sab';
+import { acisText, satToMesh } from './dwg3d/sat';
 import { aciToHex, hexToAci, trueColorToHex } from './aci';
 
 // ===========================================================================
@@ -495,7 +496,8 @@ function convertOcs(r: Raw, blocks: Map<string, { base: Vec3; raws: Raw[] }>, de
     case 'LOFTEDSURFACE':
     case 'SWEPTSURFACE': {
       // volumes et surfaces des DWG 2013+ : géométrie relue à part (magasin de données du fichier)
-      const m = solidMeshes?.get(s(r, 5).toUpperCase());
+      // DWG 2013+ : magasin de données ; DXF et DWG plus anciens : modèle SAT dans l'entité
+      const m = solidMeshes?.get(s(r, 5).toUpperCase()) ?? satMesh(r);
       if (!m) {
         skipped[r.type] = (skipped[r.type] ?? 0) + 1;
         return [];
@@ -585,6 +587,16 @@ function pendingSolid(m: SabMesh, name: string, layer: string, color?: string): 
     shapeId: '',
     display: { positions: m.positions, indices: m.indices, faceIds: new Uint32Array(0), edgePoints: new Float32Array(0), edgeOffsets: new Uint32Array(0), volume: 0, area: 0, bbox: { min: z, max: z }, faceCount: m.faces, edgeCount: 0, solidCount: 1 },
   } as NewEntity;
+}
+
+/** Volume écrit en SAT texte dans l'entité (codes 1 et 3), maillé ; null s'il n'y en a pas. */
+function satMesh(r: Raw): SabMesh | null {
+  if (!r.pairs.some((p) => p.code === 1)) return null;
+  try {
+    return satToMesh(acisText(r.pairs));
+  } catch {
+    return null;
+  }
 }
 
 /** Volume lu dans un DWG mais pas encore créé dans le noyau. */
@@ -838,8 +850,9 @@ export interface DxfLibrary {
  * Lecture d'un DWG/DXF « bibliothèque de blocs » : chaque bloc posé dans l'espace objet devient
  * un symbole (son contenu, dans le repère du bloc), avec le calque de ses insertions.
  */
-export function readDxfLibrary(text: string): DxfLibrary {
-  solidMeshes = null;
+export function readDxfLibrary(text: string, solids?: Map<string, SabMesh>): DxfLibrary {
+  // volumes des DWG 2013+ (relus à part) : gardés dans les blocs, en attente de conversion
+  solidMeshes = solids ?? null;
   const sc = scanDxf(text);
   const skipped: Record<string, number> = {};
   const uses = new Map<string, { layers: Map<string, number>; n: number; at: Vec3 }>();
@@ -869,6 +882,7 @@ export function readDxfLibrary(text: string): DxfLibrary {
     const layer = [...u.layers].sort((a, c) => (a[0] === '0' ? 1 : 0) - (c[0] === '0' ? 1 : 0) || c[1] - a[1])[0]![0];
     blocks.push({ name, entities, layer, uses: u.n, insertAt: u.at });
   }
+  solidMeshes = null;
   return { blocks, layers: sc.layers, texts, insunits: sc.insunits, skipped };
 }
 

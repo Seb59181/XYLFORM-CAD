@@ -5,6 +5,29 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.29.0 — 23 décembre 2026
+
+Xylform CAD 1.29.0 : les blocs 3D des bibliothèques DWG et DXF gardent leurs volumes.
+
+### Bibliothèques
+
+- **`BIBLIOIMPORT` garde les volumes 3D des blocs** : un bloc qui contient des solides devient un
+  symbole avec ses pièces 3D (et son dessin 2D s'il en a un). Posé, il donne la copie du bloc 2D
+  et des solides indépendants, comme les pièces ajoutées en 1.28.0. Un bloc qui n'a que des
+  volumes n'est plus écarté. L'écran de vérification indique combien de symboles ont des volumes.
+- Les volumes sont gardés en corps maillés (comme un STL importé) : la conversion se fait sans le
+  noyau 3D, même pour une grosse bibliothèque ; `CONVSOLIDE` les change en solides exacts.
+
+### Fichiers
+
+- **Volumes 3D des DXF et des DWG antérieurs à 2013** (modèle SAT écrit dans l'entité) : relus et
+  maillés, à l'import (`IMPORTER`, `OUVRIR`) comme dans les bibliothèques. Jusqu'ici seuls les
+  DWG 2013 et suivants donnaient leurs volumes. Les surfaces gauches sont approchées par leur plan
+  moyen, comme pour les DWG récents.
+- Les fonds de plan (`ATTACHER`) restent en dessin seul, sans les volumes.
+
+---
+
 ## 1.28.0 — 23 décembre 2026
 
 Xylform CAD 1.28.0 : vos pièces 3D entrent dans la bibliothèque. Un solide du dessin, un corps

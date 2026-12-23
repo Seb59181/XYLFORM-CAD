@@ -447,8 +447,8 @@ export const FAQ: FaqEntry[] = [
   {
     id: 'biblio-pieces-3d',
     title: 'Mettre mes pièces 3D dans la bibliothèque',
-    q: ['inserer une piece 3d dans la bibliotheque', 'enregistrer un solide dans la bibliotheque', 'ajouter un fichier step a la bibliotheque', 'bibliotheque de pieces 3d', 'reutiliser une piece 3d', 'dossier de fichiers stl'],
-    a: 'Sélectionnez le ou les solides (ou corps STL/3MF importés), avec du dessin 2D si vous voulez un symbole de plan, puis `BIBLIOAJOUTER` (ou ＋ dans la palette Bibliothèques) : point de base, nom, onglet. La forme exacte est gardée, avec sa couleur, sa matière et ses cotes modifiables. `BIBLIODOSSIER` fait aussi une pièce de chaque fichier STEP, IGES, STL, 3MF ou OBJ d’un dossier. À la pose (glisser-déposer ou clic), la pièce devient un solide indépendant que vous pouvez modifier ; Tab la tourne de 90°, la hauteur Z s’applique. Elle reste reconnue comme venant de la bibliothèque : sélection des copies, `BIBLIOREMPLACER` et `BIBLIONOMENCLATURE` la comptent.',
+    q: ['inserer une piece 3d dans la bibliotheque', 'blocs 3d du dwg dans la bibliotheque', 'enregistrer un solide dans la bibliotheque', 'ajouter un fichier step a la bibliotheque', 'bibliotheque de pieces 3d', 'reutiliser une piece 3d', 'dossier de fichiers stl'],
+    a: 'Sélectionnez le ou les solides (ou corps STL/3MF importés), avec du dessin 2D si vous voulez un symbole de plan, puis `BIBLIOAJOUTER` (ou ＋ dans la palette Bibliothèques) : point de base, nom, onglet. La forme exacte est gardée, avec sa couleur, sa matière et ses cotes modifiables. `BIBLIODOSSIER` fait aussi une pièce de chaque fichier STEP, IGES, STL, 3MF ou OBJ d’un dossier. `BIBLIOIMPORT` garde aussi les volumes 3D des blocs d’un DWG ou DXF. À la pose (glisser-déposer ou clic), la pièce devient un solide indépendant que vous pouvez modifier ; Tab la tourne de 90°, la hauteur Z s’applique. Elle reste reconnue comme venant de la bibliothèque : sélection des copies, `BIBLIOREMPLACER` et `BIBLIONOMENCLATURE` la comptent.',
     cmds: ['BIBLIOAJOUTER', 'BIBLIODOSSIER', 'BIBLIOPOSER', 'BIBLIOREMPLACER'],
   },
   {

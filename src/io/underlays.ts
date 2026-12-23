@@ -51,6 +51,8 @@ export async function loadUnderlay(name: string, bytes: Uint8Array, opts: LoadOp
   if (!kind) throw new Error(`Format de fond de plan non pris en charge : .${extension(name)}`);
   if (kind === 'dwg' || kind === 'dxf') {
     const r = readDxf(await cadText(bytes, kind, opts.print));
+    // fond de plan : dessin seulement (les volumes 3D restent dans le fichier)
+    r.entities = r.entities.filter((e) => e.type !== '3DSOLID');
     if (!r.entities.length) throw new Error('Ce dessin ne contient aucun objet affichable.');
     const layers = r.layers.map((l) => ({ name: l.name, color: l.color, visible: l.visible && !l.frozen }));
     for (const e of r.entities) if (e.layer && !layers.some((l) => l.name === e.layer)) layers.push({ name: e.layer, color: '#ffffff', visible: true });

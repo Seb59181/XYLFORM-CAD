@@ -12,7 +12,9 @@ type Tok =
   | { k: 'b'; v: boolean }
   | { k: 'v'; v: [number, number, number] };
 
-interface Rec {
+export type { Tok };
+
+export interface Rec {
   type: string;
   f: Tok[];
 }
@@ -177,8 +179,11 @@ const segs = (a: number) => Math.max(2, Math.ceil((Math.abs(a) / (2 * Math.PI)) 
 /** Maille un bloc SAB (tous ses corps). */
 export function sabToMesh(data: Uint8Array, start = 0): SabMesh | null {
   const parsed = parseSab(data, start);
-  if (!parsed) return null;
-  const { recs, header } = parsed;
+  return parsed ? meshRecords(parsed.recs, parsed.header) : null;
+}
+
+/** Maille les corps d'un modèle déjà lu (binaire SAB ou texte SAT : mêmes enregistrements). */
+export function meshRecords(recs: Rec[], header: SabHeader): SabMesh | null {
   // format 7 et suivants : un pointeur supplémentaire après l'identifiant
   const o = header.version >= 700 ? 1 : 0;
   const at = (i: number): Rec | undefined => (i >= 0 ? recs[i] : undefined);
@@ -436,7 +441,8 @@ export function sabToMesh(data: Uint8Array, start = 0): SabMesh | null {
       }
       li = ptr(lump, 2);
     }
-    if (tr && tr.type === 'transform') {
+    // transformation écrite (une transformation vide vaut l'identité)
+    if (tr && tr.type === 'transform' && tr.f[5]?.k === 'v') {
       const v = (i: number): V3 => {
         const t = tr.f[i];
         return t && t.k === 'v' ? t.v : [0, 0, 0];

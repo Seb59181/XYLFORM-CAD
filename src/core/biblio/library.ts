@@ -87,12 +87,19 @@ export interface BuildReport {
   kept: number;
   /** Copies d'export fusionnées (même nom d'origine). */
   merged: number;
+  /** Symboles avec des volumes 3D (pièces posées en solides indépendants). */
+  volumes: number;
   /** Blocs écartés (débris, éléments d'exemple, vides en 2D). */
   ignored: string[];
 }
 
 /** Objets dessinables d'un symbole 2D (les volumes restent dans le fichier d'origine). */
 const drawable = (e: NewEntity) => e.type !== '3DSOLID' && e.type !== 'UNDERLAY' && e.type !== 'POINT';
+/** Volume du fichier (DWG 2013+), lu en maillage, pas encore converti. */
+const volume = (e: NewEntity) => e.type === '3DSOLID';
+
+/** Conversion des volumes d'un bloc en pièces 3D (faite seulement pour les symboles retenus). */
+export type VolumeConverter = (volumes: NewEntity[], layer: string) => BiblioSolid[];
 
 /**
  * Construit la bibliothèque à partir des blocs posés dans le fichier : copies d'export fusionnées,
@@ -103,8 +110,9 @@ export function buildLibrary(
   input: { blocks: LibraryBlockInput[]; layers: { name: string; color: string }[]; units: number },
   meta: { id: string; name: string; source: string },
   override?: (layer: string, cls: Classification) => Classification | null,
+  volumes?: VolumeConverter,
 ): { library: BiblioLibrary; report: BuildReport } {
-  const report: BuildReport = { read: input.blocks.length, kept: 0, merged: 0, ignored: [] };
+  const report: BuildReport = { read: input.blocks.length, kept: 0, merged: 0, volumes: 0, ignored: [] };
   // une seule définition par nom d'origine : la plus posée, sur un calque autre que 0
   const byBase = new Map<string, LibraryBlockInput>();
   for (const b of input.blocks) {
@@ -121,8 +129,9 @@ export function buildLibrary(
       continue;
     }
     const entities = b.entities.filter(drawable).map((e) => ((e.layer ?? '0') === '0' ? { ...e, layer: b.layer } : e) as NewEntity);
-    if (!entities.length) {
-      report.ignored.push(`${base} (sans dessin 2D)`);
+    const vols = b.entities.filter(volume);
+    if (!entities.length && !vols.length) {
+      report.ignored.push(`${base} (vide)`);
       continue;
     }
     let cls = classify(base, b.layer);
@@ -141,7 +150,13 @@ export function buildLibrary(
       fam = { id: key, name: parsed.family, trade: cls.trade, type: cls.type, params: [], symbols: [], heightMm: defaultHeightMm(base, cls), ...(deviceTypeOf(base, cls) ? { device: deviceTypeOf(base, cls) } : {}) };
       families.set(key, fam);
     }
-    fam.symbols.push({ block: b.name, entities, layer: b.layer, variant: parsed.params });
+    const solids = vols.length && volumes ? volumes(vols, b.layer) : [];
+    if (!entities.length && !solids.length && volumes) {
+      report.ignored.push(`${base} (volumes illisibles)`);
+      continue;
+    }
+    fam.symbols.push({ block: b.name, entities, layer: b.layer, variant: parsed.params, ...(solids.length ? { solids } : {}) });
+    if (vols.length) report.volumes++;
     report.kept++;
   }
   for (const f of families.values()) finishFamily(f);

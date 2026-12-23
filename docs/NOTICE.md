@@ -129,8 +129,9 @@ coordonnées, rayons, hauteurs, textes… et les paramètres des blocs dynamique
   `BIBLIORESTAURER` sauvegardent et restaurent. `BIBLIONOMENCLATURE` compte les symboles posés.
   **Pièces 3D à vous** : `BIBLIOAJOUTER` accepte les solides et les corps STL/3MF du dessin (seuls
   ou avec un dessin 2D) ; `BIBLIODOSSIER` lit aussi les dossiers de fichiers STEP, IGES, STL, 3MF
-  et OBJ. Une pièce posée devient un solide indépendant, modifiable, qui reste reconnu comme venant
-  de la bibliothèque (sélection des copies, remplacement, nomenclature).
+  et OBJ ; `BIBLIOIMPORT` garde les volumes 3D des blocs d'un DWG ou DXF. Une pièce posée devient
+  un solide indépendant, modifiable, qui reste reconnu comme venant de la bibliothèque (sélection
+  des copies, remplacement, nomenclature).
 - **Pièces 3D** (`PIECES`) : visserie, tubes et profilés, boîtes, charnières, raccords PVC, aux cotes
   modifiables.
 
