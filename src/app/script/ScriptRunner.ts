@@ -155,6 +155,7 @@ export function scriptUi(base: UiApi, o: ScriptUiOptions): UiApi {
       ? {
           toast: (m: string) => o.log(m),
           showHelp: () => undefined,
+          showGuide: undefined,
           showNews: async () => undefined,
           customize: () => undefined,
           contextMenu: () => undefined,

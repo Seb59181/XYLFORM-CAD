@@ -7,6 +7,13 @@ climatique, plomberie, électricité). Elle se termine par l'**index de toutes l
 Dans le logiciel, `F1` ouvre l'aide : tapez une question en français (« comment faire un trou ? »)
 ou le début d'une commande. Les réponses reprennent cette notice, le guide et les notes de version.
 
+Pour apprendre en faisant, `PASAPAS` (menu **Aide › Guides pas à pas**) ouvre un **guide pas à pas**
+à côté du dessin : chaque étape explique quoi faire, propose ses commandes en boutons et se coche
+toute seule quand le dessin montre qu'elle est faite. Trois guides : **Du plan DWG à l'implantation
+automatique**, **Installer et utiliser une bibliothèque de symboles**, **Faire travailler un
+assistant IA dans Xylform CAD**. Le bouton ▾ le réduit en une ligne ; il retrouve l'étape où vous
+vous êtes arrêté.
+
 ---
 
 ## 1. Installer, ouvrir, enregistrer
@@ -298,6 +305,11 @@ contrôle ce qui est posé ; l'assistant IA s'en sert avec l'outil `xylform_impl
 
 #### Lire un plan d'architecte et l'équiper automatiquement
 
+Le guide `PASAPAS` › **Du plan DWG à l'implantation automatique** (bouton **Guide** de l'onglet
+Métier) reprend ces étapes une à une et vérifie chacune dans le dessin.
+
+0. Une seule fois : installez votre bibliothèque de symboles avec `BIBLIOIMPORT` (fichier `.xlib`,
+   ou blocs d'un DWG/DXF). Elle reste sur cet ordinateur ; l'implantation pose alors vos symboles.
 1. Ouvrez le plan DWG ou DXF de l'architecte (ou attachez-le en fond de plan), module métier actif.
 2. `DETECTERPLAN` lit le plan :
    - **murs** : paires de traits parallèles (4,5 à 50 cm) sur les calques de murs, reconnus par leur
@@ -412,6 +424,9 @@ gaines et leurs raccords, chemins de câbles, appareils.
 - Dans un script, les fenêtres d'une commande se remplissent sur sa ligne avec `clé=valeur`
   (`BIBLIOAJOUTER $piece 0,0 nom="Coude 45" onglet=CVC`), les fichiers avec `fichier="C:\…"` ou
   `dossier="C:\…"`.
+- L'assistant peut aussi lire un plan et l'équiper : `DETECTERPLAN "" G` (lecture gardée) puis
+  `IMPLANTERAUTO T` et le contrôle `IMPLANTATION`. Sans fenêtre, `PASAPAS` écrit le guide choisi
+  et l'état de chaque étape dans la ligne de commande.
 - `QUESTION` ou `F1` : aide par questions hors ligne ; l'**assistant IA** facultatif répond aux
   questions libres avec votre propre clé (rien du dessin n'est envoyé).
 
@@ -452,7 +467,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 
 <!-- INDEX-DEBUT : généré, ne pas modifier à la main -->
 
-339 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
+340 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
 
 ### Fichier
 
@@ -805,6 +820,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | Commande | Alias | Rôle |
 |---|---|---|
 | `MISEAJOUR` | `MAJ`, `UPDATE` | Recherche une nouvelle version de Xylform CAD (ou règle la vérification automatique au démarrage) |
+| `PASAPAS` | `TUTORIEL`, `GUIDEPASAPAS`, `GUIDESPASAPAS` | Guides pas à pas (du plan DWG à l’implantation automatique, bibliothèques, assistant IA) : étapes, commandes à lancer et vérification dans le dessin |
 | `QUOIDENEUF` | `NOUVEAUTES`, `NOUVEAUTÉS` | Affiche les nouveautés de cette version de Xylform CAD |
 
 ### Autres commandes (ligne de commande)

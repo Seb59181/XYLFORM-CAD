@@ -18,6 +18,62 @@ export interface FaqEntry {
 
 export const FAQ: FaqEntry[] = [
   {
+    id: 'guides-pas-a-pas',
+    title: 'Suivre un guide pas à pas',
+    q: ['guide pas a pas', 'tutoriel', 'par ou commencer', 'comment equiper un plan etape par etape', 'je debute avec le module metier', 'mode d emploi de l implantation'],
+    a: '`PASAPAS` (menu **Aide › Guides pas à pas**, bouton **Guide** de l’onglet Métier) ouvre un guide à côté du dessin, qui reste utilisable : **Du plan DWG à l’implantation automatique**, **Installer et utiliser une bibliothèque de symboles**, **Faire travailler un assistant IA**. Chaque étape explique quoi faire, a ses boutons de commandes et se coche toute seule quand le dessin montre qu’elle est faite (module métier actif, bibliothèque installée, murs et pièces lus, pièces nommées, équipements posés, contrôle sans manque). ▾ réduit le guide en une ligne.',
+    cmds: ['PASAPAS', 'AIDE'],
+  },
+  {
+    id: 'lire-plan',
+    title: 'Reconnaître les murs et les pièces d’un plan DWG',
+    q: ['detecter les murs d un plan dwg', 'reconnaitre les pieces', 'lire un plan d architecte', 'transformer un plan en murs', 'detection automatique des pieces', 'plan dwg en pieces metier', 'detecter les portes et fenetres'],
+    a: 'Module métier actif (`OPTIONS`), ouvrez le DWG ou DXF (`OUVRIR`) puis `DETECTERPLAN` (bouton **Lire le plan**). Les murs sont reconnus aux paires de traits parallèles de leurs calques, les portes à leur arc, les fenêtres aux traits dans la baie, les pièces fermées aux ouvertures avec le nom écrit sur le plan. L’unité (mm, cm, m) est devinée ; options **Zone** (deux coins) si le fichier contient plusieurs plans, **Calques** pour désigner les calques de murs, **Unité** pour l’imposer. Couleurs à vérifier : murs extérieurs rouges, intérieurs bleus, portes violettes, fenêtres cyan, pièces sans nom orange. **Garder** ou **Annuler** ; une nouvelle lecture remplace la précédente.',
+    cmds: ['DETECTERPLAN', 'OUVRIR', 'PASAPAS'],
+  },
+  {
+    id: 'pieces-a-nommer',
+    title: 'Corriger une pièce mal lue (pièce orange, nom, usage)',
+    q: ['piece en orange', 'piece a nommer', 'renommer une piece', 'changer l usage d une piece', 'fausse piece detectee', 'piece mal detectee'],
+    a: 'Une pièce **orange** n’a pas de nom sur le plan : `LOCAL` puis un clic dans la pièce lui donne nom, usage (chambre, cuisine, salle d’eau…), consigne et hauteur. `PROPMETIER` modifie une pièce déjà nommée. Une fausse pièce (gaine, placard) s’efface avec `EFFACER` ; un mur ou une porte oubliés se dessinent avec `MUR`, `PORTE`, `FENETRE`. Si beaucoup de pièces sont fausses, `DETECTERPLAN` avec **Zone**, **Calques** ou **Unité** relit le plan.',
+    cmds: ['LOCAL', 'PROPMETIER', 'DETECTERPLAN'],
+  },
+  {
+    id: 'implanter-auto',
+    title: 'Équiper automatiquement les pièces (électricité, CVC)',
+    q: ['implantation automatique', 'poser les prises automatiquement', 'equiper les pieces', 'placer les equipements electriques', 'implanter la cvc', 'poser les bouches de vmc automatiquement'],
+    a: 'Après `DETECTERPLAN` (ou des pièces créées avec `LOCAL`), `IMPLANTERAUTO` (bouton **Implanter auto**) pose ce qui manque dans chaque pièce selon son usage et son aire : commandes à côté des portes, prises réparties, prises du plan de travail regroupées, point lumineux et DAAF au plafond, émetteur sous la fenêtre, entrée d’air sur la menuiserie, bouche d’extraction loin de la porte, puis le tableau et les circuits spécialisés. Les symboles viennent de vos bibliothèques (`BIBLIOIMPORT`), sinon du module métier. Options **Électricité** ou **CVC** ; relancer ne pose que ce qui manque. `IMPLANTATION` contrôle ensuite.',
+    cmds: ['IMPLANTERAUTO', 'IMPLANTATION', 'BIBLIOIMPORT'],
+  },
+  {
+    id: 'implantation-regles',
+    title: 'Règles d’implantation et contrôle d’un plan équipé',
+    q: ['combien de prises dans une chambre', 'regles d implantation', 'controler l implantation', 'que manque t il dans les pieces', 'nombre de prises par piece', 'hauteur de pose des prises'],
+    a: '`IMPLANTATION` donne, pour chaque pièce, les équipements attendus selon son usage et son aire (prises, commandes, éclairage, RJ45, ventilation, émetteurs) avec leurs hauteurs de pose ; **Contrôle** liste seulement ce qui manque, pièce par pièce et pour le logement (tableau, DAAF, circuits spécialisés). Repères indicatifs, à vérifier selon la norme en vigueur.',
+    cmds: ['IMPLANTATION', 'IMPLANTERAUTO', 'CIRCUITS'],
+  },
+  {
+    id: 'biblio-xlib',
+    title: 'Installer un fichier de bibliothèque .xlib',
+    q: ['importer un fichier xlib', 'installer ma bibliotheque', 'ouvrir un xlib', 'bibliotheque elec cvc privee', 'partager une bibliotheque sur un autre poste'],
+    a: '`BIBLIOIMPORT` et choisissez le fichier **.xlib** : symboles classés, variantes, mots-clés, hauteurs de pose, volumes 3D et favoris sont repris. La bibliothèque reste sur cet ordinateur, jamais dans un dessin. `BIBLIOEXPORT` refait un .xlib pour un autre poste ; `INSERERSYMBOLE` pose un symbole par son nom (pratique en script ou par l’assistant IA).',
+    cmds: ['BIBLIOIMPORT', 'BIBLIOEXPORT', 'INSERERSYMBOLE'],
+  },
+  {
+    id: 'chemins-cables',
+    title: 'Dessiner des chemins de câbles',
+    q: ['chemin de cables', 'dalle marine', 'chemin de cable fil', 'cablofil', 'tracer un chemin de cables'],
+    a: 'Module métier actif, `CHEMINCABLE` trace un chemin en fil ou en dalle marine aux formats courants (largeur, hauteur d’aile, hauteur de pose), avec coudes arrondis aux changements de direction. `RACCORDS`, `METRES` et `DQE` comptent coudes, tés et réductions ; `MAQUETTE3D` le montre en volume et `CONFLITS` vérifie les croisements avec les autres réseaux.',
+    cmds: ['CHEMINCABLE', 'RACCORDS', 'MAQUETTE3D'],
+  },
+  {
+    id: 'rendu-direct',
+    title: 'Soleil réel, croquis, brouillard et rendu dans la vue',
+    q: ['soleil reel', 'ombre selon l heure', 'style croquis', 'brouillard', 'rendu interactif', 'ciel hdr', 'creer un materiau'],
+    a: '`SOLEIL` place le soleil réel (lieu, date, heure ; curseur de l’heure dans la barre d’état), `STYLEVISUEL` › **Croquis** donne un dessin d’esquisse, `ARETES` règle les arêtes, `BROUILLARD` ajoute la profondeur. `RAYONSDIRECT` calcule le rendu dans la vue, `RAYONS` a des préréglages, le rendu d’une zone et de toutes les scènes ; `CIELHDR` éclaire avec une image HDR et `EDITMATIERE` crée vos matériaux.',
+    cmds: ['SOLEIL', 'RAYONSDIRECT', 'RAYONS', 'CIELHDR', 'EDITMATIERE'],
+  },
+  {
     id: 'gaines-ventilation',
     title: 'Dessiner des gaines de ventilation (VMC, double flux)',
     q: ['comment dessiner une gaine de ventilation', 'tracer un reseau de vmc', 'gaine rectangulaire en faux plafond', 'piquage sur une gaine', 'conduit de soufflage extraction'],
@@ -419,8 +475,8 @@ export const FAQ: FaqEntry[] = [
   {
     id: 'ia',
     title: 'Faire dessiner une IA dans Xylform CAD',
-    q: ['utiliser une ia', 'assistant ia', 'script de commandes', 'connexion mcp'],
-    a: '`SCRIPT` exécute un script de commandes (.xscr, .scr, .txt), par exemple écrit par une IA. Dans la version bureau, `MCP` démarre la connexion IA : un assistant compatible peut alors dessiner directement dans Xylform CAD.',
+    q: ['utiliser une ia', 'assistant ia', 'script de commandes', 'connexion mcp', 'l ia peut elle equiper mon plan', 'ia et bibliotheque'],
+    a: '`SCRIPT` exécute un script de commandes (.xscr, .scr, .txt), par exemple écrit par une IA. Dans la version bureau, `MCP` démarre la connexion IA : un assistant compatible peut alors dessiner directement dans Xylform CAD, chercher et poser les symboles de vos bibliothèques (`INSERERSYMBOLE`), lire un plan et l’équiper (`DETECTERPLAN`, `IMPLANTERAUTO`, `IMPLANTATION`). Une suppression demandée par l’IA s’affiche toujours dans Xylform CAD pour votre accord. Guide : `PASAPAS`.',
     cmds: ['SCRIPT', 'MCP'],
   },
   {
@@ -434,8 +490,8 @@ export const FAQ: FaqEntry[] = [
     id: 'biblio',
     title: 'Symboles électricité et CVC',
     q: ['poser une prise electrique', 'symboles cvc', 'bibliotheque de symboles metier', 'importer ma bibliotheque dwg'],
-    a: 'La palette Bibliothèques (`BIBLIO`, menu Bibliothèques) range les symboles par métier puis par type, avec favoris et récents. `BIBLIOIMPORT` ajoute les blocs d’un DWG/DXF. Glissez un symbole sur le dessin pour le poser ; pendant la pose, Tab tourne le symbole de 90°.',
-    cmds: ['BIBLIO', 'BIBLIOIMPORT'],
+    a: 'La palette Bibliothèques (`BIBLIO`, menu Bibliothèques) range les symboles par métier puis par type, avec recherche, favoris et récents. `BIBLIOIMPORT` ajoute les blocs d’un DWG/DXF ou un fichier .xlib. Glissez un symbole sur le dessin pour le poser, ou `INSERERSYMBOLE` et son nom ; pendant la pose, Tab tourne le symbole de 90°.',
+    cmds: ['BIBLIO', 'BIBLIOIMPORT', 'INSERERSYMBOLE'],
   },
   {
     id: 'biblio-onglets',

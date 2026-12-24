@@ -19,6 +19,7 @@ import { useApp } from './context';
 import { desktop } from '../io/desktop';
 import { APP_VERSION } from '../app/changelog';
 import { askHelp, SHORTCUTS, SYNTAX, type HelpAnswer } from '../app/help';
+import { firstTodo, TUTORIALS, tutorialById, tutorialStates, type StepState } from '../app/tutorials';
 import { AI_DEFAULT_MODEL, askAi, readAiConfig, writeAiConfig, type AiAnswer } from '../app/aiHelp';
 
 let modalOpen = false;
@@ -59,6 +60,7 @@ export function UiRoot() {
   const [dialogs, setDialogs] = useState<Dialog[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [guide, setGuide] = useState<{ id: number; tutorial?: string } | null>(null);
   const [busy, setBusy] = useState<{ id: number; message: string; state: 'run' | 'ok'; fraction?: number | null; cancel?: () => void } | null>(null);
 
   useEffect(() => {
@@ -139,6 +141,7 @@ export function UiRoot() {
       confirm: (message, title = 'Xylform CAD', labels) => new Promise((resolve) => push({ id: nextId++, kind: 'confirm', title, message, labels, resolve })),
       meshExport: (format, solids, unit) => new Promise((resolve) => push({ id: nextId++, kind: 'mesh', format, solids, unit, resolve })),
       showHelp: (question) => push({ id: nextId++, kind: 'help', question }),
+      showGuide: (tutorial) => setGuide({ id: nextId++, tutorial }),
       showNews: (notes, previous) => new Promise((resolve) => push({ id: nextId++, kind: 'news', notes, previous, resolve })),
       customize: () => push({ id: nextId++, kind: 'customize' }),
       contextMenu: (x, y, items) => setMenu({ x, y, items }),
@@ -167,6 +170,7 @@ export function UiRoot() {
 
   return (
     <>
+      {guide && <GuidePanel key={guide.id} initial={guide.tutorial} onClose={() => setGuide(null)} />}
       {top && (
         <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && top.kind === 'help' && close(top.id)}>
           {top.kind === 'prompt' && (
@@ -828,7 +832,7 @@ function RichText({ text, onRun }: { text: string; onRun: (cmd: string) => void 
 }
 
 /** Réponse affichée en grand : texte, commandes à lancer et où les trouver. */
-function AnswerCard({ a, onRun }: { a: HelpAnswer; onRun: (cmd: string) => void }) {
+function AnswerCard({ a, onRun, onGuide }: { a: HelpAnswer; onRun: (cmd: string) => void; onGuide?: (id: string) => void }) {
   const app = useApp();
   return (
     <div className="help-answer-card">
@@ -837,12 +841,17 @@ function AnswerCard({ a, onRun }: { a: HelpAnswer; onRun: (cmd: string) => void 
       <div className="help-answer-text">
         <RichText text={a.text} onRun={onRun} />
       </div>
-      {a.cmds.length > 0 && (
+      {(a.cmds.length > 0 || a.tutorial) && (
         <div className="help-answer-actions">
+          {a.tutorial && (
+            <button className="btn primary" onClick={() => (onGuide ? onGuide(a.tutorial!) : app.ui.showGuide?.(a.tutorial))}>
+              ▶ Ouvrir le guide
+            </button>
+          )}
           {a.cmds.slice(0, 5).map((c, i) => {
             const def = app.registry.resolve(c)?.def;
             return (
-              <button key={c} className={`btn${i === 0 ? ' primary' : ''}`} title={def?.description} onClick={() => onRun(c)}>
+              <button key={c} className={`btn${i === 0 && !a.tutorial ? ' primary' : ''}`} title={def?.description} onClick={() => onRun(c)}>
                 ▶ {c}
               </button>
             );
@@ -989,7 +998,14 @@ function HelpDialog({ question, onClose }: { question?: string; onClose: () => v
               {main ? (
                 <>
                   {!result.confident && <div className="help-answer-unsure">Pas de réponse sûre : voici ce qui s’en rapproche le plus. Essayez d’autres mots (le nom d’un outil, d’un format…).</div>}
-                  <AnswerCard a={main} onRun={run} />
+                  <AnswerCard
+                    a={main}
+                    onRun={run}
+                    onGuide={(id) => {
+                      onClose();
+                      app.ui.showGuide?.(id);
+                    }}
+                  />
                   {answers.length > 1 && (
                     <div className="help-answer-more">
                       <span className="modal-label">Autres réponses</span>
@@ -1025,6 +1041,22 @@ function HelpDialog({ question, onClose }: { question?: string; onClose: () => v
         </div>
         <div className="help-side">
           <AboutBlock onClose={onClose} />
+          <div className="modal-label">Guides pas à pas</div>
+          <div className="help-guides">
+            {TUTORIALS.map((t) => (
+              <button
+                key={t.id}
+                className="help-answer-link"
+                title={t.summary}
+                onClick={() => {
+                  onClose();
+                  app.ui.showGuide?.(t.id);
+                }}
+              >
+                {t.title}
+              </button>
+            ))}
+          </div>
           <div className="modal-label">Raccourcis</div>
           <table className="help-keys">
             <tbody>
@@ -1054,6 +1086,125 @@ function HelpDialog({ question, onClose }: { question?: string; onClose: () => v
         </div>
       </div>
     </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Guide pas à pas (fenêtre flottante, le dessin reste utilisable)
+// ---------------------------------------------------------------------------
+
+const GUIDE_KEY = 'xylform.guide';
+
+function readGuidePlace(): { tutorial: string; step: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(GUIDE_KEY) ?? 'null') as { tutorial?: unknown; step?: unknown } | null;
+    return v && typeof v.tutorial === 'string' && typeof v.step === 'number' ? { tutorial: v.tutorial, step: v.step } : null;
+  } catch {
+    return null;
+  }
+}
+
+function GuidePanel({ initial, onClose }: { initial?: string; onClose: () => void }) {
+  const app = useApp();
+  const saved = readGuidePlace();
+  const [tid, setTid] = useState(() => (initial && tutorialById(initial) ? initial : (saved && tutorialById(saved.tutorial) ? saved.tutorial : TUTORIALS[0]!.id)));
+  const t = tutorialById(tid) ?? TUTORIALS[0]!;
+  const [states, setStates] = useState<(StepState | null)[]>(() => tutorialStates(app, t));
+  const [step, setStep] = useState(() => (saved && saved.tutorial === t.id && !initial ? Math.min(saved.step, t.steps.length - 1) : firstTodo(t, tutorialStates(app, t))));
+  const [small, setSmall] = useState(false);
+  // l'état des étapes suit le dessin
+  useEffect(() => {
+    const refresh = () => setStates(tutorialStates(app, t));
+    refresh();
+    const timer = window.setInterval(refresh, 1500);
+    return () => window.clearInterval(timer);
+  }, [app, t]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(GUIDE_KEY, JSON.stringify({ tutorial: t.id, step }));
+    } catch {
+      /* stockage indisponible */
+    }
+  }, [t, step]);
+  const choose = (id: string) => {
+    const nt = tutorialById(id) ?? TUTORIALS[0]!;
+    setTid(nt.id);
+    const st = tutorialStates(app, nt);
+    setStates(st);
+    setStep(firstTodo(nt, st));
+  };
+  const run = (cmd: string) => app.run(cmd);
+  const done = states.filter((x) => x?.done).length;
+  const checked = states.filter(Boolean).length;
+  const s = t.steps[step]!;
+  const st = states[step];
+  return (
+    <div className={`guide-panel${small ? ' small' : ''}`} role="dialog" aria-label={`Guide pas à pas : ${t.title}`}>
+      <div className="guide-head">
+        <span className="guide-head-title">Guide pas à pas{small ? ` · étape ${step + 1}/${t.steps.length}` : ''}</span>
+        <button className="modal-x" onClick={() => setSmall(!small)} title={small ? 'Agrandir le guide' : 'Réduire le guide'}>
+          {small ? '▴' : '▾'}
+        </button>
+        <button className="modal-x" onClick={onClose} title="Fermer le guide">
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      {!small && (
+        <div className="guide-body">
+          <select className="guide-select" value={t.id} onChange={(e) => choose(e.target.value)}>
+            {TUTORIALS.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.title}
+              </option>
+            ))}
+          </select>
+          <div className="guide-summary">{t.summary}</div>
+          {checked > 0 && <div className="guide-progress">{done} étape{done > 1 ? 's' : ''} vérifiée{done > 1 ? 's' : ''} sur {checked} dans ce dessin</div>}
+          <ol className="guide-steps">
+            {t.steps.map((x, i) => {
+              const xs = states[i];
+              return (
+                <li key={i} className={`${i === step ? 'on' : ''} ${xs ? (xs.done ? 'done' : 'todo') : ''}`}>
+                  <button className="guide-step" onClick={() => setStep(i)} title={xs?.info ?? x.title}>
+                    <span className="guide-num">{xs?.done ? '✓' : i + 1}</span>
+                    <span>
+                      {x.title}
+                      {x.optional ? ' (facultatif)' : ''}
+                    </span>
+                  </button>
+                  {i === step && (
+                    <div className="guide-detail">
+                      <div className="help-answer-text">
+                        <RichText text={s.text} onRun={run} />
+                      </div>
+                      {st && <div className={`guide-state ${st.done ? 'ok' : 'todo'}`}>{st.done ? '✓ ' : '• '}{st.info}</div>}
+                      <div className="help-answer-actions">
+                        {s.cmds.map((c, i) => {
+                          const def = app.registry.resolve(c)?.def;
+                          return (
+                            <button key={c} className={`btn${i === 0 ? ' primary' : ''}`} disabled={!def} onClick={() => run(c)} title={def ? def.description : 'Activez d’abord le module métier (étape 1)'}>
+                              ▶ {c}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          <div className="guide-nav">
+            <button disabled={step === 0} onClick={() => setStep(step - 1)}>
+              ‹ Précédent
+            </button>
+            <button disabled={step >= t.steps.length - 1} onClick={() => setStep(step + 1)}>
+              Suivant ›
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

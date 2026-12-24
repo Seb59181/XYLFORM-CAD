@@ -9,6 +9,7 @@ import changelog from '../../CHANGELOG.md?raw';
 import notice from '../../docs/NOTICE.md?raw';
 import type { CommandRegistry } from '../core/commands';
 import { FAQ } from '../core/help/faq';
+import { TUTORIALS } from './tutorials';
 import { fold, TextIndex, type SearchFields, type SearchHit } from '../core/help/textSearch';
 
 export const SHORTCUTS: [string, string][] = [
@@ -61,6 +62,8 @@ export interface HelpAnswer {
   cmds: string[];
   /** Origine affichée : « Questions fréquentes », « Commande », « Guide », « Version 1.10.0 »… */
   source: string;
+  /** Guide pas à pas à ouvrir (bouton « Ouvrir le guide »). */
+  tutorial?: string;
 }
 
 export interface HelpResult {
@@ -170,6 +173,13 @@ export function helpIndex(registry: CommandRegistry, locate: HelpLocator | undef
       item: { kind: 'command', title: `${c.localName} — ${c.description ?? ''}`, text, cmds: [c.localName], source: where ? `Commande · ${where}` : SOURCE.command },
       fields: { title: `${c.localName} ${c.description ?? ''}`, keys: `${c.name} ${aliases.join(' ')} ${where ?? ''}`, boost: 1, exact: [c.localName, c.name, ...aliases] },
     });
+  }
+  // guides pas à pas : une fiche par guide (ses étapes en liste)
+  for (const t of TUTORIALS) {
+    const text = `${t.summary}\n${t.steps.map((x, i) => `${i + 1}. ${x.title}`).join('\n')}`;
+    const cmds = ['PASAPAS', ...new Set(t.steps.flatMap((x) => x.cmds))].map(exists).filter((c): c is string => !!c).slice(0, 5);
+    const body = t.steps.map((x) => `${x.title}. ${x.text}`).join(' ');
+    entries.push({ item: { kind: 'guide', title: `Guide pas à pas : ${t.title}`, text, cmds, source: 'Guide pas à pas', tutorial: t.id }, fields: { title: t.title, keys: 'guide pas a pas tutoriel etape par etape', body, boost: 1.1 } });
   }
   // guide (README) puis notice d'utilisation (sans son index des commandes, déjà indexées une par une)
   const seenGuide = new Set<string>();

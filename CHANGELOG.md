@@ -5,6 +5,40 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.33.0 — 24 décembre 2026
+
+Xylform CAD 1.33.0 : un guide pas à pas intégré au logiciel, du plan DWG à l'implantation
+automatique, et une aide à jour des dernières nouveautés.
+
+### Guides pas à pas
+
+- **Nouvelle commande `PASAPAS`** (alias `TUTORIEL`, `GUIDEPASAPAS`) : un guide s'ouvre à côté du
+  dessin, qui reste utilisable. Chaque étape explique quoi faire, propose ses commandes en boutons
+  et **se coche toute seule** quand le dessin montre qu'elle est faite. Le bouton ▾ le réduit en une
+  ligne, et il reprend à l'étape où vous vous étiez arrêté.
+- **Du plan DWG à l'implantation automatique** : activer le module métier, installer sa bibliothèque
+  (`.xlib`), ouvrir le plan, `DETECTERPLAN`, corriger les pièces orange avec `LOCAL`,
+  `IMPLANTERAUTO`, contrôle `IMPLANTATION`, puis circuits, unifilaire, déperditions, métré et
+  maquette 3D. Le guide compte ce qu'il trouve dans le dessin : murs, ouvertures et pièces lus,
+  pièces encore à nommer, équipements posés, pièces où il manque quelque chose.
+- **Installer et utiliser une bibliothèque de symboles** et **Faire travailler un assistant IA dans
+  Xylform CAD** (connexion `MCP`, implantation demandée à l'assistant, scripts).
+- Accès : menu **Aide › Guides pas à pas**, bouton **Guide** de l'onglet Métier, entrée du menu
+  Métier, liste des guides dans l'aide (`F1`) ; une question comme « par où commencer ? » propose
+  d'ouvrir le guide. À l'ouverture d'un DWG avec des calques de murs, la ligne de commande le
+  signale. Sans fenêtre (script, assistant IA), `PASAPAS` écrit le guide et l'état de chaque étape.
+
+### Aide mise à jour
+
+- Nouvelles fiches de l'aide par questions : lire un plan d'architecte, corriger une pièce mal lue,
+  équiper automatiquement les pièces, règles et contrôle d'implantation, installer un fichier
+  `.xlib`, chemins de câbles, soleil réel, croquis, brouillard et rendu dans la vue ; fiches
+  bibliothèques et assistant IA complétées (pose par le nom, implantation par l'IA).
+- Notice : guides pas à pas, étape « bibliothèque » avant la lecture d'un plan, lecture et
+  implantation par l'assistant IA ; présentation du module métier complétée.
+
+---
+
 ## 1.32.0 — 24 décembre 2026
 
 Xylform CAD 1.32.0 : un plan d'architecte ouvert se lit tout seul (murs, portes, fenêtres, pièces
