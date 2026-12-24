@@ -162,6 +162,7 @@ export const ROOM_USAGES: { id: string; label: string; tInt: number; airChange: 
   { id: 'circulation', label: 'Entrée, circulation', tInt: 18, airChange: 0.5 },
   { id: 'cellier', label: 'Cellier, buanderie', tInt: 15, airChange: 0.5 },
   { id: 'garage', label: 'Garage (non chauffé)', tInt: 5, airChange: 0.5 },
+  { id: 'commun', label: 'Parties communes (escalier, circulation)', tInt: 15, airChange: 0.5 },
   { id: 'autre', label: 'Autre', tInt: 19, airChange: 0.5 },
 ];
 

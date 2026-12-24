@@ -5,6 +5,35 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.35.0 — 24 décembre 2026
+
+Xylform CAD 1.35.0 : les plans reçus en PDF se lisent comme un DWG.
+
+- **IMPORTERPDF** (menu Fichier et menu Implantation) : les traits, les arcs et les textes d'un PDF
+  vectoriel, exporté par un logiciel de dessin, deviennent des objets du dessin à l'échelle réelle.
+  Les calques du PDF sont repris ; sans calques, les traits sont rangés par épaisseur et couleur
+  (« PDF-Traits 0,30 mm 000000 ») et `DETECTERPLAN` choisit les murs parmi les traits épais, sans
+  confondre les lignes de cote. Les arcs de porte (courbes, ou tirets séparés) redeviennent des
+  arcs ; les textes gardent leur position, leur hauteur et leur angle.
+- Cadres des étiquettes de pièces d'un PDF mis à part (calque « PDF-Cadres ») : ils ne font plus de
+  faux murs au milieu des pièces.
+- Parties communes : sur un plan d'immeuble (plusieurs logements), un escalier sans nom (marches
+  droites ou balancées) devient « Escalier » et un couloir long et étroit « Circulation », au nouvel
+  usage **Parties communes**, qu'`IMPLANTERAUTO` n'équipe pas comme un logement ; un nom écrit
+  « commun », « palier d'étage » ou « ascenseur » donne le même usage.
+- Une pièce n'est plus écartée parce qu'un petit trait parallèle (placard, gaine) passe en son milieu.
+- Aires des étiquettes de pièces lues aussi sans « m² » : « S 9.17 », ou le nombre seul sous le
+  nom de la pièce.
+- Échelle : celle écrite sur le plan (« Échelle 1:50 », « 1/100 ») est proposée ; **Auto** essaie
+  1:20 à 1:200 et garde celle où les pièces se lisent le mieux. Choix de la page pour un PDF de
+  plusieurs pages ; une page tournée est remise droite.
+- `DETECTERPLAN` reconnaît ensuite murs, portes et pièces avec leurs noms et leurs aires, puis
+  `IMPLANTERAUTO` équipe les pièces. Un PDF scanné (image) n'a pas de traits : il reste posé en fond
+  de plan avec `ATTACHER`.
+- Guide pas à pas de l'implantation, aide F1 (« Lire un plan reçu en PDF ») et notice mis à jour.
+
+---
+
 ## 1.34.0 — 24 décembre 2026
 
 Xylform CAD 1.34.0 : des pièces mieux reconnues sur les plans d'architecte, et un menu

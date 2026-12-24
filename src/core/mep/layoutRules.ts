@@ -176,6 +176,9 @@ export function roomRules(usage: string, areaM2: number): LayoutItem[] {
       return [it('socket20', 1, 'lave-linge ou sèche-linge', H.socket), it('socket', 1, 'sur le pourtour', H.socket), light, sw()];
     case 'garage':
       return [it('socket', 1, 'sur le pourtour', H.socket, false), light, sw()];
+    // parties communes d'un immeuble : équipées par le lot des communs, pas par le logement
+    case 'commun':
+      return [];
     default:
       return [light, sw()];
   }
