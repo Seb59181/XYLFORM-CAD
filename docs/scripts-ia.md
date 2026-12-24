@@ -255,3 +255,8 @@ Démarche conseillée : `xylform_implantation`, puis pour chaque équipement `xy
 recherche="…" (les mots cherchés commencent des mots du nom, du type, des variantes ou des
 mots-clés : « pac » ne trouve pas « compact »), puis `INSERERSYMBOLE "Bibliothèque › Nom" H hauteur
 points ""`, et de nouveau `xylform_implantation` pour vérifier.
+
+Sur un plan d'architecte ouvert (DWG/DXF), `DETECTERPLAN "" G` reconnaît murs, portes, fenêtres et
+pièces (noms lus sur le plan) sans rien dessiner à la main, et `IMPLANTERAUTO T` pose d'un coup ce
+qui manque dans chaque pièce (`E` : électricité seule, `C` : CVC seule). L'IA peut ensuite affiner
+les emplacements avec `xylform_implantation` et `INSERERSYMBOLE`.

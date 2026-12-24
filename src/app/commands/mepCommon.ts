@@ -11,6 +11,7 @@ import type { OpeningInput, RoomInput, WallInput } from '../../core/mep/heatloss
 import type { DuctInput } from '../../core/mep/ducts';
 import type { PipeInput } from '../../core/mep/pipes';
 import { trayAxis, type TrayRun } from '../../core/mep/trays';
+import { interiorPoint } from '../../core/mep/planDetect';
 import { MEP_MODULE, type DeviceInfo, type MepInfo, type OpeningInfo, type RoomInfo, type TrayInfo, type WallInfo } from '../../core/mep/types';
 import { MM_PER_UNIT, type LengthUnit } from '../../io/exporters/PrintPreparation';
 import type { AppHost } from '../AppHost';
@@ -171,7 +172,7 @@ export function updateRoomLabel(app: AppHost, room: { handle: string; points: Ve
     return;
   }
   let at = centroid(room.points);
-  if (!inside(at, room.points)) at = room.points[0]!;
+  if (!inside(at, room.points)) at = { ...interiorPoint(room.points), z: room.points[0]?.z ?? 0 };
   app.addEntity({ type: 'TEXT', position: at, height: labelHeight(app), text, rotation: 0, align: 'center', valign: 'middle', layer: layer(app, LAYERS.labels), mep: { kind: 'label', of: room.handle } });
 }
 

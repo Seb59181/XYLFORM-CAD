@@ -586,7 +586,7 @@ export function applyMepFields(app: AppHost, e: Entity, v: Record<string, unknow
   });
 }
 
-export const MEP_TITLES: Record<MepInfo['kind'], string> = { wall: 'Mur', opening: 'Ouverture', room: 'Pièce', label: 'Étiquette', pipe: 'Tuyau', duct: 'Gaine de ventilation', tray: 'Chemin de câbles', device: 'Appareil électrique', model3d: 'Volume de la maquette' };
+export const MEP_TITLES: Record<MepInfo['kind'], string> = { wall: 'Mur', opening: 'Ouverture', room: 'Pièce', label: 'Étiquette', pipe: 'Tuyau', duct: 'Gaine de ventilation', tray: 'Chemin de câbles', device: 'Appareil électrique', equipment: 'Équipement (implantation)', model3d: 'Volume de la maquette' };
 
 /** Ouvre le formulaire des données métier d'un objet ; vrai si modifié. */
 export async function editMep(app: AppHost, e: Entity): Promise<boolean> {

@@ -24,6 +24,8 @@ export interface WallInfo {
   compo?: string;
   /** Facteur de réduction de température b vers un local non chauffé (0 à 1). */
   bLnc?: number;
+  /** Créé par la lecture automatique du plan (DETECTERPLAN). */
+  auto?: boolean;
 }
 
 /** Géométrie d'un mur lue sur son contour. */
@@ -45,6 +47,8 @@ export interface OpeningInfo {
   U: number;
   /** Côté d'ouverture d'une porte (1 : à gauche de l'axe, −1 : à droite). */
   swing?: 1 | -1;
+  /** Créé par la lecture automatique du plan (DETECTERPLAN). */
+  auto?: boolean;
 }
 
 export type FloorType = 'terre-plein' | 'vide-sanitaire' | 'lnc' | 'chauffe' | 'exterieur';
@@ -68,6 +72,8 @@ export interface RoomInfo {
   flow: number;
   /** Émetteur choisi par EMETTEURS (texte, puissance installée en W, débit d'eau en l/h). */
   emitter?: { kind: 'radiator' | 'floor'; text: string; power: number; flow: number };
+  /** Créé par la lecture automatique du plan (DETECTERPLAN). */
+  auto?: boolean;
 }
 
 export interface LabelInfo {
@@ -136,13 +142,23 @@ export interface DeviceInfo {
   use?: string;
 }
 
+/**
+ * Équipement posé par l'implantation automatique faute de symbole dans les bibliothèques
+ * (bouche d'extraction, entrée d'air, détecteur de fumée…) : compté par le contrôle d'implantation.
+ */
+export interface EquipmentInfo {
+  kind: 'equipment';
+  /** Élément compté (voir LayoutKind). */
+  layout: string;
+}
+
 export interface Model3dInfo {
   kind: 'model3d';
   /** Objet métier d'origine. */
   source: string;
 }
 
-export type MepInfo = WallInfo | OpeningInfo | RoomInfo | LabelInfo | PipeInfo | DuctInfo | TrayInfo | DeviceInfo | Model3dInfo;
+export type MepInfo = WallInfo | OpeningInfo | RoomInfo | LabelInfo | PipeInfo | DuctInfo | TrayInfo | DeviceInfo | EquipmentInfo | Model3dInfo;
 export type MepKind = MepInfo['kind'];
 
 /** Clé de module des commandes et de l'interface métier. */

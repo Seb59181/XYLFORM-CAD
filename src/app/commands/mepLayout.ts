@@ -41,6 +41,11 @@ export function layoutPlaced(app: AppHost): LayoutPlaced[] {
     if (kinds.length) out.push({ at: d.at, kinds });
   }
   for (const e of app.visible()) {
+    if (e.type === 'POLYLINE' && e.mep?.kind === 'equipment') {
+      const c = e.points.reduce((s, p) => ({ x: s.x + p.x / e.points.length, y: s.y + p.y / e.points.length }), { x: 0, y: 0 });
+      out.push({ at: c, kinds: [e.mep.layout as LayoutPlaced['kinds'][number]] });
+      continue;
+    }
     if (e.type !== 'UNDERLAY' || seen.has(e.handle) || app.doc.underlays[e.ref]?.kind !== 'block') continue;
     const fam = familyOfInsert(app, e)?.family;
     if (!fam) continue;
@@ -125,7 +130,7 @@ export function layoutText(app: AppHost, q: LayoutQuery = {}): { text: string; i
     out.push(c.missing.length ? `À compléter : ${c.missing.map((m) => `${m.what} ${m.have}/${m.need}`).join(' ; ')}.` : 'Équipement minimal complet.');
   }
   out.push('', '## Logement');
-  if (!q.controleSeul) for (const rule of dwellingRules(habitable, s.rooms.filter((r) => ['sejour', 'chambre', 'bureau'].includes(r.usage)).length)) out.push(`- ${ruleLine(rule)}`);
+  if (!q.controleSeul) for (const rule of dwellingRules(habitable, s.rooms.filter((r) => ['sejour', 'sejourcuisine', 'chambre', 'bureau'].includes(r.usage)).length)) out.push(`- ${ruleLine(rule)}`);
   out.push(s.check.dwelling.length ? `À compléter : ${s.check.dwelling.map((m) => `${m.what} ${m.have}/${m.need}`).join(' ; ')}.` : 'Exigences du logement remplies.');
   const todo = s.check.rooms.reduce((n, r) => n + r.missing.length, 0) + s.check.dwelling.length;
   out.push('', todo ? `${todo} point(s) à compléter.` : 'Plan complet pour les règles contrôlées.', note);

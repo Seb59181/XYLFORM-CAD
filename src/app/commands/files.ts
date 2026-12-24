@@ -2,6 +2,7 @@
  * Menu Application et onglets Insertion / Sortie : nouveau, ouvrir, enregistrer (.xcad),
  * importer (DXF, DWG, STEP), exporter (DXF, STEP, STL, 3MF, SVG) et capture PNG.
  */
+import { layerRole } from '../../core/mep/planDetect';
 import { BLANK, defaultTemplate } from '../templates';
 import { newFromTemplate } from './templates';
 import type { CommandContext, CommandDefinition, Vec3 } from '../../core/commands';
@@ -161,6 +162,8 @@ export async function readForeign(app: AppHost, ctx: CommandContext, file: File,
     const skipped = Object.entries(r.skipped);
     ctx.print(`${entities.length} objet(s) lu(s), ${r.layers.length} calque(s).`);
     if (skipped.length) ctx.print(`Non importés : ${skipped.map(([k, n]) => `${k} ×${n}`).join(', ')}`);
+    // plan d'architecte (calques de murs) : la lecture automatique est proposée (module métier)
+    if (app.settings.metier && r.layers.some((l) => layerRole(l.name) === 'wall')) ctx.print('Plan d’architecte reconnu (calques de murs) : DETECTERPLAN reconnaît les murs, portes, fenêtres et pièces, puis IMPLANTERAUTO pose l’équipement électrique et CVC.');
     return { entities, layers: r.layers, insunits: r.insunits };
   }
   if (ext === 'step' || ext === 'stp' || ext === 'iges' || ext === 'igs') {

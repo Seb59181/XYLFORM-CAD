@@ -85,8 +85,8 @@ export interface LayoutItem {
 }
 
 /** Pièces principales (RJ45, entrées d'air, détection) et pièces de service (extraction). */
-export const MAIN_ROOMS = ['sejour', 'chambre', 'bureau'];
-export const SERVICE_ROOMS = ['cuisine', 'sdb', 'wc', 'cellier'];
+export const MAIN_ROOMS = ['sejour', 'sejourcuisine', 'chambre', 'bureau'];
+export const SERVICE_ROOMS = ['cuisine', 'sejourcuisine', 'sdb', 'wc', 'cellier'];
 
 const H = { socket: 300, worktop: 1100, switch: 1100, rj45: 300, tv: 300, extract: 2400, inlet: 2100, emitter: 150, panel: 1300 };
 
@@ -109,6 +109,23 @@ export function roomRules(usage: string, areaM2: number): LayoutItem[] {
         inlets(areaM2 > 25 ? 2 : 1),
         emitter,
       ];
+    case 'sejourcuisine': {
+      // séjour (aire hors coin cuisine, 8 m² comptés pour la cuisine) + cuisine ouverte
+      const living = Math.max(0, areaM2 - 8);
+      return [
+        it('socket', Math.min(7, Math.max(5, Math.ceil(living / 4))) + 2, 'réparties sur le pourtour du séjour (une par 4 m², 5 au minimum, 7 suffisent), plus 2 hors plan de travail côté cuisine (réfrigérateur, hotte)', H.socket),
+        it('worktopSocket', 4, 'au-dessus du plan de travail, pas au-dessus de l’évier ni des plaques', H.worktop),
+        it('socket32', 1, 'sortie de câble derrière l’emplacement des plaques de cuisson', 120),
+        it('socket20', 2, 'lave-vaisselle et four', H.socket),
+        it('light', 2, 'au plafond : un au centre du séjour, un au-dessus de la cuisine'),
+        sw(),
+        it('rj45', 1, 'près de l’emplacement TV', H.rj45),
+        it('tv', 1, 'à l’emplacement TV, à côté d’une prise de courant et de la RJ45', H.tv),
+        it('extract', 1, 'bouche d’extraction cuisine en partie haute, près de la hotte, loin des entrées d’air', H.extract),
+        inlets(living > 25 ? 2 : 1),
+        emitter,
+      ];
+    }
     case 'chambre':
     case 'bureau':
       return [
