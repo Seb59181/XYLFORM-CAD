@@ -112,6 +112,8 @@ const words = (s: string) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
 
 /** Rôle d'un calque d'après son nom (conventions françaises et internationales courantes). */
 export function layerRole(name: string): LayerRole {
+  // arcs de porte d'un PDF, dessinés en tirets et reconstitués (pdfVector)
+  if (name === 'PDF-Arcs en tirets') return 'door';
   const w = words(name);
   const has = (...k: string[]) => w.some((x) => k.some((y) => x === y || (y.length > 4 && x.startsWith(y))));
   if (has('patt', 'pat', 'hatch', 'hach', 'hachure', 'hachures', 'motif', 'remplissage', 'fill', 'dims', 'dim', 'cot', 'cote', 'cotes', 'cotation', 'iden', 'text', 'texte', 'textes', 'tag', 'axe', 'axes', 'grid', 'trame', 'defpoints', 'cadres', 'hdln', 'cache', 'caches', 'hidden')) return 'ignore';
@@ -473,7 +475,7 @@ function openingEvidence(run: { line: Line; c: number; t: number }, s0: number, 
     if (ctx.usedArcs?.has(a)) continue;
     const sw = Math.abs(a.sweep);
     // débattement dessiné à 90°, ou entrouvert (45° et plus)
-    if (sw < (40 * Math.PI) / 180 || sw > (125 * Math.PI) / 180) continue;
+    if (sw < (28 * Math.PI) / 180 || sw > (125 * Math.PI) / 180) continue;
     const c = local(a.c);
     if (Math.abs(c.v) > half + mm(120)) continue;
     const nearEnd = Math.min(Math.abs(c.s - s0), Math.abs(c.s - s1));
@@ -865,6 +867,49 @@ export function bestPdfRoles(src: PlanSource, mmPerUnit: number): { roles: Recor
   return best;
 }
 
+/**
+ * Bouts libres du réseau reliés au trait le plus proche (à moins de `reach`) : ferme les petits jours
+ * aux angles. Seuls les traits d'au moins `minLen` comptent comme bouts (pas les tirets d'un axe).
+ */
+export function healGaps(net: [P2, P2][], tol: number, reach: number, minLen: number): number {
+  const key = (p: P2) => `${Math.round(p.x / tol)},${Math.round(p.y / tol)}`;
+  const deg = new Map<string, number>();
+  const bump = (p: P2) => {
+    const k0 = Math.round(p.x / tol), k1 = Math.round(p.y / tol);
+    // voisinage : deux bouts à moins de tol se touchent
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const k = `${k0 + dx},${k1 + dy}`;
+      deg.set(k, (deg.get(k) ?? 0) + 1);
+    }
+  };
+  for (const [a, b] of net) bump(a), bump(b);
+  const grid = new Grid<number>(reach * 4);
+  net.forEach(([a, b], i) => grid.insert(i, Math.min(a.x, b.x) - reach, Math.min(a.y, b.y) - reach, Math.max(a.x, b.x) + reach, Math.max(a.y, b.y) + reach));
+  const add: [P2, P2][] = [];
+  const n0 = net.length;
+  for (let i = 0; i < n0; i++) {
+    const [a, b] = net[i]!;
+    if (len(sub(b, a)) < minLen) continue;
+    for (const [p, q] of [[a, b], [b, a]] as const) {
+      if ((deg.get(key(p)) ?? 0) > 1) continue;
+      let best: P2 | null = null, bd = reach;
+      for (const j of grid.query(p.x, p.y, p.x, p.y)) {
+        if (j === i) continue;
+        const [c, d] = net[j]!;
+        const e = sub(d, c), L2 = dot(e, e);
+        if (L2 <= 0) continue;
+        const t = Math.max(0, Math.min(1, dot(sub(p, c), e) / L2));
+        const r = { x: c.x + e.x * t, y: c.y + e.y * t };
+        const dd = len(sub(r, p));
+        // pas en arrière le long de son propre trait
+        if (dd < bd && dd > 1e-9 && dot(sub(r, p), sub(p, q)) > -0.5 * dd * len(sub(p, q))) (bd = dd), (best = r);
+      }
+      if (best) add.push([p, best]);
+    }
+  }
+  for (const s of add) net.push(s);
+  return add.length;
+}
 export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
   if (!opts.roles) {
     const best = bestPdfRoles(src, opts.mmPerUnit);
@@ -925,7 +970,7 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
   for (const a of arcGrid.all()) {
     if (ctx.usedArcs?.has(a) || role(a.layer) !== 'door') continue;
     const sw = Math.abs(a.sweep);
-    if (sw < (40 * Math.PI) / 180 || sw > (125 * Math.PI) / 180 || a.r < mm(450) || a.r > mm(1300)) continue;
+    if (sw < (25 * Math.PI) / 180 || sw > (125 * Math.PI) / 180 || a.r < mm(450) || a.r > mm(1300)) continue;
     for (const ang of [a.a0, a.a0 + a.sweep]) {
       const e = { x: a.c.x + a.r * Math.cos(ang), y: a.c.y + a.r * Math.sin(ang) };
       const touch = [...segGrid.query(e.x - mm(80), e.y - mm(80), e.x + mm(80), e.y + mm(80))].some(
@@ -937,6 +982,9 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
       net.push([{ x: a.c.x - d.x * k, y: a.c.y - d.y * k }, { x: e.x + d.x * k, y: e.y + d.y * k }]);
     }
   }
+  // petits jours entre deux traits (angle de mur et tableau de fenêtre décalés, trait arrêté avant
+  // le mur) : un bout libre à moins de 12 cm d'un autre trait y est relié
+  healGaps(net, mm(12), mm(120), mm(300));
   const { faces, holes } = planarFaces(net, mm(12));
   const m2 = (a: number) => (a * u * u) / 1e6;
   const wallRects = wl.map((w) => ({ w, a: at(w.run, w.s0), b: at(w.run, w.s1) }));
@@ -1140,6 +1188,36 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
     if ((2 * f.area) / per <= mm(1800) && Math.max(x1 - x0, y1 - y0) >= mm(5000)) return 'Circulation';
     return null;
   };
+  /** Une pièce sans nom touche une pièce nommée (un cartouche, à l'écart du plan, non). */
+  const bbox = (pts: P2[]) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
+    return { x0, y0, x1, y1 };
+  };
+  const namedBoxes = infos.filter((x) => x.names.length).map((x) => bbox(x.f.pts));
+  const nearNamed = (pts: P2[]) => {
+    const b = bbox(pts), g = mm(800);
+    return namedBoxes.some((n) => n.x0 - g < b.x1 && b.x0 < n.x1 + g && n.y0 - g < b.y1 && b.y0 < n.y1 + g);
+  };
+  /** Part du contour qui longe un mur reconnu. */
+  const wallShare = (pts: P2[]) => {
+    let on = 0, all = 0;
+    const near = (p: P2) =>
+      wallRects.some(({ w }) => {
+        const s = dot(w.run.line.d, p), v = dot(w.run.line.n, p) - w.run.c;
+        return s >= w.s0 - mm(60) && s <= w.s1 + mm(60) && Math.abs(v) <= w.run.t / 2 + mm(60);
+      });
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!, b = pts[(i + 1) % pts.length]!, L = len(sub(b, a));
+      const n = Math.max(1, Math.ceil(L / mm(250)));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n;
+        all += L / n;
+        if (near({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) on += L / n;
+      }
+    }
+    return all ? on / all : 0;
+  };
   const rooms: DetectedRoom[] = [];
   const exteriors: DetectResult['exteriors'] = [];
   let areaMatches = 0;
@@ -1153,6 +1231,8 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
     if (areaText !== undefined && Math.abs(areaText - areaM2) <= 0.1 * Math.max(areaText, 1)) areaMatches++;
     if (!inner.length) {
       if (areaM2 < 1.5) continue;
+      // cases d'un cartouche, d'une légende ou d'un tableau : pas bordées par des murs reconnus
+      if (wallShare(f.pts) < 0.25 || !nearNamed(f.pts)) continue;
       // sans nom : escalier (marches) ou couloir long et étroit ; parties communes d'un immeuble
       const kind = unnamedKind(f);
       if (kind) {
@@ -1180,7 +1260,9 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
   const roomAt = (p: P2) => rooms.find((r) => inPoly(p, r.pts));
   // l'extérieur : hors de toute face fermée (gaines et réduits non reconnus restent à l'intérieur), ou balcon
   const fgrid = new Grid<Face>(mm(3000));
+  // (le cadre de la feuille d'un PDF, tracé comme les murs, enferme tout le plan : il ne compte pas)
   for (const f of faces) {
+    if (m2(f.area) > 1500) continue;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of f.pts) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
     fgrid.insert(f, x0, y0, x1, y1);
@@ -1209,6 +1291,17 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
   const kept: typeof centers = [];
   for (const x of centers) if (!kept.some((k) => k.o.ev.type === x.o.ev.type && Math.hypot(k.c.x - x.c.x, k.c.y - x.c.y) < Math.max(mm(300), (k.t + x.t) / 2 + mm(50)))) kept.push(x);
   const openings: DetectedOpening[] = kept.map(({ o, a, b }) => ({ wall: o.wall, type: o.ev.type, at: a - wl[o.wall]!.s0, width: b - a, swing: o.ev.swing }));
+  // immeuble : une « porte » dans un mur de façade est une fenêtre (vantail ouvrant dessiné comme une
+  // porte) ou une porte-fenêtre si le plan l'écrit (« PF », « porte-fenêtre ») à côté
+  if (collective)
+    for (const o of openings) {
+      if (o.type !== 'door' || walls[o.wall]!.side !== 'ext') continue;
+      const w = wl[o.wall]!;
+      const c = at(w.run, w.s0 + o.at + o.width / 2);
+      const r = mm(1500);
+      const pf = [...tgrid.query(c.x - r, c.y - r, c.x + r, c.y + r)].some((t) => len(sub(t.at, c)) < r && /^\s*(pf|porte[- ]?fen[eê]tre)\b/i.test(t.text));
+      o.type = pf ? 'frenchWindow' : 'window';
+    }
   const wallLayers = [...new Set(src.segs.filter((s) => isWall(s.layer)).map((s) => s.layer))].sort();
   return { mmPerUnit: u, walls, openings, rooms, exteriors, wallLayers, areaMatches };
 }

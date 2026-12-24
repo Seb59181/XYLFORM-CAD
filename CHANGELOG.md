@@ -5,6 +5,28 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.36.0 — 24 décembre 2026
+
+Xylform CAD 1.36.0 : les pièces d'un plan reçu se reconnaissent mieux, pour une implantation
+automatique plus juste.
+
+- Portes dessinées entrouvertes (à partir de 25° environ) et arcs de porte en tirets d'un PDF : la
+  baie est fermée et les deux pièces restent séparées (salles de bains, chambres qui se mêlaient à
+  l'entrée ou au dégagement).
+- Petits jours de quelques centimètres laissés aux angles (bout de mur arrêté avant le tableau d'une
+  fenêtre) refermés : une pièce ne fuit plus vers l'extérieur et garde son nom et son aire.
+- Cases du cartouche et cadres de la feuille ne sont plus pris pour des pièces sans nom : une pièce
+  sans nom doit être entourée de murs et voisine de pièces nommées. Le cadre de la feuille d'un PDF
+  ne cache plus le côté extérieur des murs de façade.
+- Plan d'immeuble : un vantail dessiné dans un mur de façade est une **fenêtre**, ou une
+  **porte-fenêtre** si le plan l'écrit à côté (« PF », « porte-fenêtre ») ; `IMPLANTERAUTO` ne le
+  traite plus comme une porte (prises, commandes d'éclairage placées à côté des vraies portes).
+- Sur un plan d'étage d'immeuble reçu en PDF : 74 pièces reconnues dont 70 nommées
+  (57 avant), 54 aires conformes au plan (38 avant), 4 pièces sans nom (17 avant), et des portes
+  ramenées de 115 à 74 au profit des fenêtres.
+
+---
+
 ## 1.35.0 — 24 décembre 2026
 
 Xylform CAD 1.35.0 : les plans reçus en PDF se lisent comme un DWG.
