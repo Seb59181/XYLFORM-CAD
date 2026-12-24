@@ -52,6 +52,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Propriétés du dessin…', cmd: 'PROPSDESSIN' },
       '-',
       { label: 'Importer (DWG, DXF, STEP, IGES, STL, 3MF, OBJ, IFC)…', cmd: 'IMPORTER', icon: 'import' },
+      { label: 'Importer un plan PDF vectoriel…', cmd: 'IMPORTERPDF', icon: 'import' },
       { label: 'Attacher un fond de plan…', cmd: 'ATTACHER', icon: 'xref-attach' },
       {
         label: 'Exporter',
@@ -612,6 +613,7 @@ export const MENUS: MenuDef[] = [
       '-',
       { label: '1. Installer ma bibliothèque (.xlib, DWG)…', cmd: 'BIBLIOIMPORT' },
       { label: '2. Ouvrir le plan de l’architecte…', cmd: 'OUVRIR' },
+      { label: '2. ou importer un plan PDF (vectoriel)…', cmd: 'IMPORTERPDF' },
       { label: '3. Lire le plan (murs, portes, pièces)', cmd: 'DETECTERPLAN', icon: 'mep-check' },
       { label: '4. Nommer ou corriger une pièce', cmd: 'LOCAL', icon: 'mep-room' },
       { label: '5. Implanter automatiquement', cmd: 'IMPLANTERAUTO', icon: 'mep-socket' },

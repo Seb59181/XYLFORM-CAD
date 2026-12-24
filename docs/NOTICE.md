@@ -314,6 +314,12 @@ dessin.
 0. Une seule fois : installez votre bibliothèque de symboles avec `BIBLIOIMPORT` (fichier `.xlib`,
    ou blocs d'un DWG/DXF). Elle reste sur cet ordinateur ; l'implantation pose alors vos symboles.
 1. Ouvrez le plan DWG ou DXF de l'architecte (ou attachez-le en fond de plan), module métier actif.
+   Plan reçu en **PDF** (1.35) : `IMPORTERPDF` (menu Fichier ou Implantation) reprend les traits, les
+   arcs et les textes d'un PDF vectoriel exporté par un logiciel de dessin, rangés par calque si le
+   PDF en a (sinon sur **PDF-Traits** et **PDF-Textes**), à l'échelle réelle : l'échelle écrite sur
+   le plan (« 1:50 ») est proposée, un nombre la remplace (100 pour 1:100) et **Auto** essaie 1:20 à
+   1:200 et garde celle où les pièces se lisent le mieux. Pour un PDF de plusieurs pages, la page est
+   demandée. Un PDF scanné n'a pas de traits : il se pose seulement en fond de plan (`ATTACHER`).
 2. `DETECTERPLAN` lit le plan :
    - **murs** : paires de traits parallèles (4,5 à 50 cm) sur les calques de murs, reconnus par leur
      nom (MUR, CLOISON, VOILE, WALL…) ; les parois accolées (mur + doublage) font un seul mur. Si les
@@ -476,7 +482,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 
 <!-- INDEX-DEBUT : généré, ne pas modifier à la main -->
 
-340 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
+341 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
 
 ### Fichier
 
@@ -506,6 +512,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `GABARITS` | `GABARIT`, `NOUVEAUDEPUIS`, `NEWFROMTEMPLATE` | Gabarits de dessin : nouveau dessin à partir d’un gabarit, gabarit par défaut, importer / exporter (.xtpl), supprimer |
 | `GESTMEP` | `GESTIONMISEENPAGE`, `GESTIONNAIREMEP`, `PAGESETUP` | Gestionnaire de mise en page : créer, renommer, dupliquer, supprimer les présentations et régler leur impression (papier, orientation, zone, échelle ou ajustement, centrage, épaisseurs, style de tracé) ; enregistré avec le dessin |
 | `IMPORTER` | `IMP` | Insère un fichier DXF, DWG, STEP, IGES, STL, 3MF, OBJ ou IFC dans le dessin |
+| `IMPORTERPDF` | `PDFVECTEUR`, `LIREPDF`, `PDFPLAN`, `PDFENDESSIN` | Plan PDF vectoriel en objets du dessin : traits, arcs et textes à l’échelle réelle (1:50, 1:100 ou Auto), par calque si le PDF en a ; DETECTERPLAN le lit ensuite |
 | `IMPRIMERPRES` | `PRESPDF`, `IMPPRES` | Imprime ou exporte en PDF une présentation ou toutes les présentations du dessin |
 | `INDICES` | `INDICESREVISION`, `TABLEAUREVISIONS`, `TABLEAUINDICES` | Indices de révision du cartouche : ajouter un indice (A, B, C… avec date, modification, auteur), modifier ou supprimer le dernier ; tableau au-dessus du cartouche des présentations, champ INDICE mis à jour |
 | `MISEENPAGE` | `PRESENTATIONPAGE`, `NOUVPRES`, `PAGE`, `LAYOUT` | Nouvelle présentation : feuille A4 à A0 avec cadre, cartouche et vues du dessin à l’échelle (vue de l’écran, tout le dessin ou fenêtre), à imprimer ou exporter en PDF |

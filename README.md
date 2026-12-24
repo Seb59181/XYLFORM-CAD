@@ -278,7 +278,7 @@ apparaissent ; décoché, rien n'en est visible. Le détail de chaque étape est
     en classeur tableur `.xlsx` à formules.
 11. **Schéma de principe** (`SCHEMAPRINCIPE`) et **Note de calcul** PDF (`NOTECALCUL`) pour le dossier.
 
-**Partir du plan de l'architecte** (1.32) : ouvrez le DWG, `DETECTERPLAN` reconnaît murs, portes,
+**Partir du plan de l'architecte** (1.32) : ouvrez le DWG (ou un PDF vectoriel avec `IMPORTERPDF`, 1.35), `DETECTERPLAN` reconnaît murs, portes,
 fenêtres et pièces (noms lus sur le plan, résultat en couleur à vérifier), `LOCAL` corrige une pièce,
 `IMPLANTERAUTO` pose l'électricité et la CVC pièce par pièce avec vos symboles (`BIBLIOIMPORT` d'un
 fichier `.xlib`), `IMPLANTATION` contrôle ce qui manque. Le guide `PASAPAS` fait faire ces étapes une

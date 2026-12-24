@@ -109,7 +109,7 @@ export const TUTORIALS: Tutorial[] = [
   {
     id: 'plan-implantation',
     title: 'Implantation : du plan DWG à la présentation imprimée',
-    summary: 'Ouvrir le plan d’un architecte, laisser Xylform CAD reconnaître murs, portes, fenêtres et pièces, corriger ce qui doit l’être, équiper chaque pièce en électricité et en CVC, puis mettre le plan en page et l’imprimer.',
+    summary: 'Ouvrir le plan d’un architecte (DWG, DXF ou PDF), laisser Xylform CAD reconnaître murs, portes, fenêtres et pièces, corriger ce qui doit l’être, équiper chaque pièce en électricité et en CVC, puis mettre le plan en page et l’imprimer.',
     steps: [
       {
         title: 'Activer le module métier',
@@ -126,8 +126,8 @@ export const TUTORIALS: Tutorial[] = [
       },
       {
         title: 'Ouvrir le plan de l’architecte',
-        text: '`OUVRIR` charge le DWG ou le DXF (ou `ATTACHER` pour le poser en fond de plan). Si le plan a des calques de murs, la ligne de commande propose aussitôt de le lire. Enregistrez votre travail sous un autre nom (`ENREGSOUS`) pour garder l’original intact.',
-        cmds: ['OUVRIR', 'ATTACHER', 'ENREGSOUS'],
+        text: '`OUVRIR` charge le DWG ou le DXF (ou `ATTACHER` pour le poser en fond de plan). Si le plan a des calques de murs, la ligne de commande propose aussitôt de le lire. Plan reçu en **PDF** : `IMPORTERPDF` reprend ses traits, ses arcs et ses textes (et ses calques s’il en a) à l’échelle réelle ; l’échelle écrite sur le plan est proposée, sinon **Auto** la retrouve. Un PDF scanné n’a pas de traits : il se pose seulement en fond de plan. Enregistrez votre travail sous un autre nom (`ENREGSOUS`) pour garder l’original intact.',
+        cmds: ['OUVRIR', 'IMPORTERPDF', 'ATTACHER', 'ENREGSOUS'],
         check: checkPlan,
       },
       {

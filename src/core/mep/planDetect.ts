@@ -808,7 +808,45 @@ function simplify(pts: P2[], tol: number): P2[] {
 // Ensemble
 // ---------------------------------------------------------------------------------------------
 
+/** Calque d'un PDF sans calques, par épaisseur de trait (pdfVector) : « PDF-Traits 0,50 mm ». */
+const PDF_WIDTH = /^PDF-Traits (\d+),(\d+) mm$/;
+
+/**
+ * Plan PDF sans calques : choix des murs parmi les épaisseurs de trait. Les murs coupés sont les traits
+ * les plus épais : on essaie les 1, 2, 3… épaisseurs les plus fortes (jamais la plus fine) et on garde
+ * la lecture la meilleure. Liste vide si le plan ne vient pas d'un tel PDF.
+ */
+export function pdfWallChoices(src: PlanSource): Record<string, LayerRole>[] {
+  const widths = new Map<string, number>();
+  for (const s of src.segs) {
+    if (widths.has(s.layer)) continue;
+    const m = PDF_WIDTH.exec(s.layer);
+    if (!m) {
+      if (/^PDF-(Aplats|Textes)$/.test(s.layer)) continue;
+      if (layerRole(s.layer) === 'other' || layerRole(s.layer) === 'wall') return [];
+      continue;
+    }
+    widths.set(s.layer, parseFloat(`${m[1]}.${m[2]}`));
+  }
+  const ws = [...widths].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+  const out: Record<string, LayerRole>[] = [];
+  for (let k = 1; k < ws.length && k <= 4; k++) out.push(Object.fromEntries(ws.slice(0, k).map((l) => [l, 'wall' as LayerRole])));
+  return out;
+}
+
 export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
+  if (!opts.roles) {
+    const choices = pdfWallChoices(src);
+    if (choices.length) {
+      let best: DetectResult | null = null, bs = -Infinity;
+      for (const roles of choices) {
+        const r = detectPlan(src, { ...opts, roles });
+        const sc = detectScore(r);
+        if (sc > bs) (bs = sc), (best = r);
+      }
+      return best!;
+    }
+  }
   const u = opts.mmPerUnit;
   const mm = (v: number) => v / u;
   const roleCache = new Map<string, LayerRole>();
