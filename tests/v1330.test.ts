@@ -44,7 +44,7 @@ describe('guides pas à pas', () => {
     const app = metierApp();
     const rep = await runScript(app, 'PASAPAS Plan');
     expect(rep.errors, JSON.stringify(rep.lines)).toBe(0);
-    expect(rep.lines[0]!.messages.join('\n')).toMatch(/Du plan DWG[\s\S]*4\. Lire le plan/);
+    expect(rep.lines[0]!.messages.join('\n')).toMatch(/du plan DWG[\s\S]*4\. Lire le plan/);
     expect(tutorialText(app, tutorialById('assistant-ia')!)).toMatch(/1\. Démarrer la connexion IA/);
   });
 });

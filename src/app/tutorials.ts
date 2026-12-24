@@ -100,11 +100,16 @@ function checkControl(app: AppHost): StepState | null {
   return missing ? { done: false, info: `Il manque des équipements dans ${plural(missing, 'pièce')} (ou pour le logement).` } : { done: true, info: 'Rien ne manque selon les règles d’implantation.' };
 }
 
+function checkLayouts(app: AppHost): StepState {
+  const n = app.doc.layouts.length;
+  return n ? { done: true, info: `${plural(n, 'présentation')} dans ce dessin.` } : { done: false, info: 'Pas encore de présentation.' };
+}
+
 export const TUTORIALS: Tutorial[] = [
   {
     id: 'plan-implantation',
-    title: 'Du plan DWG à l’implantation automatique',
-    summary: 'Ouvrir le plan d’un architecte, laisser Xylform CAD reconnaître murs, portes, fenêtres et pièces, corriger ce qui doit l’être, puis équiper chaque pièce en électricité et en CVC.',
+    title: 'Implantation : du plan DWG à la présentation imprimée',
+    summary: 'Ouvrir le plan d’un architecte, laisser Xylform CAD reconnaître murs, portes, fenêtres et pièces, corriger ce qui doit l’être, équiper chaque pièce en électricité et en CVC, puis mettre le plan en page et l’imprimer.',
     steps: [
       {
         title: 'Activer le module métier',
@@ -148,6 +153,23 @@ export const TUTORIALS: Tutorial[] = [
         text: '`IMPLANTATION` puis **Contrôle** liste, pièce par pièce, ce qui manque encore selon les règles (nombre de prises, commandes, éclairage, ventilation). Déplacez un symbole à la souris, ajoutez-en un avec `INSERERSYMBOLE` ou la palette `BIBLIO`.',
         cmds: ['IMPLANTATION', 'INSERERSYMBOLE', 'BIBLIO'],
         check: checkControl,
+      },
+      {
+        title: 'Ajouter la légende des symboles',
+        text: '`BIBLIONOMENCLATURE` pose un tableau des symboles posés (aperçu, nom, quantité) : la légende du plan et un premier quantitatif. Il se met à jour quand vous relancez la commande.',
+        cmds: ['BIBLIONOMENCLATURE'],
+        optional: true,
+      },
+      {
+        title: 'Mettre en page',
+        text: '`MISEENPAGE` crée une présentation : format (A4 à A0), orientation, échelle (1:50, 1:100), cadre et cartouche, puis la fenêtre du plan à montrer. `CARTOUCHE` remplit le nom du projet, l’indice et la date ; `GESTMEP` règle et duplique les présentations (un niveau ou un lot par feuille). Gelez au besoin les calques du plan d’architecte qui chargent la feuille (cotes, mobilier) avec `CALQUE`.',
+        cmds: ['MISEENPAGE', 'CARTOUCHE', 'GESTMEP', 'CALQUE'],
+        check: checkLayouts,
+      },
+      {
+        title: 'Imprimer ou exporter en PDF',
+        text: '`IMPRIMERPRES` imprime la présentation, ou toutes les présentations du dessin, ou les enregistre en PDF vectoriel à l’échelle. Vérifiez l’aperçu (format, échelle, épaisseurs de traits) avant de lancer.',
+        cmds: ['IMPRIMERPRES', 'GESTMEP'],
       },
       {
         title: 'Aller plus loin',

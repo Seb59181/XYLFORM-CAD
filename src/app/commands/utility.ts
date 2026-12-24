@@ -271,7 +271,7 @@ const question = cmd('ASKHELP', 'QUESTION', ['QUESTIONS', 'DEMANDER', 'AIDEQ'], 
   app.ui.showHelp(q ?? '');
 }, { transparent: true });
 
-const tutorial = cmd('TUTORIAL', 'PASAPAS', ['TUTORIEL', 'GUIDEPASAPAS', 'GUIDESPASAPAS'], 'Guides pas à pas (du plan DWG à l’implantation automatique, bibliothèques, assistant IA) : étapes, commandes à lancer et vérification dans le dessin', async (ctx, app) => {
+const tutorial = cmd('TUTORIAL', 'PASAPAS', ['TUTORIEL', 'GUIDEPASAPAS', 'GUIDESPASAPAS'], 'Guides pas à pas (implantation : du plan DWG à la présentation imprimée, bibliothèques, assistant IA) : étapes, commandes à lancer et vérification dans le dessin', async (ctx, app) => {
   if (app.ui.showGuide) {
     app.ui.showGuide();
     return;

@@ -9,8 +9,8 @@ ou le début d'une commande. Les réponses reprennent cette notice, le guide et 
 
 Pour apprendre en faisant, `PASAPAS` (menu **Aide › Guides pas à pas**) ouvre un **guide pas à pas**
 à côté du dessin : chaque étape explique quoi faire, propose ses commandes en boutons et se coche
-toute seule quand le dessin montre qu'elle est faite. Trois guides : **Du plan DWG à l'implantation
-automatique**, **Installer et utiliser une bibliothèque de symboles**, **Faire travailler un
+toute seule quand le dessin montre qu'elle est faite. Trois guides : **Implantation : du plan DWG à la
+présentation imprimée**, **Installer et utiliser une bibliothèque de symboles**, **Faire travailler un
 assistant IA dans Xylform CAD**. Le bouton ▾ le réduit en une ligne ; il retrouve l'étape où vous
 vous êtes arrêté.
 
@@ -305,8 +305,11 @@ contrôle ce qui est posé ; l'assistant IA s'en sert avec l'outil `xylform_impl
 
 #### Lire un plan d'architecte et l'équiper automatiquement
 
-Le guide `PASAPAS` › **Du plan DWG à l'implantation automatique** (bouton **Guide** de l'onglet
-Métier) reprend ces étapes une à une et vérifie chacune dans le dessin.
+Le menu **Implantation** (module métier actif) reprend tout le parcours dans l'ordre : chaque entrée
+lance son étape, de l'installation de la bibliothèque à l'impression. Sa première entrée, comme
+`IMPLANTATION` option **Guide** (`G`) ou le bouton **Guide** de l'onglet Métier, ouvre le guide pas
+à pas **Implantation : du plan DWG à la présentation imprimée**, qui vérifie chaque étape dans le
+dessin.
 
 0. Une seule fois : installez votre bibliothèque de symboles avec `BIBLIOIMPORT` (fichier `.xlib`,
    ou blocs d'un DWG/DXF). Elle reste sur cet ordinateur ; l'implantation pose alors vos symboles.
@@ -317,9 +320,13 @@ Métier) reprend ces étapes une à une et vérifie chacune dans le dessin.
      calques ne sont pas reconnus, l'option **Calques** (`C`) permet de les désigner ;
    - **portes** (arc de débattement ou traits du calque des portes), **fenêtres** (traits dans la
      baie) et **passages** (baie sans menuiserie) ;
-   - **pièces** : contours fermés au droit des ouvertures, noms lus sur le plan (« Séjour »,
+   - **pièces** : contours fermés au droit des ouvertures (le vantail d'une porte ferme aussi la
+     pièce quand la cloison est trop courte pour être reconnue), noms lus sur le plan (« Séjour »,
      « Chambre 2 », « SDB », « Dégt »…), usage déduit du nom, aire comparée à celle écrite sur le
-     plan. Balcons, loggias et terrasses sont écartés ;
+     plan. Si le plan a un calque d'**étiquettes de pièces** (AREA, ROOM, PIECE, LOCAL…), seuls ses
+     textes nomment les pièces : les noms d'appareils (« WC suspendu », « Douche 120x90 ») ne s'en
+     mêlent plus. Une pièce coupée par un trait isolé (limite de carrelage, bord de receveur) est
+     réunie quand l'aire écrite sur le plan le confirme. Balcons, loggias et terrasses sont écartés ;
    - **unité** : mm, cm ou m, devinée d'après le plan (option **Unité** pour l'imposer) ; les unités
      du dessin sont réglées en conséquence.
    Le résultat est en couleur : murs extérieurs en rouge, intérieurs en bleu, portes en violet,
@@ -335,6 +342,8 @@ Métier) reprend ces étapes une à une et vérifie chacune dans le dessin.
    puis le tableau, le DAAF et les circuits spécialisés du logement. Les symboles viennent de vos
    bibliothèques (`BIBLIO`), sinon du module métier. Option **Électricité** ou **CVC** pour n'équiper
    qu'un métier. `IMPLANTATION` `C` liste ensuite ce qui reste à compléter.
+5. `BIBLIONOMENCLATURE` pose la légende des symboles, `MISEENPAGE` crée la présentation (format,
+   échelle, cartouche avec `CARTOUCHE`), `IMPRIMERPRES` l'imprime ou l'enregistre en PDF.
 
 La lecture dépend de la qualité du plan : calques mélangés, murs dessinés en un seul trait ou
 textes des pièces absents demandent des corrections à la main.
@@ -798,7 +807,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `EMETTEURS` ◆ | `RADIATEURS`, `PLANCHERCHAUFFANT`, `EMETTEUR` | Choix des émetteurs d’après les déperditions : radiateurs à panneaux (type, hauteur, longueur) ou plancher chauffant (pas, longueur de tube, boucles), régime d’eau, débits ; étiquettes des pièces, tableau ou CSV |
 | `FENETRE` ◆ | `FEN` | Fenêtre dans un mur : cliquez sur le mur (côté d’ouverture pour une porte) ; largeur, hauteur, allège et U réglables |
 | `GAINE` ◆ | `GAINES`, `CONDUIT`, `VENTILATION` | Gaine de ventilation 3D (soufflage, reprise, extraction, air neuf, rejet) : ronde ou rectangulaire, hauteur d’axe ; part d’une gaine existante en reprenant son réseau (piquage) |
-| `IMPLANTATION` ◆ | `REGLESIMPLANTATION`, `CONTROLEIMPLANTATION` | Règles d’implantation pièce par pièce (prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs, hauteurs de pose) et contrôle du plan équipé |
+| `IMPLANTATION` ◆ | `REGLESIMPLANTATION`, `CONTROLEIMPLANTATION` | Règles d’implantation pièce par pièce (prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs, hauteurs de pose), contrôle du plan équipé, et option Guide : pas à pas du plan DWG à la présentation imprimée |
 | `IMPLANTERAUTO` ◆ | `IMPLANTATIONAUTO`, `EQUIPERPIECES`, `EQUIPERAUTO` | Pose automatiquement ce qui manque dans chaque pièce (LOCAL ou DETECTERPLAN) selon les règles d’implantation : prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs ; symboles des bibliothèques, sinon ceux du module métier |
 | `LOCAL` ◆ | `PIECEMETIER`, `LOCAUX` | Pièce : clic à l’intérieur d’un espace fermé par des murs → contour, nom, usage, consigne, hauteur, plancher, plafond, ventilation ; étiquette avec l’aire |
 | `MAQUETTE3D` ◆ | `MAQUETTE`, `MODELE3DMETIER` | Volumes 3D des murs (ouvertures soustraites), des tuyaux, des gaines (coudes, réductions et transitions compris) et des chemins de câbles, sur le calque Métier-3D ; relancer la commande les régénère |
@@ -820,7 +829,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | Commande | Alias | Rôle |
 |---|---|---|
 | `MISEAJOUR` | `MAJ`, `UPDATE` | Recherche une nouvelle version de Xylform CAD (ou règle la vérification automatique au démarrage) |
-| `PASAPAS` | `TUTORIEL`, `GUIDEPASAPAS`, `GUIDESPASAPAS` | Guides pas à pas (du plan DWG à l’implantation automatique, bibliothèques, assistant IA) : étapes, commandes à lancer et vérification dans le dessin |
+| `PASAPAS` | `TUTORIEL`, `GUIDEPASAPAS`, `GUIDESPASAPAS` | Guides pas à pas (implantation : du plan DWG à la présentation imprimée, bibliothèques, assistant IA) : étapes, commandes à lancer et vérification dans le dessin |
 | `QUOIDENEUF` | `NOUVEAUTES`, `NOUVEAUTÉS` | Affiche les nouveautés de cette version de Xylform CAD |
 
 ### Autres commandes (ligne de commande)

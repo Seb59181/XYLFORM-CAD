@@ -21,8 +21,15 @@ export const FAQ: FaqEntry[] = [
     id: 'guides-pas-a-pas',
     title: 'Suivre un guide pas à pas',
     q: ['guide pas a pas', 'tutoriel', 'par ou commencer', 'comment equiper un plan etape par etape', 'je debute avec le module metier', 'mode d emploi de l implantation'],
-    a: '`PASAPAS` (menu **Aide › Guides pas à pas**, bouton **Guide** de l’onglet Métier) ouvre un guide à côté du dessin, qui reste utilisable : **Du plan DWG à l’implantation automatique**, **Installer et utiliser une bibliothèque de symboles**, **Faire travailler un assistant IA**. Chaque étape explique quoi faire, a ses boutons de commandes et se coche toute seule quand le dessin montre qu’elle est faite (module métier actif, bibliothèque installée, murs et pièces lus, pièces nommées, équipements posés, contrôle sans manque). ▾ réduit le guide en une ligne.',
+    a: '`PASAPAS` (menu **Aide › Guides pas à pas**, bouton **Guide** de l’onglet Métier) ouvre un guide à côté du dessin, qui reste utilisable : **Implantation : du plan DWG à la présentation imprimée**, **Installer et utiliser une bibliothèque de symboles**, **Faire travailler un assistant IA**. Chaque étape explique quoi faire, a ses boutons de commandes et se coche toute seule quand le dessin montre qu’elle est faite (module métier actif, bibliothèque installée, murs et pièces lus, pièces nommées, équipements posés, contrôle sans manque). ▾ réduit le guide en une ligne.',
     cmds: ['PASAPAS', 'AIDE'],
+  },
+  {
+    id: 'parcours-implantation',
+    title: 'Faire une implantation complète, du DWG à l’impression',
+    q: ['menu implantation', 'implantation pas a pas', 'de l import du dwg a l impression', 'faire un plan d implantation electrique', 'imprimer le plan d implantation', 'mettre en page l implantation'],
+    a: 'Module métier actif, le menu **Implantation** donne le parcours dans l’ordre : installer la bibliothèque (`BIBLIOIMPORT`), ouvrir le plan (`OUVRIR`), le lire (`DETECTERPLAN`), nommer ou corriger les pièces (`LOCAL`), implanter (`IMPLANTERAUTO`), contrôler (`IMPLANTATION` **Contrôle**), légende (`BIBLIONOMENCLATURE`), mise en page (`MISEENPAGE`) et impression ou PDF (`IMPRIMERPRES`). Sa première entrée, ou `IMPLANTATION` option **Guide**, ouvre le guide pas à pas qui coche chaque étape faite.',
+    cmds: ['IMPLANTATION', 'DETECTERPLAN', 'MISEENPAGE', 'IMPRIMERPRES'],
   },
   {
     id: 'lire-plan',

@@ -226,6 +226,12 @@ class Grid<T> {
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const t of this.cells.get(this.key(i, j)) ?? []) out.add(t);
     return out;
   }
+  /** Tous les éléments (une fois chacun). */
+  all(): Set<T> {
+    const out = new Set<T>();
+    for (const c of this.cells.values()) for (const t of c) out.add(t);
+    return out;
+  }
 }
 
 /** Ligne support d'un tronçon : angle ramené dans [−0,5°, 180° − 0,5°[, distance à l'origine. */
@@ -447,6 +453,9 @@ interface Evidence {
   swing: 1 | -1;
   /** Porte : partie de la baie occupée par le ou les vantaux (le reste de la baie reste fermé pour les pièces). */
   span?: [number, number];
+  /** Arc de porte qui a servi de preuve, et écart relatif entre la baie et le vantail (0 = parfait). */
+  arc?: SourceArc;
+  fit?: number;
 }
 
 /** Ce qui occupe une baie : arc de porte, traits de fenêtre, tableaux d'un passage. */
@@ -460,25 +469,35 @@ function openingEvidence(run: { line: Line; c: number; t: number }, s0: number, 
   // arcs de porte : centre près d'un tableau, rayon de l'ordre de la baie
   let door: Evidence | null = null;
   for (const a of ctx.arcs.query(x0, y0, x1, y1)) {
+    if (ctx.usedArcs?.has(a)) continue;
     const sw = Math.abs(a.sweep);
-    if (sw < (55 * Math.PI) / 180 || sw > (125 * Math.PI) / 180) continue;
+    // débattement dessiné à 90°, ou entrouvert (45° et plus)
+    if (sw < (40 * Math.PI) / 180 || sw > (125 * Math.PI) / 180) continue;
     const c = local(a.c);
     if (Math.abs(c.v) > half + mm(120)) continue;
     const nearEnd = Math.min(Math.abs(c.s - s0), Math.abs(c.s - s1));
     const single = a.r > 0.55 * g && a.r < 1.12 * g && a.r > mm(450) && a.r < mm(1300) && nearEnd < 0.2 * g + mm(80);
     const double = a.r > 0.3 * g && a.r < 0.6 * g && a.r > mm(350) && a.r < mm(1000) && nearEnd < 0.15 * g + mm(80);
     if (!single && !double) continue;
+    // vantail fermé : un bout de l'arc revient sur l'axe du mur, dans la baie (sinon l'arc est celui
+    // d'une porte voisine, dans l'angle, ou ouvre une autre baie)
+    const closes = [a.a0, a.a0 + a.sweep].some((ang) => {
+      const e = local({ x: a.c.x + a.r * Math.cos(ang), y: a.c.y + a.r * Math.sin(ang) });
+      return Math.abs(e.v) <= half + mm(100) && e.s >= s0 - mm(100) && e.s <= s1 + mm(100);
+    });
+    if (!closes) continue;
     const m = local({ x: a.c.x + a.r * Math.cos(a.a0 + a.sweep / 2), y: a.c.y + a.r * Math.sin(a.a0 + a.sweep / 2) });
     const role = ctx.role(a.layer);
     const w = Math.min(g, single ? a.r : 2 * a.r);
     const fromStart = Math.abs(c.s - s0) <= Math.abs(c.s - s1);
     const span: [number, number] = double ? [(s0 + s1) / 2 - w / 2, (s0 + s1) / 2 + w / 2] : fromStart ? [s0, s0 + w] : [s1 - w, s1];
-    door = { type: role === 'window' ? 'frenchWindow' : 'door', swing: m.v >= 0 ? 1 : -1, span };
-    break;
+    const fit = Math.abs(g - (single ? a.r : 2 * a.r)) / a.r;
+    if (door && door.fit! <= fit) continue;
+    door = { type: role === 'window' ? 'frenchWindow' : 'door', swing: m.v >= 0 ? 1 : -1, span, arc: a, fit };
   }
   if (door) return door;
   // traits dans l'épaisseur de la baie : fenêtre (ou porte si calque de portes)
-  let win = 0, doorLines = 0, jambs = 0, dlo = Infinity, dhi = -Infinity;
+  let win = 0, doorLines = 0, doorLen = 0, jambs = 0, dlo = Infinity, dhi = -Infinity;
   for (const s of ctx.segs.query(x0, y0, x1, y1)) {
     const a = local(s.a), b = local(s.b);
     const inside = (q: { s: number; v: number }) => q.s > s0 - pad && q.s < s1 + pad && Math.abs(q.v) <= half + pad;
@@ -490,6 +509,7 @@ function openingEvidence(run: { line: Line; c: number; t: number }, s0: number, 
     if (role === 'window' && along && Math.abs(b.s - a.s) > 0.3 * g) win++;
     else if (role === 'door') {
       doorLines++;
+      doorLen += L;
       dlo = Math.min(dlo, a.s, b.s);
       dhi = Math.max(dhi, a.s, b.s);
     }
@@ -497,7 +517,8 @@ function openingEvidence(run: { line: Line; c: number; t: number }, s0: number, 
     else if (role === 'other' && along && Math.abs(b.s - a.s) > 0.6 * g && Math.abs(a.v) < half + mm(5)) win += 0.5;
   }
   if (win >= 1) return { type: g > mm(2600) ? 'frenchWindow' : 'window', swing: 1 };
-  if (doorLines >= 2) {
+  // traits de porte : assez longs pour un vantail ou un bâti (pas les bouts du bâti d'une porte voisine)
+  if (doorLines >= 2 && doorLen >= 0.5 * g) {
     const lo = Math.max(s0, dlo), hi = Math.min(s1, dhi);
     return { type: 'door', swing: 1, ...(hi - lo > mm(500) && hi - lo < g - mm(100) ? { span: [lo, hi] as [number, number] } : {}) };
   }
@@ -509,13 +530,33 @@ interface EvidenceCtx {
   arcs: Grid<SourceArc>;
   segs: Grid<SourceSeg>;
   role: (layer: string) => LayerRole;
+  /** Arcs déjà attribués à une baie (une porte n'ouvre qu'une baie). */
+  usedArcs?: Set<SourceArc>;
 }
 
 /** Ouvertures entre tronçons alignés d'un même mur : la baie est franchie (linteau), le mur continue. */
 function bridgeOpenings(runs: WallRun[], ctx: EvidenceCtx, mm: (v: number) => number) {
+  // 1. preuves de chaque intervalle entre tronçons alignés
+  const evs = runs.map((r) =>
+    r.spans.slice(1).map((nx, k) => {
+      const prev = r.spans[k]!;
+      const g = nx[0] - prev[1];
+      return g > mm(450) && g < mm(6000) ? openingEvidence(r, prev[1], nx[0], ctx, mm) : null;
+    }),
+  );
+  // 2. un arc de porte vu par plusieurs baies (vantail dans l'angle de deux murs) : il ne sert qu'à
+  // celle dont la largeur s'accorde le mieux au vantail ; les autres restent fermées
+  const byArc = new Map<SourceArc, { i: number; k: number; fit: number }[]>();
+  evs.forEach((l, i) => l.forEach((e, k) => e?.arc && (byArc.get(e.arc) ?? byArc.set(e.arc, []).get(e.arc)!).push({ i, k, fit: e.fit ?? 0 })));
+  const used = (ctx.usedArcs ??= new Set());
+  for (const [a, l] of byArc) {
+    l.sort((p, q) => p.fit - q.fit);
+    for (const x of l.slice(1)) evs[x.i]![x.k] = null;
+    used.add(a);
+  }
   const walls: { run: WallRun; s0: number; s1: number }[] = [];
   const openings: { wall: number; s0: number; s1: number; ev: Evidence }[] = [];
-  for (const r of runs) {
+  runs.forEach((r, i) => {
     let cur: [number, number] = [...r.spans[0]!];
     const pend: { s0: number; s1: number; ev: Evidence }[] = [];
     const flush = () => {
@@ -525,8 +566,7 @@ function bridgeOpenings(runs: WallRun[], ctx: EvidenceCtx, mm: (v: number) => nu
     };
     for (let k = 1; k < r.spans.length; k++) {
       const nx = r.spans[k]!;
-      const g = nx[0] - cur[1];
-      const ev = g > mm(450) && g < mm(6000) ? openingEvidence(r, cur[1], nx[0], ctx, mm) : null;
+      const ev = evs[i]![k - 1];
       if (ev) {
         pend.push({ s0: cur[1], s1: nx[0], ev });
         cur = [cur[0], nx[1]];
@@ -536,7 +576,7 @@ function bridgeOpenings(runs: WallRun[], ctx: EvidenceCtx, mm: (v: number) => nu
       }
     }
     flush();
-  }
+  });
   return { walls, openings };
 }
 
@@ -568,6 +608,7 @@ function endOpenings(walls: { run: WallRun; s0: number; s1: number }[], openings
       const g0 = end ? s : s - hit, g1 = end ? s + hit : s;
       const ev = openingEvidence(w.run, g0, g1, ctx, mm);
       if (!ev || ev.type === 'passage') continue;
+      if (ev.arc) ctx.usedArcs?.add(ev.arc);
       const extra = hit + 0; // jusqu'au nu du mur rencontré
       if (end) w.s1 = s + extra;
       else w.s0 = s - extra;
@@ -583,6 +624,8 @@ function endOpenings(walls: { run: WallRun; s0: number; s1: number }[], openings
 interface Face {
   pts: P2[];
   area: number;
+  /** Numéros des sommets (partagés entre faces voisines). */
+  ids: number[];
 }
 
 /** Faces bornées d'un ensemble de segments (coupés aux croisements, extrémités rapprochées). */
@@ -696,11 +739,50 @@ export function planarFaces(segs: [P2, P2][], tol: number): { faces: Face[]; hol
       if (loop.length < 3) continue;
       const pts = loop.map((i) => verts[i]!);
       const area = polyArea(pts);
-      if (area > 0) faces.push({ pts, area });
-      else if (area < 0) holes.push({ pts, area: -area });
+      if (area > 0) faces.push({ pts, area, ids: loop });
+      else if (area < 0) holes.push({ pts, area: -area, ids: loop });
     }
   }
   return { faces, holes };
+}
+
+/**
+ * Réunion de faces voisines (arêtes communes retirées) : contour extérieur, ou null si elles ne se
+ * touchent pas. `verts` : sommets par numéro.
+ */
+export function mergeFaces(parts: Face[], verts: Map<number, P2>): Face | null {
+  const edges = new Map<string, [number, number]>();
+  let shared = 0;
+  for (const f of parts)
+    for (let i = 0; i < f.ids.length; i++) {
+      const a = f.ids[i]!, b = f.ids[(i + 1) % f.ids.length]!;
+      const back = `${b},${a}`;
+      if (edges.has(back)) edges.delete(back), shared++;
+      else edges.set(`${a},${b}`, [a, b]);
+    }
+  if (!shared) return null;
+  const next = new Map<number, number[]>();
+  for (const [a, b] of edges.values()) (next.get(a) ?? next.set(a, []).get(a)!).push(b);
+  let best: Face | null = null;
+  const seen = new Set<string>();
+  for (const [a0, b0] of edges.values()) {
+    if (seen.has(`${a0},${b0}`)) continue;
+    const loop: number[] = [];
+    let a = a0, b = b0, guard = 0;
+    while (!seen.has(`${a},${b}`) && guard++ < 100000) {
+      seen.add(`${a},${b}`);
+      loop.push(a);
+      const nx = (next.get(b) ?? []).find((c) => !seen.has(`${b},${c}`));
+      if (nx === undefined) break;
+      a = b;
+      b = nx;
+    }
+    if (loop.length < 3) continue;
+    const pts = loop.map((i) => verts.get(i)!);
+    const area = polyArea(pts);
+    if (area > 0 && (!best || area > best.area)) best = { pts, area, ids: loop };
+  }
+  return best;
 }
 
 /** Sommets alignés retirés (contour plus léger). */
@@ -772,6 +854,28 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
     // tableaux, pour que la baie ne reste pas ouverte si les traits s'arrêtent avant
     net.push([at(w.run, o.s0, -h), at(w.run, o.s0, h)], [at(w.run, o.s1, -h), at(w.run, o.s1, h)]);
   }
+  // portes restées sans mur reconnu (cloison trop courte de part et d'autre, porte dans un angle) :
+  // le vantail fermé, du gond au bout de l'arc qui touche un trait du plan, ferme la pièce
+  const distSeg = (p: P2, a: P2, b: P2) => {
+    const d = sub(b, a), L2 = dot(d, d);
+    const t = L2 > 0 ? Math.max(0, Math.min(1, dot(sub(p, a), d) / L2)) : 0;
+    return len(sub(p, { x: a.x + d.x * t, y: a.y + d.y * t }));
+  };
+  for (const a of arcGrid.all()) {
+    if (ctx.usedArcs?.has(a) || role(a.layer) !== 'door') continue;
+    const sw = Math.abs(a.sweep);
+    if (sw < (40 * Math.PI) / 180 || sw > (125 * Math.PI) / 180 || a.r < mm(450) || a.r > mm(1300)) continue;
+    for (const ang of [a.a0, a.a0 + a.sweep]) {
+      const e = { x: a.c.x + a.r * Math.cos(ang), y: a.c.y + a.r * Math.sin(ang) };
+      const touch = [...segGrid.query(e.x - mm(80), e.y - mm(80), e.x + mm(80), e.y + mm(80))].some(
+        (q) => role(q.layer) !== 'door' && distSeg(e, q.a, q.b) < mm(60) && distSeg(a.c, q.a, q.b) > a.r / 2,
+      );
+      if (!touch) continue;
+      // prolongé un peu aux deux bouts : il croise le bâti et le mur (les bouts qui dépassent tombent)
+      const d = sub(e, a.c), L = len(d), k = mm(60) / L;
+      net.push([{ x: a.c.x - d.x * k, y: a.c.y - d.y * k }, { x: e.x + d.x * k, y: e.y + d.y * k }]);
+    }
+  }
   const { faces, holes } = planarFaces(net, mm(12));
   const m2 = (a: number) => (a * u * u) / 1e6;
   const wallRects = wl.map((w) => ({ w, a: at(w.run, w.s0), b: at(w.run, w.s1) }));
@@ -780,7 +884,7 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
       const s = dot(w.run.line.d, p), v = dot(w.run.line.n, p) - w.run.c;
       return s >= w.s0 - mm(5) && s <= w.s1 + mm(5) && Math.abs(v) <= w.run.t / 2 + mm(5);
     });
-  const cand = faces
+  let cand = faces
     .map((f) => {
       const per = f.pts.reduce((s, p, i) => s + len(sub(f.pts[(i + 1) % f.pts.length]!, p)), 0);
       return { ...f, per, ip: interiorPoint(f.pts) };
@@ -788,22 +892,62 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
     .filter((f) => m2(f.area) >= 0.8 && m2(f.area) <= 2000 && (2 * f.area) / f.per >= mm(300) && !inWall(f.ip));
   // trous (poteaux, gaines isolées) retirés de l'aire de la plus petite face qui les contient
   const holeArea = new Map<(typeof cand)[number], number>();
+  const holePer = new Map<(typeof cand)[number], number>();
   for (const h of holes) {
     const p = h.pts[0]!;
     let best: (typeof cand)[number] | undefined;
     for (const f of cand) if (f.area > h.area && inPoly(p, f.pts) && (!best || f.area < best.area)) best = f;
-    if (best) holeArea.set(best, (holeArea.get(best) ?? 0) + h.area);
+    if (best) holeArea.set(best, (holeArea.get(best) ?? 0) + h.area), holePer.set(best, (holePer.get(best) ?? 0) + h.pts.reduce((sum, q, i) => sum + len(sub(h.pts[(i + 1) % h.pts.length]!, q)), 0));
   }
+  // une face qui n'est qu'un anneau autour d'autres (épaisseur d'un contour de murs) n'est pas une pièce
+  cand = cand.filter((f) => !holeArea.has(f) || (2 * (f.area - holeArea.get(f)!)) / (f.per + holePer.get(f)!) >= mm(300));
   // textes rangés par face
   const tgrid = new Grid<SourceText>(mm(3000));
   for (const t of src.texts) tgrid.insert(t, t.at.x, t.at.y, t.at.x, t.at.y);
-  const rooms: DetectedRoom[] = [];
-  const exteriors: DetectResult['exteriors'] = [];
-  let areaMatches = 0;
+  // étiquettes des pièces : si le plan a un calque d'étiquettes (AREA, ROOM, PIECE, LOCAL…), seuls ses
+  // textes nomment les pièces et donnent leur aire ; les noms d'appareils (« WC suspendu »,
+  // « Douche 120x90 ») et les surfaces des logements ne s'en mêlent plus
+  const tagLayer = (l: string) => / (area|areas|room|rooms|piece|pieces|local|locaux|espace|espaces|space|spaces|surface|surfaces|etiquette piece|etiquettes pieces) /.test(` ${fold(l)} `);
+  const tagNames = src.texts.filter((t) => tagLayer(t.layer) && roomUsageOf(t.text) !== null).length;
+  const textOk = tagNames >= 3 ? (t: SourceText) => tagLayer(t.layer) : () => true;
+  interface Info {
+    f: Face;
+    names: { t: SourceText; usage: string }[];
+    areaText?: number;
+    areaM2: number;
+  }
+  // étiquette tombée dans l'épaisseur d'un faux mur (bâti-support, habillage) : rendue à la pièce la plus proche
+  const cgrid = new Grid<Face>(mm(3000));
   for (const f of cand) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of f.pts) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
-    const here = [...tgrid.query(x0, y0, x1, y1)].filter((t) => inPoly(t.at, f.pts));
+    cgrid.insert(f, x0, y0, x1, y1);
+  }
+  // chaque texte va à la plus petite face qui le contient (une face qui en entoure d'autres, comme
+  // l'anneau entre les nus extérieurs et intérieurs d'un contour, ne prend pas leurs étiquettes)
+  const owner = new Map<SourceText, Face>();
+  const extra = new Map<Face, SourceText[]>();
+  const reach = mm(500);
+  for (const t of src.texts) {
+    if (!textOk(t) || (roomUsageOf(t.text) === null && areaOf(t.text) === null && !/^\s*m(²|2)\s*$/i.test(t.text))) continue;
+    const near = [...cgrid.query(t.at.x - reach, t.at.y - reach, t.at.x + reach, t.at.y + reach)];
+    const inside = near.filter((f) => inPoly(t.at, f.pts));
+    if (inside.length) {
+      owner.set(t, inside.reduce((p, q) => (q.area < p.area ? q : p)));
+      continue;
+    }
+    let best: Face | undefined, bd = reach;
+    for (const f of near)
+      for (let k = 0; k < f.pts.length; k++) {
+        const d = distSeg(t.at, f.pts[k]!, f.pts[(k + 1) % f.pts.length]!);
+        if (d < bd) (bd = d), (best = f);
+      }
+    if (best) (extra.get(best) ?? extra.set(best, []).get(best)!).push(t);
+  }
+  const readFace = (f: Face, holeM2: number): Info => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of f.pts) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
+    const here = [...tgrid.query(x0, y0, x1, y1)].filter((t) => textOk(t) && inPoly(t.at, f.pts) && (owner.get(t) ?? f) === f).concat(extra.get(f) ?? []);
     const names: { t: SourceText; usage: string }[] = [];
     const areas: { v: number; at: P2; unit: boolean }[] = [];
     const m2Marks = here.filter((t) => /^\s*m(²|2)\s*$/i.test(t.text)).map((t) => t.at);
@@ -815,9 +959,64 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
         if (a !== null) areas.push({ v: a, at: t.at, unit: /m(²|2)/i.test(line) || m2Marks.some((q) => Math.abs(q.y - t.at.y) < mm(150) && q.x > t.at.x && q.x - t.at.x < mm(1200)) });
       }
     }
-    const areaText = areas.find((x) => x.unit)?.v;
+    // une même étiquette répétée (calques en double d'une référence externe) ne compte qu'une fois
+    const seen = new Set<string>();
+    const uniq = names.filter((n) => {
+      const k = `${fold(n.t.text)}@${Math.round(n.t.at.x / mm(100))},${Math.round(n.t.at.y / mm(100))}`;
+      return !seen.has(k) && !!seen.add(k);
+    });
+    const unitAreas = [...new Set(areas.filter((x) => x.unit).map((x) => x.v))];
+    return { f, names: uniq, areaM2: m2(f.area) - holeM2, ...(unitAreas.length === 1 ? { areaText: unitAreas[0] } : unitAreas.length > 1 ? { areaText: unitAreas.reduce((p, q) => p + q, 0) } : {}) };
+  };
+  let infos: Info[] = cand.map((f) => readFace(f, m2(holeArea.get(f) ?? 0)));
+
+  // pièce coupée par un trait isolé (bord de receveur, limite de revêtement, trait de placard) :
+  // une face sans nom qui touche une pièce nommée lui est rattachée si l'aire écrite sur le plan
+  // s'en rapproche
+  const verts = new Map<number, P2>();
+  for (const f of faces) f.ids.forEach((id, k) => verts.set(id, f.pts[k]!));
+  const edgeOwner = new Map<string, Info>();
+  const index = () => {
+    edgeOwner.clear();
+    for (const x of infos) for (let k = 0; k < x.f.ids.length; k++) edgeOwner.set(`${x.f.ids[k]},${x.f.ids[(k + 1) % x.f.ids.length]}`, x);
+  };
+  const neighbours = (x: Info): Info[] => {
+    const out = new Set<Info>();
+    for (let k = 0; k < x.f.ids.length; k++) {
+      const o = edgeOwner.get(`${x.f.ids[(k + 1) % x.f.ids.length]},${x.f.ids[k]}`);
+      if (o && o !== x) out.add(o);
+    }
+    return [...out];
+  };
+  index();
+  const off = (x: { areaM2: number; areaText?: number }) => (x.areaText === undefined ? Infinity : Math.abs(x.areaM2 - x.areaText) / x.areaText);
+  for (let pass = 0; pass < 6; pass++) {
+    let changed = false;
+    const order = infos.filter((x) => x.names.length && x.areaText !== undefined && x.areaM2 < x.areaText * 0.95).sort((p, q) => off(q) - off(p));
+    for (const x of order) {
+      if (!infos.includes(x)) continue;
+      let best: { y: Info; f: Face; a: number } | null = null;
+      for (const y of neighbours(x)) {
+        if (y.names.length) continue;
+        const f = mergeFaces([x.f, y.f], verts);
+        if (!f) continue;
+        const a = x.areaM2 + y.areaM2;
+        if (Math.abs(a - x.areaText!) < Math.abs(x.areaM2 - x.areaText!) - 0.05 && a <= x.areaText! * 1.12 && (!best || Math.abs(a - x.areaText!) < Math.abs(best.a - x.areaText!))) best = { y, f, a };
+      }
+      if (!best) continue;
+      const merged: Info = { ...x, f: best.f, areaM2: best.a };
+      infos = infos.filter((z) => z !== x && z !== best!.y).concat(merged);
+      index();
+      changed = true;
+    }
+    if (!changed) break;
+  }
+
+  const rooms: DetectedRoom[] = [];
+  const exteriors: DetectResult['exteriors'] = [];
+  let areaMatches = 0;
+  for (const { f, names, areaText, areaM2 } of infos) {
     const pts = simplify(f.pts, mm(3));
-    const areaM2 = m2(f.area - (holeArea.get(f) ?? 0));
     if (names.length && names.every((n) => n.usage === 'exterieur')) {
       exteriors.push({ name: names[0]!.t.text, pts, areaM2 });
       continue;
