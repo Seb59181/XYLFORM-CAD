@@ -50,6 +50,7 @@ const USAGE_COLORS: Record<string, string> = {
   circulation: '#ce93d8',
   cellier: '#a1887f',
   garage: '#90a4ae',
+  commun: '#b0bec5',
   autre: '#e0e0e0',
 };
 

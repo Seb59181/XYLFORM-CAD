@@ -114,7 +114,7 @@ const words = (s: string) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
 export function layerRole(name: string): LayerRole {
   const w = words(name);
   const has = (...k: string[]) => w.some((x) => k.some((y) => x === y || (y.length > 4 && x.startsWith(y))));
-  if (has('patt', 'pat', 'hatch', 'hach', 'hachure', 'hachures', 'motif', 'remplissage', 'fill', 'dims', 'dim', 'cot', 'cote', 'cotes', 'cotation', 'iden', 'text', 'texte', 'textes', 'tag', 'axe', 'axes', 'grid', 'trame', 'defpoints', 'hdln', 'cache', 'caches', 'hidden')) return 'ignore';
+  if (has('patt', 'pat', 'hatch', 'hach', 'hachure', 'hachures', 'motif', 'remplissage', 'fill', 'dims', 'dim', 'cot', 'cote', 'cotes', 'cotation', 'iden', 'text', 'texte', 'textes', 'tag', 'axe', 'axes', 'grid', 'trame', 'defpoints', 'cadres', 'hdln', 'cache', 'caches', 'hidden')) return 'ignore';
   if (has('door', 'doors', 'porte', 'portes')) return 'door';
   if (has('glaz', 'window', 'windows', 'fenetre', 'fenetres', 'vitrage', 'vitrages', 'baie', 'baies', 'chassis', 'menuiserie', 'menuiseries', 'mur rideau')) return 'window';
   if (has('wall', 'walls', 'mur', 'murs', 'cloison', 'cloisons', 'voile', 'voiles', 'maconnerie', 'maconneries', 'doublage', 'doublages', 'beton', 'parpaing', 'brique', 'porteur', 'porteurs', 'partition', 'partitions', 'refend', 'refends', 'facade', 'facades', 'poteau', 'poteaux', 'column', 'cols')) return 'wall';
@@ -134,6 +134,7 @@ export function roomUsageOf(text: string): string | null {
   if (test(/ (salle de bain|salle de bains|salles de bains|sdb|salle d eau|sde|salle de douche|douche|bains) /)) return 'sdb';
   if (test(/ (wc|w c|toilette|toilettes|sanitaire|sanitaires) /)) return 'wc';
   if (test(/ (bureau|office|etude) /)) return 'bureau';
+  if (test(/ (commun|communs|commune|communes|parties communes|ascenseur|palier d etage) /)) return 'commun';
   if (test(/ (entree|degagement|degt|dgt|deg|couloir|circulation|circ|hall|palier|vestibule|sas|escalier|esc) /)) return 'circulation';
   if (test(/ (cellier|buanderie|lingerie|rangement|rangements|rgt|placard|placards|pl|dressing|local technique|chaufferie|cave|debarras|cellier buanderie) /)) return 'cellier';
   if (test(/ (garage|parking|box|atelier) /)) return 'garage';
@@ -827,7 +828,7 @@ export function pdfWallChoices(src: PlanSource): Record<string, LayerRole>[] {
     }
     const m = PDF_WIDTH.exec(s.layer);
     if (!m) {
-      if (/^PDF-(Aplats|Textes|Arcs en tirets)$/.test(s.layer)) continue;
+      if (/^PDF-(Aplats|Textes|Arcs en tirets|Cadres)$/.test(s.layer)) continue;
       if (layerRole(s.layer) === 'other' || layerRole(s.layer) === 'wall') return [];
       continue;
     }
@@ -944,12 +945,24 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
       const s = dot(w.run.line.d, p), v = dot(w.run.line.n, p) - w.run.c;
       return s >= w.s0 - mm(5) && s <= w.s1 + mm(5) && Math.abs(v) <= w.run.t / 2 + mm(5);
     });
+  // face prise dans l'épaisseur d'un mur : la plupart de ses points intérieurs y sont (un seul point
+  // peut tomber sur un petit trait parallèle, une cloison de placard, au milieu d'un couloir)
+  const faceInWall = (f: { pts: P2[]; ip: P2 }) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of f.pts) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
+    const pts = [f.ip];
+    for (let i = 1; i < 6; i++) for (let j = 1; j < 6; j++) {
+      const p = { x: x0 + ((x1 - x0) * i) / 6, y: y0 + ((y1 - y0) * j) / 6 };
+      if (inPoly(p, f.pts)) pts.push(p);
+    }
+    return pts.filter(inWall).length > 0.6 * pts.length;
+  };
   let cand = faces
     .map((f) => {
       const per = f.pts.reduce((s, p, i) => s + len(sub(f.pts[(i + 1) % f.pts.length]!, p)), 0);
       return { ...f, per, ip: interiorPoint(f.pts) };
     })
-    .filter((f) => m2(f.area) >= 0.8 && m2(f.area) <= 2000 && (2 * f.area) / f.per >= mm(300) && !inWall(f.ip));
+    .filter((f) => m2(f.area) >= 0.8 && m2(f.area) <= 2000 && (2 * f.area) / f.per >= mm(300) && !faceInWall(f));
   // trous (poteaux, gaines isolées) retirés de l'aire de la plus petite face qui les contient
   const holeArea = new Map<(typeof cand)[number], number>();
   const holePer = new Map<(typeof cand)[number], number>();
@@ -1085,6 +1098,48 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
     if (!changed) break;
   }
 
+  // plan d'immeuble : plusieurs séjours, donc plusieurs logements ; escaliers et couloirs sans nom y sont communs
+  const collective = infos.filter((x) => x.names.some((n) => n.usage === 'sejour' || n.usage === 'sejourcuisine')).length >= 2;
+  // traits de détail (hors murs) des pièces sans nom : marches d'escalier
+  const detail = new Grid<SourceSeg>(mm(2000));
+  for (const sg of src.segs) {
+    if (isWall(sg.layer) || role(sg.layer) === 'ignore') continue;
+    const L = len(sub(sg.b, sg.a));
+    if (L >= mm(500) && L <= mm(2200)) detail.insert(sg, Math.min(sg.a.x, sg.b.x), Math.min(sg.a.y, sg.b.y), Math.max(sg.a.x, sg.b.x), Math.max(sg.a.y, sg.b.y));
+  }
+  const unnamedKind = (f: Face): string | null => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of f.pts) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
+    const steps = [...detail.query(x0, y0, x1, y1)].filter((sg) => inPoly(sg.a, f.pts) && inPoly(sg.b, f.pts));
+    if (steps.length >= 8) {
+      // marches droites : traits parallèles régulièrement espacés (20 à 35 cm)
+      const bins = new Map<number, SourceSeg[]>();
+      for (const sg of steps) {
+        let a = Math.atan2(sg.b.y - sg.a.y, sg.b.x - sg.a.x);
+        if (a < 0) a += Math.PI;
+        const k = Math.round(a / (Math.PI / 60)) % 60;
+        (bins.get(k) ?? bins.set(k, []).get(k)!).push(sg);
+      }
+      for (const g of bins.values()) {
+        if (g.length < 8) continue;
+        const d = sub(g[0]!.b, g[0]!.a), L = len(d), n = { x: -d.y / L, y: d.x / L };
+        const off = [...new Set(g.map((sg) => Math.round(dot(n, sg.a) / mm(10))))].sort((a, b) => a - b);
+        const gaps = off.slice(1).map((v, i) => (v - off[i]!) * mm(10)).filter((v) => v > mm(50));
+        const good = gaps.filter((v) => v >= mm(180) && v <= mm(380)).length;
+        if (good >= 6 && good >= 0.6 * gaps.length) return 'Escalier';
+      }
+      // marches balancées ou hélicoïdales : traits rayonnants, de directions très variées
+      if (steps.length >= 10 && new Set(steps.map((sg) => {
+        let a = Math.atan2(sg.b.y - sg.a.y, sg.b.x - sg.a.x);
+        if (a < 0) a += Math.PI;
+        return Math.round(a / (Math.PI / 18)) % 18;
+      })).size >= 7) return 'Escalier';
+    }
+    // couloir : long et étroit
+    const per = f.pts.reduce((sum, p, i) => sum + len(sub(f.pts[(i + 1) % f.pts.length]!, p)), 0);
+    if ((2 * f.area) / per <= mm(1800) && Math.max(x1 - x0, y1 - y0) >= mm(5000)) return 'Circulation';
+    return null;
+  };
   const rooms: DetectedRoom[] = [];
   const exteriors: DetectResult['exteriors'] = [];
   let areaMatches = 0;
@@ -1098,19 +1153,30 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
     if (areaText !== undefined && Math.abs(areaText - areaM2) <= 0.1 * Math.max(areaText, 1)) areaMatches++;
     if (!inner.length) {
       if (areaM2 < 1.5) continue;
+      // sans nom : escalier (marches) ou couloir long et étroit ; parties communes d'un immeuble
+      const kind = unnamedKind(f);
+      if (kind) {
+        rooms.push({ pts, name: kind, usage: collective ? 'commun' : 'circulation', areaM2, unnamed: false, ...(areaText !== undefined ? { areaText } : {}) });
+        continue;
+      }
       rooms.push({ pts, name: 'Pièce sans nom', usage: 'autre', areaM2, unnamed: true, ...(areaText !== undefined ? { areaText } : {}) });
       continue;
     }
     // séjour + cuisine ouverte : le séjour l'emporte ; noms réunis
-    const rank = ['sejourcuisine', 'sejour', 'cuisine', 'chambre', 'bureau', 'sdb', 'wc', 'circulation', 'cellier', 'garage'];
+    const rank = ['sejourcuisine', 'sejour', 'cuisine', 'chambre', 'bureau', 'sdb', 'wc', 'circulation', 'cellier', 'garage', 'commun'];
     inner.sort((p, q) => rank.indexOf(p.usage) - rank.indexOf(q.usage));
     const label = [...new Set(inner.map((n) => n.t.text))].slice(0, 3).join(' / ');
     const us = new Set(inner.map((n) => n.usage));
-    const usage = us.has('sejourcuisine') || (us.has('sejour') && us.has('cuisine')) ? 'sejourcuisine' : inner[0]!.usage;
+    const usage = us.has('commun') ? 'commun' : us.has('sejourcuisine') || (us.has('sejour') && us.has('cuisine')) ? 'sejourcuisine' : inner[0]!.usage;
     rooms.push({ pts, name: label, usage, areaM2, unnamed: false, labelAt: inner[0]!.t.at, ...(areaText !== undefined ? { areaText } : {}) });
   }
 
-  // côté des murs : pièce d'un côté seulement = extérieur (local non chauffé si c'est un garage)
+  // même contour lu deux fois (contour d'un îlot et face qui l'entoure) : une seule pièce
+  for (let i = rooms.length - 1; i >= 0; i--) {
+    const a = rooms[i]!, ca = interiorPoint(a.pts);
+    if (rooms.some((b, j) => j < i && Math.abs(b.areaM2 - a.areaM2) <= 0.02 * a.areaM2 && inPoly(ca, b.pts) && inPoly(interiorPoint(b.pts), a.pts))) rooms.splice(i, 1);
+  }
+    // côté des murs : pièce d'un côté seulement = extérieur (local non chauffé si c'est un garage)
   const roomAt = (p: P2) => rooms.find((r) => inPoly(p, r.pts));
   // l'extérieur : hors de toute face fermée (gaines et réduits non reconnus restent à l'intérieur), ou balcon
   const fgrid = new Grid<Face>(mm(3000));

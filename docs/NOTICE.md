@@ -321,6 +321,8 @@ dessin.
    le plan (« 1:50 ») est proposée, un nombre la remplace (100 pour 1:100) et **Auto** essaie 1:20 à
    1:200 et garde celle où les pièces se lisent le mieux. Pour un PDF de plusieurs pages, la page est
    demandée. Un PDF scanné n'a pas de traits : il se pose seulement en fond de plan (`ATTACHER`).
+   Sur un plan d'immeuble, l'escalier et le couloir sans nom sont reconnus comme **parties
+   communes** (« Escalier », « Circulation ») et ne sont pas équipés comme un logement.
 2. `DETECTERPLAN` lit le plan :
    - **murs** : paires de traits parallèles (4,5 à 50 cm) sur les calques de murs, reconnus par leur
      nom (MUR, CLOISON, VOILE, WALL…) ; les parois accolées (mur + doublage) font un seul mur. Si les

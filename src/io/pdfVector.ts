@@ -7,6 +7,7 @@
  * rien n'est lu.
  */
 import type { LayerDef, NewEntity } from '../core/document/Document';
+import { roomUsageOf } from '../core/mep/planDetect';
 
 /** Mm du papier par point PDF. */
 const MM = 25.4 / 72;
@@ -250,6 +251,8 @@ export async function readPdfVector(bytes: Uint8Array, pageNo = 1): Promise<PdfV
       texts++;
       scaleHint ??= scaleOf(str) ?? undefined;
     }
+    // cadres des étiquettes de pièces (PDF sans calques seulement)
+    if (!ocNames.size && moveLabelFrames(entities, (t) => roomUsageOf(t) !== null || /^\s*(s\s*)?\d{1,3}[.,]\d{2}\s*(m²|m2)?\s*$/i.test(t))) used.add('PDF-Cadres');
     const dashed = rebuildDashedArcs(entities);
     if (dashed.arcs) {
       entities = dashed.entities;
@@ -354,6 +357,43 @@ export function rebuildDashedArcs(entities: NewEntity[]): { entities: NewEntity[
   }
   if (!out.length) return { entities, arcs: 0 };
   return { entities: entities.filter((_, i) => !drop.has(i)).concat(out), arcs: out.length };
+}
+
+/**
+ * Cadres des étiquettes de pièces (nom, aire…) : petits rectangles tracés comme les murs. Leurs traits
+ * passent sur le calque « PDF-Cadres », sinon ils feraient de faux murs au milieu des pièces ; mm du
+ * papier (un cadre fait au plus 45 × 14 mm, quelle que soit l'échelle).
+ */
+export function moveLabelFrames(entities: NewEntity[], isLabel: (text: string) => boolean): number {
+  type S = { i: number; x0: number; x1: number; y0: number; y1: number };
+  const hs: S[] = [], vs: S[] = [];
+  entities.forEach((e, i) => {
+    if (e.type !== 'LINE') return;
+    const { start: a, end: b } = e;
+    const s = { i, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+    if (s.y1 - s.y0 < 0.05 && s.x1 - s.x0 <= 45) hs.push(s);
+    else if (s.x1 - s.x0 < 0.05 && s.y1 - s.y0 <= 14) vs.push(s);
+  });
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.6;
+  const moved = new Set<number>();
+  for (const e of entities) {
+    if (e.type !== 'TEXT' || !isLabel(e.text)) continue;
+    const px = e.position.x + e.height * 0.5, py = e.position.y + e.height * 0.4;
+    const top = hs.filter((s) => s.y0 > py && s.y0 - py < 14 && s.x0 < px && s.x1 > px);
+    const bot = hs.filter((s) => s.y0 < py && py - s.y0 < 14 && s.x0 < px && s.x1 > px);
+    let box: [number, number, number, number] | null = null;
+    for (const t of top.sort((a, b) => b.y0 - a.y0))
+      for (const b of bot.sort((a, c) => a.y0 - c.y0)) {
+        if (box || t.y0 - b.y0 > 14 || !near(t.x0, b.x0) || !near(t.x1, b.x1)) continue;
+        const side = (x: number) => vs.some((v) => near(v.x0, x) && v.y0 < b.y0 + 0.6 && v.y1 > t.y0 - 0.6);
+        if (side(t.x0) && side(t.x1)) box = [t.x0, b.y0, t.x1, t.y0];
+      }
+    if (!box) continue;
+    const [x0, y0, x1, y1] = box;
+    for (const s of [...hs, ...vs]) if (s.x0 > x0 - 0.3 && s.x1 < x1 + 0.3 && s.y0 > y0 - 0.3 && s.y1 < y1 + 0.3) moved.add(s.i);
+  }
+  for (const i of moved) entities[i] = { ...entities[i]!, layer: 'PDF-Cadres' } as NewEntity;
+  return moved.size;
 }
 
 /** Plan PDF ramené à l'échelle réelle : mm du papier × `scale` (dénominateur), en mm réels. */

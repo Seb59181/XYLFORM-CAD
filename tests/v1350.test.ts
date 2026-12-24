@@ -5,7 +5,8 @@ import { registerAll } from '../src/app/commands';
 import { addPdfPlan, guessPdfScale } from '../src/app/commands/pdfPlan';
 import { detectPlan, planSourceOf } from '../src/core/mep/planDetect';
 import { writePdf, type PdfItem } from '../src/io/pdf';
-import { readPdfVector, rebuildDashedArcs, scaleOf, scalePdfPlan } from '../src/io/pdfVector';
+import { roomRules } from '../src/core/mep/layoutRules';
+import { moveLabelFrames, readPdfVector, rebuildDashedArcs, scaleOf, scalePdfPlan } from '../src/io/pdfVector';
 import type { NewEntity } from '../src/core/document/Document';
 
 /** Plan de 3 pièces (mm réels) dessiné au 1:50 sur un A3 paysage, arcs de porte en segments. */
@@ -177,5 +178,51 @@ describe('détails des plans PDF exportés', () => {
     T(2000, 300, '3.50'); // cote isolée, loin d'un nom
     const d = detectPlan(planSourceOf(ents as never), { mmPerUnit: 1 });
     expect(d.rooms.map((x) => [x.name, x.areaText]).sort()).toEqual([['Chambre 1', 12], ['Cuisine', 9]]);
+  });
+});
+
+describe('parties communes et cadres d’étiquettes', () => {
+  const P = (x: number, y: number) => ({ x, y, z: 0 });
+  /** Deux logements (séjours) de part et d'autre d'un couloir sans nom ; un escalier sans nom au bout. */
+  function immeuble(): NewEntity[] {
+    const out: NewEntity[] = [];
+    const L = (x0: number, y0: number, x1: number, y1: number, layer = 'A-WALL') => out.push({ type: 'LINE', start: P(x0, y0), end: P(x1, y1), layer } as NewEntity);
+    const box = (x0: number, y0: number, x1: number, y1: number, e = 200) => {
+      L(x0, y0, x1, y0), L(x1, y0, x1, y1), L(x1, y1, x0, y1), L(x0, y1, x0, y0);
+      L(x0 - e, y0 - e, x1 + e, y0 - e), L(x1 + e, y0 - e, x1 + e, y1 + e), L(x1 + e, y1 + e, x0 - e, y1 + e), L(x0 - e, y1 + e, x0 - e, y0 - e);
+    };
+    box(0, 0, 8000, 4000); // logement 1
+    box(0, 5600, 8000, 9600); // logement 2
+    box(0, 4200, 8000, 5400, 0); // couloir (1,2 m × 8 m)
+    box(8400, 4200, 11000, 7000); // escalier
+    for (let i = 0; i < 9; i++) L(8500, 4400 + i * 280, 9600, 4400 + i * 280, 'A-STAIR'); // marches
+    const T = (x: number, y: number, t: string) => out.push({ type: 'TEXT', position: P(x, y), height: 150, text: t, rotation: 0, layer: 'TXT' } as NewEntity);
+    T(3000, 2000, 'Séjour'), T(3000, 7600, 'Séjour');
+    return out;
+  }
+
+  it('un couloir et un escalier sans nom d’un immeuble deviennent des parties communes', () => {
+    const d = detectPlan(planSourceOf(immeuble() as never), { mmPerUnit: 1, roles: { 'A-WALL': 'wall' } });
+    const byName = (n: string) => d.rooms.find((r) => r.name === n);
+    expect(byName('Circulation')?.usage).toBe('commun');
+    expect(byName('Escalier')?.usage).toBe('commun');
+    expect(d.rooms.filter((r) => r.unnamed)).toHaveLength(0);
+  });
+
+  it('les parties communes ne sont pas équipées comme un logement', () => {
+    expect(roomRules('commun', 30)).toEqual([]);
+  });
+
+  it('le cadre d’une étiquette de pièce ne fait pas de faux mur', () => {
+    const ents: NewEntity[] = [];
+    const L = (x0: number, y0: number, x1: number, y1: number) => ents.push({ type: 'LINE', start: P(x0, y0), end: P(x1, y1), layer: 'PDF-Traits 0,30 mm 000000' } as NewEntity);
+    // cadre 16 × 9 mm, séparé en deux lignes, autour du nom ; un mur voisin plus loin
+    L(100, 100, 116, 100), L(116, 100, 116, 109), L(116, 109, 100, 109), L(100, 109, 100, 100), L(100, 104.5, 116, 104.5), L(110, 104.5, 110, 100);
+    L(60, 80, 60, 140);
+    ents.push({ type: 'TEXT', position: P(101, 105.5), height: 2.5, text: 'Chambre 2', rotation: 0, layer: 'PDF-Textes' } as NewEntity);
+    ents.push({ type: 'TEXT', position: P(101, 101), height: 2.5, text: '9.20', rotation: 0, layer: 'PDF-Textes' } as NewEntity);
+    expect(moveLabelFrames(ents, (t) => /Chambre|\d+\.\d\d/.test(t))).toBe(6);
+    expect(ents.filter((e) => e.layer === 'PDF-Cadres')).toHaveLength(6);
+    expect((ents[6] as { layer: string }).layer).toBe('PDF-Traits 0,30 mm 000000');
   });
 });
