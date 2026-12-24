@@ -2,7 +2,7 @@
  * Lecture des tracés d'un PDF vectoriel (1.35.0) : un plan exporté par un logiciel de dessin garde
  * ses traits, ses arcs (courbes de Bézier) et ses textes. Ils deviennent des lignes, polylignes et
  * textes du dessin, rangés par calque quand le PDF a des calques (contenu optionnel), sinon par
- * épaisseur de trait (« PDF-Traits 0,50 mm »), « PDF-Aplats » et « PDF-Textes ». Les coordonnées sortent en millimètres du papier : l'échelle du
+ * épaisseur de trait et couleur (« PDF-Traits 0,50 mm 000000 »), « PDF-Aplats » et « PDF-Textes ». Les coordonnées sortent en millimètres du papier : l'échelle du
  * plan (1:50, 1:100…) est appliquée ensuite (`scalePdfPlan`). Un scan (image) n'a pas de tracés :
  * rien n'est lu.
  */
@@ -47,6 +47,16 @@ export function scaleOf(text: string): number | null {
   return /ech|scale|1\s*[:/]/.test(t) ? n : null;
 }
 
+/** Couleur d'un calque lu : celle des traits du PDF (le noir devient clair, l'écran est sombre). */
+function layerColor(name: string): string {
+  if (/texte/i.test(name)) return '#9aa4b1';
+  const m = / ([0-9a-f]{6})$/.exec(name);
+  if (!m) return '#e6e6e6';
+  const v = parseInt(m[1]!, 16);
+  const lum = 0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255);
+  return lum < 90 ? '#e6e6e6' : `#${m[1]}`;
+}
+
 /** Bézier cubique échantillonnée (sans le point de départ). */
 function bezier(p0: [number, number], p1: [number, number], p2: [number, number], p3: [number, number], n = 8): [number, number][] {
   const out: [number, number][] = [];
@@ -87,7 +97,7 @@ export async function readPdfVector(bytes: Uint8Array, pageNo = 1): Promise<PdfV
     }
     const OPS = pdfjs.OPS as unknown as Record<string, number>;
     const ops = await page.getOperatorList();
-    const entities: NewEntity[] = [];
+    let entities: NewEntity[] = [];
     const used = new Set<string>();
     // calques ouverts (pile du contenu marqué) : le plus intérieur qui nomme un calque l'emporte
     const mcStack: (string | null)[] = [];
@@ -98,7 +108,8 @@ export async function readPdfVector(bytes: Uint8Array, pageNo = 1): Promise<PdfV
     };
     let ctm: M = [1, 0, 0, 1, 0, 0];
     let lw = 1;
-    const stack: [M, number][] = [];
+    let col = '000000';
+    const stack: [M, number, string][] = [];
     let paths = 0;
     const paint = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke].filter((x) => x !== undefined));
     /** Suite de points (espace utilisateur) : un trait = LINE, plusieurs = polyligne (arc reconnu). */
@@ -115,18 +126,19 @@ export async function readPdfVector(bytes: Uint8Array, pageNo = 1): Promise<PdfV
     for (let i = 0; i < ops.fnArray.length; i++) {
       const fn = ops.fnArray[i]!;
       const args = ops.argsArray[i] as unknown[];
-      if (fn === OPS.save) stack.push([ctm, lw]);
-      else if (fn === OPS.restore) [ctm, lw] = stack.pop() ?? [ctm, lw];
+      if (fn === OPS.save) stack.push([ctm, lw, col]);
+      else if (fn === OPS.restore) [ctm, lw, col] = stack.pop() ?? [ctm, lw, col];
+      else if (fn === OPS.setStrokeRGBColor) col = typeof args?.[0] === 'string' ? String(args[0]).replace('#', '').toLowerCase() : col;
       else if (fn === OPS.setLineWidth) lw = Number(args?.[0]) || 0;
       else if (fn === OPS.setGState) {
         for (const [k, v] of (args?.[0] as [string, unknown][] | undefined) ?? []) if (k === 'LW') lw = Number(v) || 0;
       }
       else if (fn === OPS.transform) ctm = mul(ctm, args as M);
       else if (fn === OPS.paintFormXObjectBegin) {
-        stack.push([ctm, lw]);
+        stack.push([ctm, lw, col]);
         const m = args?.[0] as M | null;
         if (m) ctm = mul(ctm, m);
-      } else if (fn === OPS.paintFormXObjectEnd) [ctm, lw] = stack.pop() ?? [ctm, lw];
+      } else if (fn === OPS.paintFormXObjectEnd) [ctm, lw, col] = stack.pop() ?? [ctm, lw, col];
       else if (fn === OPS.beginMarkedContentProps) {
         const [tag, props] = args as [string, { type?: string; id?: string } | null];
         const name = tag === 'OC' && props?.id ? (ocNames.get(props.id) ?? null) : null;
@@ -145,7 +157,7 @@ export async function readPdfVector(bytes: Uint8Array, pageNo = 1): Promise<PdfV
         const filled = op !== OPS.stroke && op !== OPS.closeStroke;
         const stroked = op !== OPS.fill && op !== OPS.eoFill;
         const wmm = Math.round((lw * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])) * MM) / 0.05) * 0.05;
-        const layer = layerNow(filled && !stroked ? 'PDF-Aplats' : `PDF-Traits ${wmm.toFixed(2).replace('.', ',')} mm`);
+        const layer = layerNow(filled && !stroked ? 'PDF-Aplats' : `PDF-Traits ${wmm.toFixed(2).replace('.', ',')} mm ${col}`);
         used.add(layer);
         paths++;
         // une sous-trajectoire est découpée en suites droites et suites courbes (arcs de porte)
@@ -238,12 +250,110 @@ export async function readPdfVector(bytes: Uint8Array, pageNo = 1): Promise<PdfV
       texts++;
       scaleHint ??= scaleOf(str) ?? undefined;
     }
-    const layers: LayerDef[] = [...used].sort().map((name) => ({ name, color: /texte/i.test(name) ? '#9aa4b1' : '#e6e6e6', lineweight: 0.25 }) as LayerDef);
+    const dashed = rebuildDashedArcs(entities);
+    if (dashed.arcs) {
+      entities = dashed.entities;
+      used.add('PDF-Arcs en tirets');
+    }
+    const layers: LayerDef[] = [...used].sort().map((name) => ({ name, color: layerColor(name), lineweight: 0.25 }) as LayerDef);
+    for (const l of layers) if (l.name === 'PDF-Arcs en tirets') l.linetype = 'DASHED';
     const size: [number, number] = rot === 90 || rot === 270 ? [h * MM, w * MM] : [w * MM, h * MM];
     return { entities, layers, pages, size, paths, texts, ...(scaleHint ? { scaleHint } : {}) };
   } finally {
     await task.destroy();
   }
+}
+
+/**
+ * Arcs dessinés en tirets (portes) : les exports écrivent souvent chaque tiret comme un trait à part.
+ * Les tirets courts qui se suivent en tournant régulièrement sont réunis en un arc (calque
+ * « PDF-Arcs en tirets », type de ligne tirets) ; mm du papier.
+ */
+export function rebuildDashedArcs(entities: NewEntity[]): { entities: NewEntity[]; arcs: number } {
+  type L = { i: number; a: { x: number; y: number }; b: { x: number; y: number }; layer: string };
+  const short: L[] = [];
+  entities.forEach((e, i) => {
+    if (e.type !== 'LINE') return;
+    const l = Math.hypot(e.end.x - e.start.x, e.end.y - e.start.y);
+    if (l > 0.02 && l < 2.5) short.push({ i, a: e.start, b: e.end, layer: e.layer ?? '0' });
+  });
+  if (short.length < 5) return { entities, arcs: 0 };
+  const cell = 2;
+  const grid = new Map<string, number[]>();
+  const key = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
+  short.forEach((s, k) => {
+    for (const p of [s.a, s.b]) {
+      const kk = key(p.x, p.y);
+      (grid.get(kk) ?? grid.set(kk, []).get(kk)!).push(k);
+    }
+  });
+  const used = new Uint8Array(short.length);
+  const drop = new Set<number>();
+  const out: NewEntity[] = [];
+  const dirOf = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.atan2(b.y - a.y, b.x - a.x);
+  const diff = (u: number, v: number) => Math.abs(((u - v + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+  /** Prolonge la chaîne depuis `p` (direction `d`) : tiret suivant, orienté dans le sens de marche. */
+  const next = (p: { x: number; y: number }, d: number, layer: string): { k: number; from: { x: number; y: number }; to: { x: number; y: number } } | null => {
+    let best: { k: number; from: { x: number; y: number }; to: { x: number; y: number } } | null = null, bd = Infinity;
+    const cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (const k of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
+          if (used[k] || short[k]!.layer !== layer) continue;
+          const s = short[k]!;
+          for (const [from, to] of [[s.a, s.b], [s.b, s.a]] as const) {
+            const g = Math.hypot(from.x - p.x, from.y - p.y);
+            if (g > 1.8 || g >= bd) continue;
+            if (diff(dirOf(from, to), d) > (35 * Math.PI) / 180) continue;
+            if (g > 0.05 && diff(dirOf(p, from), d) > (40 * Math.PI) / 180) continue;
+            (bd = g), (best = { k, from, to });
+          }
+        }
+    return best;
+  };
+  for (let k0 = 0; k0 < short.length; k0++) {
+    if (used[k0]) continue;
+    used[k0] = 1;
+    const s0 = short[k0]!;
+    const chain: number[] = [k0];
+    let pts = [s0.a, s0.b];
+    for (const forward of [true, false]) {
+      for (;;) {
+        const p = forward ? pts[pts.length - 1]! : pts[0]!;
+        const q = forward ? pts[pts.length - 2]! : pts[1]!;
+        const n = next(p, dirOf(q, p), s0.layer);
+        if (!n) break;
+        used[n.k] = 1;
+        chain.push(n.k);
+        pts = forward ? [...pts, n.from, n.to] : [n.to, n.from, ...pts];
+      }
+    }
+    if (chain.length < 5) {
+      for (const k of chain.slice(1)) used[k] = 0;
+      continue;
+    }
+    const a = pts[0]!, m = pts[pts.length >> 1]!, z = pts[pts.length - 1]!;
+    const d = 2 * (a.x * (m.y - z.y) + m.x * (z.y - a.y) + z.x * (a.y - m.y));
+    if (Math.abs(d) < 1e-9) continue;
+    const sq = (p: { x: number; y: number }) => p.x * p.x + p.y * p.y;
+    const c = { x: (sq(a) * (m.y - z.y) + sq(m) * (z.y - a.y) + sq(z) * (a.y - m.y)) / d, y: (sq(a) * (z.x - m.x) + sq(m) * (a.x - z.x) + sq(z) * (m.x - a.x)) / d };
+    const r = Math.hypot(a.x - c.x, a.y - c.y);
+    if (r < 3 || r > 80 || pts.some((p) => Math.abs(Math.hypot(p.x - c.x, p.y - c.y) - r) > 0.04 * r)) continue;
+    let sweep = 0;
+    for (let i = 1; i < pts.length; i++) {
+      let da = Math.atan2(pts[i]!.y - c.y, pts[i]!.x - c.x) - Math.atan2(pts[i - 1]!.y - c.y, pts[i - 1]!.x - c.x);
+      if (da > Math.PI) da -= 2 * Math.PI;
+      if (da < -Math.PI) da += 2 * Math.PI;
+      sweep += da;
+    }
+    if (Math.abs(sweep) < Math.PI / 6 || Math.abs(sweep) > (200 * Math.PI) / 180) continue;
+    const a0 = Math.atan2(a.y - c.y, a.x - c.x);
+    const [s, e] = sweep > 0 ? [a0, a0 + sweep] : [a0 + sweep, a0];
+    out.push({ type: 'ARC', center: { x: c.x, y: c.y, z: 0 }, radius: r, startAngle: s, endAngle: e, layer: 'PDF-Arcs en tirets' } as NewEntity);
+    for (const k of chain) drop.add(short[k]!.i);
+  }
+  if (!out.length) return { entities, arcs: 0 };
+  return { entities: entities.filter((_, i) => !drop.has(i)).concat(out), arcs: out.length };
 }
 
 /** Plan PDF ramené à l'échelle réelle : mm du papier × `scale` (dénominateur), en mm réels. */
@@ -253,6 +363,7 @@ export function scalePdfPlan(entities: NewEntity[], scale: number): NewEntity[] 
     if (e.type === 'LINE') return { ...e, start: s(e.start), end: s(e.end) };
     if (e.type === 'POLYLINE') return { ...e, points: e.points.map(s) };
     if (e.type === 'TEXT') return { ...e, position: s(e.position), height: e.height * scale };
+    if (e.type === 'ARC') return { ...e, center: s(e.center), radius: e.radius * scale };
     return e;
   });
 }

@@ -28,7 +28,7 @@ export const FAQ: FaqEntry[] = [
     id: 'plan-pdf',
     title: 'Lire un plan reçu en PDF',
     q: ['ouvrir un pdf', 'importer un pdf', 'plan en pdf', 'lire un plan pdf', 'pdf vectoriel', 'convertir un pdf en dessin', 'detecter les pieces d un pdf', 'pdf scanne'],
-    a: '`IMPORTERPDF` (menu Fichier ou menu **Implantation**) transforme un PDF vectoriel, exporté par un logiciel de dessin, en objets du dessin : traits, arcs (portes) et textes, rangés par calque si le PDF a des calques, sinon sur **PDF-Traits** et **PDF-Textes**. Donnez l’échelle du plan (50 pour 1:50) ; celle écrite sur le plan est proposée, et **Auto** essaie 1:20 à 1:200 et garde celle où les pièces se lisent le mieux. Ensuite `DETECTERPLAN` reconnaît murs, portes et pièces comme sur un DWG. Plan à plusieurs pages : la page est demandée. Un PDF scanné (image) n’a pas de traits : posez-le en fond de plan avec `ATTACHER` et dessinez par-dessus.',
+    a: '`IMPORTERPDF` (menu Fichier ou menu **Implantation**) transforme un PDF vectoriel, exporté par un logiciel de dessin, en objets du dessin : traits, arcs (portes) et textes, rangés par calque si le PDF a des calques, sinon par épaisseur et couleur de trait (**PDF-Traits 0,30 mm 000000**…), les textes sur **PDF-Textes** ; les arcs de porte dessinés en tirets redeviennent des arcs. Donnez l’échelle du plan (50 pour 1:50) ; celle écrite sur le plan est proposée, et **Auto** essaie 1:20 à 1:200 et garde celle où les pièces se lisent le mieux. Ensuite `DETECTERPLAN` reconnaît murs, portes et pièces comme sur un DWG. Plan à plusieurs pages : la page est demandée. Un PDF scanné (image) n’a pas de traits : posez-le en fond de plan avec `ATTACHER` et dessinez par-dessus.',
     cmds: ['IMPORTERPDF', 'DETECTERPLAN', 'ATTACHER'],
   },
   {

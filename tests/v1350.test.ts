@@ -5,7 +5,8 @@ import { registerAll } from '../src/app/commands';
 import { addPdfPlan, guessPdfScale } from '../src/app/commands/pdfPlan';
 import { detectPlan, planSourceOf } from '../src/core/mep/planDetect';
 import { writePdf, type PdfItem } from '../src/io/pdf';
-import { readPdfVector, scaleOf, scalePdfPlan } from '../src/io/pdfVector';
+import { readPdfVector, rebuildDashedArcs, scaleOf, scalePdfPlan } from '../src/io/pdfVector';
+import type { NewEntity } from '../src/core/document/Document';
 
 /** Plan de 3 pièces (mm réels) dessiné au 1:50 sur un A3 paysage, arcs de porte en segments. */
 function planPdf(scale = 50): Uint8Array {
@@ -45,7 +46,7 @@ describe('lecture d’un PDF vectoriel', () => {
     const t = r.entities.find((x) => x.type === 'TEXT' && x.text === 'Chambre') as { position: { x: number; y: number } };
     expect(t.position.x).toBeCloseTo(40 + 6500 / 50, 0);
     expect(t.position.y).toBeCloseTo(40 + 3000 / 50, 0);
-    expect(r.layers.map((l) => l.name)).toEqual(['PDF-Textes', 'PDF-Traits 0,20 mm', 'PDF-Traits 0,35 mm', 'PDF-Traits 0,50 mm']);
+    expect(r.layers.map((l) => l.name)).toEqual(['PDF-Textes', 'PDF-Traits 0,20 mm 000000', 'PDF-Traits 0,35 mm 000000', 'PDF-Traits 0,50 mm 000000']);
   });
 
   it('à l’échelle, DETECTERPLAN reconnaît les pièces, leurs noms, leurs aires et les portes', async () => {
@@ -66,7 +67,7 @@ describe('lecture d’un PDF vectoriel', () => {
     const r = await readPdfVector(planPdf());
     const n = addPdfPlan(app, scalePdfPlan(r.entities, 50), r.layers);
     expect(n).toBe(r.entities.length);
-    expect(app.doc.layer('PDF-Traits 0,50 mm')).toBeTruthy();
+    expect(app.doc.layer('PDF-Traits 0,50 mm 000000')).toBeTruthy();
     expect(app.sysvars.INSUNITS).toBe(4);
   });
 
@@ -129,10 +130,10 @@ describe('PDF sans calques : murs choisis par l’épaisseur des traits', () => 
     const pdf = planPdf();
     const r = await readPdfVector(pdf);
     const names = r.layers.map((l) => l.name);
-    expect(names).toContain('PDF-Traits 0,50 mm');
+    expect(names).toContain('PDF-Traits 0,50 mm 000000');
     const extra = [
-      { type: 'LINE', start: { x: 1000, y: 3000, z: 0 }, end: { x: 2800, y: 3000, z: 0 }, layer: 'PDF-Traits 0,15 mm' },
-      { type: 'LINE', start: { x: 1000, y: 3300, z: 0 }, end: { x: 2800, y: 3300, z: 0 }, layer: 'PDF-Traits 0,15 mm' },
+      { type: 'LINE', start: { x: 1000, y: 3000, z: 0 }, end: { x: 2800, y: 3000, z: 0 }, layer: 'PDF-Traits 0,15 mm 000000' },
+      { type: 'LINE', start: { x: 1000, y: 3300, z: 0 }, end: { x: 2800, y: 3300, z: 0 }, layer: 'PDF-Traits 0,15 mm 000000' },
     ];
     const ents = [...scalePdfPlan(r.entities, 50), ...extra] as never;
     const d = detectPlan(planSourceOf(ents), { mmPerUnit: 1 });
@@ -140,5 +141,41 @@ describe('PDF sans calques : murs choisis par l’épaisseur des traits', () => 
     const ref = detectPlan(planSourceOf(scalePdfPlan(r.entities, 50) as never), { mmPerUnit: 1 });
     expect(d.walls.length).toBe(ref.walls.length);
     expect(d.openings.filter((x) => x.type === 'door').length).toBe(2);
+  });
+});
+
+describe('détails des plans PDF exportés', () => {
+  it('un arc de porte dessiné en tirets séparés redevient un arc', () => {
+    // quart de cercle r = 18 mm (porte de 90 cm au 1:50) en 12 tirets de 1,5 mm avec 0,8 mm d'espace
+    const ents: NewEntity[] = [];
+    const r = 18;
+    for (let t = 0; t < (Math.PI / 2) * r - 1.5; t += 2.3) {
+      const a = t / r, b = (t + 1.5) / r;
+      ents.push({ type: 'LINE', start: { x: 100 + r * Math.cos(a), y: 50 + r * Math.sin(a), z: 0 }, end: { x: 100 + r * Math.cos(b), y: 50 + r * Math.sin(b), z: 0 }, layer: 'PDF-Traits 0,15 mm 000000' } as NewEntity);
+    }
+    // hachures droites courtes : pas d'arc
+    for (let i = 0; i < 10; i++) ents.push({ type: 'LINE', start: { x: 10 + i * 2, y: 10, z: 0 }, end: { x: 11.5 + i * 2, y: 10, z: 0 }, layer: 'PDF-Traits 0,15 mm 000000' } as NewEntity);
+    const out = rebuildDashedArcs(ents);
+    expect(out.arcs).toBe(1);
+    const arc = out.entities.find((e) => e.type === 'ARC') as { radius: number; layer: string };
+    expect(arc.radius).toBeCloseTo(18, 0);
+    expect(arc.layer).toBe('PDF-Arcs en tirets');
+    expect(out.entities.filter((e) => e.type === 'LINE')).toHaveLength(10);
+  });
+
+  it('étiquette de pièce : l’aire seule sous le nom compte, « S 9.17 » aussi', () => {
+    const P = (x: number, y: number) => ({ x, y, z: 0 });
+    const ents: NewEntity[] = [];
+    const L = (x0: number, y0: number, x1: number, y1: number) => ents.push({ type: 'LINE', start: P(x0, y0), end: P(x1, y1), layer: 'A-WALL' } as NewEntity);
+    for (const [ox, w] of [[0, 4000], [4200, 3000]] as [number, number][]) {
+      L(ox, 0, ox + w, 0), L(ox + w, 0, ox + w, 3000), L(ox + w, 3000, ox, 3000), L(ox, 3000, ox, 0);
+      L(ox - 200, -200, ox + w + 200, -200), L(ox + w + 200, -200, ox + w + 200, 3200), L(ox + w + 200, 3200, ox - 200, 3200), L(ox - 200, 3200, ox - 200, -200);
+    }
+    const T = (x: number, y: number, text: string) => ents.push({ type: 'TEXT', position: P(x, y), height: 100, text, rotation: 0, layer: 'TXT' } as NewEntity);
+    T(1500, 1600, 'Chambre 1'), T(1500, 1400, '12.00');
+    T(5500, 1600, 'Cuisine'), T(5500, 1400, 'S 9.00');
+    T(2000, 300, '3.50'); // cote isolée, loin d'un nom
+    const d = detectPlan(planSourceOf(ents as never), { mmPerUnit: 1 });
+    expect(d.rooms.map((x) => [x.name, x.areaText]).sort()).toEqual([['Chambre 1', 12], ['Cuisine', 9]]);
   });
 });

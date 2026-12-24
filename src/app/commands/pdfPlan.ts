@@ -5,7 +5,7 @@
  * le plan (« 1:50 »), saisie, ou Auto (celle où la lecture des pièces est la meilleure).
  */
 import type { NewEntity } from '../../core/document/Document';
-import { detectPlan, detectScore, planSourceOf } from '../../core/mep/planDetect';
+import { bestPdfRoles, detectPlan, detectScore, planSourceOf } from '../../core/mep/planDetect';
 import { readPdfVector, scalePdfPlan } from '../../io/pdfVector';
 import type { AppHost } from '../AppHost';
 import { cmd, getNumber, kw } from './helpers';
@@ -16,10 +16,12 @@ export const PDF_SCALES = [50, 100, 20, 25, 75, 200];
 /** Meilleure échelle pour la lecture des pièces (entités en mm du papier). */
 export function guessPdfScale(paper: NewEntity[]): { scale: number; rooms: number } {
   const src = planSourceOf(paper as never);
+  // PDF sans calques : murs choisis une fois (au 1:50), puis gardés pour chaque échelle
+  const roles = bestPdfRoles(src, 50)?.roles;
   let best = { scale: 50, rooms: 0 }, bs = -Infinity;
   for (const n of PDF_SCALES) {
     // 1 mm du papier = n mm réels
-    const r = detectPlan(src, { mmPerUnit: n });
+    const r = detectPlan(src, { mmPerUnit: n, ...(roles ? { roles } : {}) });
     const s = detectScore(r);
     if (s > bs) (bs = s), (best = { scale: n, rooms: r.rooms.length });
   }

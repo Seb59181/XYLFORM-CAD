@@ -316,7 +316,8 @@ dessin.
 1. Ouvrez le plan DWG ou DXF de l'architecte (ou attachez-le en fond de plan), module métier actif.
    Plan reçu en **PDF** (1.35) : `IMPORTERPDF` (menu Fichier ou Implantation) reprend les traits, les
    arcs et les textes d'un PDF vectoriel exporté par un logiciel de dessin, rangés par calque si le
-   PDF en a (sinon sur **PDF-Traits** et **PDF-Textes**), à l'échelle réelle : l'échelle écrite sur
+   PDF en a (sinon par épaisseur et couleur de trait, « PDF-Traits 0,30 mm 000000 », et les textes
+   sur **PDF-Textes** ; `DETECTERPLAN` choisit alors les murs parmi les traits épais), à l'échelle réelle : l'échelle écrite sur
    le plan (« 1:50 ») est proposée, un nombre la remplace (100 pour 1:100) et **Auto** essaie 1:20 à
    1:200 et garde celle où les pièces se lisent le mieux. Pour un PDF de plusieurs pages, la page est
    demandée. Un PDF scanné n'a pas de traits : il se pose seulement en fond de plan (`ATTACHER`).

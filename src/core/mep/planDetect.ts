@@ -809,43 +809,65 @@ function simplify(pts: P2[], tol: number): P2[] {
 // ---------------------------------------------------------------------------------------------
 
 /** Calque d'un PDF sans calques, par épaisseur de trait (pdfVector) : « PDF-Traits 0,50 mm ». */
-const PDF_WIDTH = /^PDF-Traits (\d+),(\d+) mm$/;
+const PDF_WIDTH = /^PDF-Traits (\d+),(\d+) mm(?: [0-9a-f]{6})?$/;
 
 /**
- * Plan PDF sans calques : choix des murs parmi les épaisseurs de trait. Les murs coupés sont les traits
- * les plus épais : on essaie les 1, 2, 3… épaisseurs les plus fortes (jamais la plus fine) et on garde
- * la lecture la meilleure. Liste vide si le plan ne vient pas d'un tel PDF.
+ * Plan PDF sans calques : choix des murs parmi les calques d'épaisseur et de couleur des traits. Les
+ * murs coupés sont des traits épais : on essaie chacun des calques épais assez fournis, puis les
+ * épaisseurs les plus fortes réunies (jamais la plus fine), et on garde la meilleure lecture. Liste
+ * vide si le plan ne vient pas d'un tel PDF.
  */
 export function pdfWallChoices(src: PlanSource): Record<string, LayerRole>[] {
-  const widths = new Map<string, number>();
+  const info = new Map<string, { w: number; n: number }>();
   for (const s of src.segs) {
-    if (widths.has(s.layer)) continue;
+    const i = info.get(s.layer);
+    if (i) {
+      i.n++;
+      continue;
+    }
     const m = PDF_WIDTH.exec(s.layer);
     if (!m) {
-      if (/^PDF-(Aplats|Textes)$/.test(s.layer)) continue;
+      if (/^PDF-(Aplats|Textes|Arcs en tirets)$/.test(s.layer)) continue;
       if (layerRole(s.layer) === 'other' || layerRole(s.layer) === 'wall') return [];
       continue;
     }
-    widths.set(s.layer, parseFloat(`${m[1]}.${m[2]}`));
+    info.set(s.layer, { w: parseFloat(`${m[1]}.${m[2]}`), n: 1 });
   }
-  const ws = [...widths].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+  if (info.size < 2) return [];
+  const total = [...info.values()].reduce((p, q) => p + q.n, 0);
+  const widths = [...new Set([...info.values()].map((x) => x.w))].sort((a, b) => b - a);
   const out: Record<string, LayerRole>[] = [];
-  for (let k = 1; k < ws.length && k <= 4; k++) out.push(Object.fromEntries(ws.slice(0, k).map((l) => [l, 'wall' as LayerRole])));
+  const keys = new Set<string>();
+  const add = (ls: string[]) => {
+    const k = ls.sort().join('|');
+    if (!ls.length || keys.has(k) || ls.length === info.size) return;
+    keys.add(k);
+    out.push(Object.fromEntries(ls.map((l) => [l, 'wall' as LayerRole])));
+  };
+  const thin = widths[widths.length - 1]!;
+  // calques épais (pas de la plus fine épaisseur) portant au moins 2 % des traits, les plus fournis d'abord
+  const thick = [...info].filter(([, x]) => x.w > thin && x.n >= 0.02 * total).sort((a, b) => b[1].w - a[1].w || b[1].n - a[1].n);
+  for (const [l] of thick.slice(0, 5)) add([l]);
+  for (let k = 1; k < widths.length && k <= 3; k++) add([...info].filter(([, x]) => x.w >= widths[k - 1]!).map(([l]) => l));
   return out;
+}
+
+/** PDF sans calques : meilleur choix des calques de murs (et sa lecture), null pour un autre plan. */
+export function bestPdfRoles(src: PlanSource, mmPerUnit: number): { roles: Record<string, LayerRole>; result: DetectResult } | null {
+  let best: { roles: Record<string, LayerRole>; result: DetectResult } | null = null, bs = -Infinity;
+  for (const roles of pdfWallChoices(src)) {
+    const r = detectPlan(src, { mmPerUnit, roles });
+    // traits de cote ou axes pris pour des murs : un quadrillage de « pièces » avec peu de murs
+    const sc = r.walls.length < r.rooms.length ? detectScore(r) / 10 : detectScore(r);
+    if (sc > bs) (bs = sc), (best = { roles, result: r });
+  }
+  return best;
 }
 
 export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
   if (!opts.roles) {
-    const choices = pdfWallChoices(src);
-    if (choices.length) {
-      let best: DetectResult | null = null, bs = -Infinity;
-      for (const roles of choices) {
-        const r = detectPlan(src, { ...opts, roles });
-        const sc = detectScore(r);
-        if (sc > bs) (bs = sc), (best = r);
-      }
-      return best!;
-    }
+    const best = bestPdfRoles(src, opts.mmPerUnit);
+    if (best) return best.result;
   }
   const u = opts.mmPerUnit;
   const mm = (v: number) => v / u;
@@ -987,14 +1009,24 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
     for (const p of f.pts) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
     const here = [...tgrid.query(x0, y0, x1, y1)].filter((t) => textOk(t) && inPoly(t.at, f.pts) && (owner.get(t) ?? f) === f).concat(extra.get(f) ?? []);
     const names: { t: SourceText; usage: string }[] = [];
-    const areas: { v: number; at: P2; unit: boolean }[] = [];
+    const areas: { v: number; at: P2; unit: boolean; bare: boolean }[] = [];
     const m2Marks = here.filter((t) => /^\s*m(²|2)\s*$/i.test(t.text)).map((t) => t.at);
     for (const t of here) {
       for (const line of t.text.split('\n')) {
         const us = roomUsageOf(line);
         if (us && line.trim().length <= 40) names.push({ t: { ...t, text: line.trim() }, usage: us });
         const a = areaOf(line);
-        if (a !== null) areas.push({ v: a, at: t.at, unit: /m(²|2)/i.test(line) || m2Marks.some((q) => Math.abs(q.y - t.at.y) < mm(150) && q.x > t.at.x && q.x - t.at.x < mm(1200)) });
+        if (a !== null)
+          areas.push({
+            v: a,
+            at: t.at,
+            unit:
+              /m(²|2)/i.test(line) ||
+              /^\s*s(urf(ace)?)?\b/i.test(line) ||
+              m2Marks.some((q) => Math.abs(q.y - t.at.y) < mm(150) && q.x > t.at.x && q.x - t.at.x < mm(1200)) ||
+              false,
+            bare: /^\s*\d{1,3}[.,]\d{2}\s*$/.test(line) && here.some((n) => n !== t && roomUsageOf(n.text) !== null && n.at.y > t.at.y && n.at.y - t.at.y < mm(800) && Math.abs(n.at.x - t.at.x) < mm(1500)),
+          });
       }
     }
     // une même étiquette répétée (calques en double d'une référence externe) ne compte qu'une fois
@@ -1003,7 +1035,10 @@ export function detectPlan(src: PlanSource, opts: DetectOptions): DetectResult {
       const k = `${fold(n.t.text)}@${Math.round(n.t.at.x / mm(100))},${Math.round(n.t.at.y / mm(100))}`;
       return !seen.has(k) && !!seen.add(k);
     });
-    const unitAreas = [...new Set(areas.filter((x) => x.unit).map((x) => x.v))];
+    // étiquette de pièce sans unité (plans PDF) : l'aire seule, deux décimales, juste sous le nom ;
+    // seulement si aucune aire n'est écrite avec son unité
+    let unitAreas = [...new Set(areas.filter((x) => x.unit).map((x) => x.v))];
+    if (!unitAreas.length) unitAreas = [...new Set(areas.filter((x) => x.bare).map((x) => x.v))];
     return { f, names: uniq, areaM2: m2(f.area) - holeM2, ...(unitAreas.length === 1 ? { areaText: unitAreas[0] } : unitAreas.length > 1 ? { areaText: unitAreas.reduce((p, q) => p + q, 0) } : {}) };
   };
   let infos: Info[] = cand.map((f) => readFace(f, m2(holeArea.get(f) ?? 0)));
@@ -1124,6 +1159,8 @@ export function detectScore(r: DetectResult): number {
  * inconnue), puis mm, cm, m ; la meilleure lecture l'emporte, l'unité du fichier à égalité.
  */
 export function detectPlanAuto(src: PlanSource, fileMm: number, roles?: Record<string, LayerRole>): DetectResult {
+  // plan importé d'un PDF (IMPORTERPDF) : déjà à l'échelle, dans l'unité du dessin
+  if (!roles && pdfWallChoices(src).length) return detectPlan(src, { mmPerUnit: fileMm });
   const cands = [...new Set([fileMm, 1, 10, 1000].filter((x) => x > 0))];
   let best: DetectResult | null = null, bs = -Infinity;
   for (const u of cands) {

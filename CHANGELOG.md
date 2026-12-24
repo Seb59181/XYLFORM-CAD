@@ -11,8 +11,12 @@ Xylform CAD 1.35.0 : les plans reçus en PDF se lisent comme un DWG.
 
 - **IMPORTERPDF** (menu Fichier et menu Implantation) : les traits, les arcs et les textes d'un PDF
   vectoriel, exporté par un logiciel de dessin, deviennent des objets du dessin à l'échelle réelle.
-  Les calques du PDF sont repris (sinon **PDF-Traits** et **PDF-Textes**), les arcs de porte
-  (courbes) restent reconnaissables, les textes gardent leur position, leur hauteur et leur angle.
+  Les calques du PDF sont repris ; sans calques, les traits sont rangés par épaisseur et couleur
+  (« PDF-Traits 0,30 mm 000000 ») et `DETECTERPLAN` choisit les murs parmi les traits épais, sans
+  confondre les lignes de cote. Les arcs de porte (courbes, ou tirets séparés) redeviennent des
+  arcs ; les textes gardent leur position, leur hauteur et leur angle.
+- Aires des étiquettes de pièces lues aussi sans « m² » : « S 9.17 », ou le nombre seul sous le
+  nom de la pièce.
 - Échelle : celle écrite sur le plan (« Échelle 1:50 », « 1/100 ») est proposée ; **Auto** essaie
   1:20 à 1:200 et garde celle où les pièces se lisent le mieux. Choix de la page pour un PDF de
   plusieurs pages ; une page tournée est remise droite.
