@@ -122,6 +122,7 @@ Version autonome (sans serveur de développement) : `npm.cmd run build` puis `np
 | Mettre un plan en fond | `ATTACHER` (ou onglet **Insertion › Attacher**) : DWG, DXF, PDF ou image, puis point d'insertion, échelle, rotation |
 | Gérer les fonds de plan | `REFEXT` ou l'icône en haut à droite : charger/décharger, recharger, estomper, calques du fond, lier, détacher |
 | Trouver une commande | `F1` (liste filtrable de toutes les commandes et raccourcis) |
+| Apprendre pas à pas | `PASAPAS` (menu **Aide › Guides pas à pas**) : guide à côté du dessin, étapes cochées toutes seules quand elles sont faites (du plan DWG à l'implantation automatique, bibliothèques, assistant IA ; 1.33) |
 | Poser une question | `F1` puis tapez votre question (« comment faire un trou ? »), ou `QUESTION` : la réponse s'affiche avec les commandes à lancer et où les trouver (hors ligne, 1.13) |
 
 Navigation : molette = zoom au curseur, bouton du milieu = panoramique, Maj + bouton du milieu = orbite,
@@ -276,6 +277,12 @@ apparaissent ; décoché, rien n'en est visible. Le détail de chaque étape est
 10. **Maquette 3D**, **Métré** et **Devis** (`DQE`) : volumes, quantités, devis quantitatif estimatif
     en classeur tableur `.xlsx` à formules.
 11. **Schéma de principe** (`SCHEMAPRINCIPE`) et **Note de calcul** PDF (`NOTECALCUL`) pour le dossier.
+
+**Partir du plan de l'architecte** (1.32) : ouvrez le DWG, `DETECTERPLAN` reconnaît murs, portes,
+fenêtres et pièces (noms lus sur le plan, résultat en couleur à vérifier), `LOCAL` corrige une pièce,
+`IMPLANTERAUTO` pose l'électricité et la CVC pièce par pièce avec vos symboles (`BIBLIOIMPORT` d'un
+fichier `.xlib`), `IMPLANTATION` contrôle ce qui manque. Le guide `PASAPAS` fait faire ces étapes une
+à une.
 
 Les valeurs climatiques, les règles électriques, les puissances des radiateurs et les critères de
 dimensionnement sont des valeurs usuelles résumées : elles ne remplacent pas les textes des normes,

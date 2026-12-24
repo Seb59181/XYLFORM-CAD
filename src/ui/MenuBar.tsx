@@ -558,6 +558,7 @@ export const MENUS: MenuDef[] = [
       { label: 'Porte-fenêtre', cmd: 'PORTEFENETRE', icon: 'mep-frenchwindow' },
       { label: 'Compositions des parois…', cmd: 'PAROI', icon: 'mep-paroi' },
       { label: 'Pièce', cmd: 'LOCAL', icon: 'mep-room' },
+      { label: 'Guide : du plan DWG à l’implantation', action: (app) => app.ui.showGuide?.('plan-implantation'), icon: 'help' },
       { label: 'Lire un plan d’architecte (murs, pièces)', cmd: 'DETECTERPLAN', icon: 'mep-check' },
       '-',
       { label: 'Climat du projet…', cmd: 'CLIMAT', icon: 'mep-climate' },
@@ -607,6 +608,7 @@ export const MENUS: MenuDef[] = [
     items: [
       { label: 'Aide et liste des commandes', action: (app) => app.ui.showHelp(), shortcut: 'F1', icon: 'help' },
       { label: 'Poser une question…', action: (app) => app.ui.showHelp('') },
+      { label: 'Guides pas à pas', cmd: 'PASAPAS' },
       { label: 'Quoi de neuf', cmd: 'QUOIDENEUF' },
       { label: 'Rechercher les mises à jour', cmd: 'MISEAJOUR' },
       '-',

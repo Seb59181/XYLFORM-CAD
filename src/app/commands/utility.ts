@@ -10,6 +10,7 @@ import { add, angleXY, dist, sub, translation } from '../../core/math/affine';
 import type { StandardView } from '../../render/CadViewport';
 import type { AppHost, VisualStyle } from '../AppHost';
 import type { RenderEnvironment } from '../../core/render';
+import { TUTORIALS, tutorialText } from '../tutorials';
 import { cmd, DEG, fmt, fmtPt, getKeyword, getPoint, getPointOrKeyword, getString, isBody, kw, pickEntity, pickRequired, selectObjects } from './helpers';
 
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
@@ -268,6 +269,18 @@ const help = cmd('HELP', 'AIDE', ['?'], 'Aide et liste des commandes', async (_c
 const question = cmd('ASKHELP', 'QUESTION', ['QUESTIONS', 'DEMANDER', 'AIDEQ'], 'Aide par questions : tapez votre question en français (ex. « comment faire un trou »), la réponse s’affiche avec les commandes à lancer', async (ctx, app) => {
   const q = (await getString(ctx, 'Votre question (ex. : comment exporter en STL)'))?.trim();
   app.ui.showHelp(q ?? '');
+}, { transparent: true });
+
+const tutorial = cmd('TUTORIAL', 'PASAPAS', ['TUTORIEL', 'GUIDEPASAPAS', 'GUIDESPASAPAS'], 'Guides pas à pas (du plan DWG à l’implantation automatique, bibliothèques, assistant IA) : étapes, commandes à lancer et vérification dans le dessin', async (ctx, app) => {
+  if (app.ui.showGuide) {
+    app.ui.showGuide();
+    return;
+  }
+  // sans fenêtre (script, assistant IA) : le guide choisi s'écrit dans la ligne de commande
+  const keys = [kw('Plan', 'Plan'), kw('Bibliotheques', 'Bibliotheques'), kw('Ia', 'Ia')];
+  const k = await getKeyword(ctx, 'Guide [Plan/Bibliotheques/Ia]', keys, 'Plan');
+  const t = TUTORIALS[Math.max(0, keys.findIndex((x) => x.global === k))]!;
+  ctx.print(tutorialText(app, t));
 }, { transparent: true });
 
 const layerCurrent = cmd('LAYMCUR', 'CALCOURANT', ['LAYMCUR'], 'Rend courant le calque de l’objet désigné', async (ctx, app) => {
@@ -681,6 +694,7 @@ const selectAll = cmd('SELECTALL', 'TOUTSEL', ['TS', 'AI_SELALL'], 'Sélectionne
 export const utilityCommands: CommandDefinition[] = [
   theme,
   customize,
+  tutorial,
   zoom,
   pan,
   view,

@@ -400,6 +400,8 @@ export interface UiApi {
   meshExport(format: 'stl' | '3mf', solids: number, unit?: MeshExportSettings['unit']): Promise<MeshExportSettings | null>;
   /** Aide ; `question` : question posée d'avance (aide par questions). */
   showHelp(question?: string): void;
+  /** Guide pas à pas, ouvert à côté du dessin (`id` : guide à afficher). Absent sans interface. */
+  showGuide?(id?: string): void;
   /** Écran « Quoi de neuf » : notes des versions données (Markdown du CHANGELOG). */
   showNews(notes: { version: string; date: string; body: string }[], previous: string | null): Promise<void>;
   /** Personnalisation : raccourcis clavier et onglet du ruban sur mesure. */
