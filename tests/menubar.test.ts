@@ -17,7 +17,7 @@ describe('barre de menus', () => {
 
   it('menus dans l’ordre habituel', () => {
     expect(MENUS.filter((m) => !m.module).map((m) => m.label)).toEqual(['Fichier', 'Édition', 'Vue', 'Insertion', 'Bibliothèques', 'Format', 'Outils', 'Dessin', 'Cotation', 'Modifier', 'Fenêtre', 'Aide']);
-    expect(MENUS.filter((m) => m.module).map((m) => m.label)).toEqual(['Métier']);
+    expect(MENUS.filter((m) => m.module).map((m) => m.label)).toEqual(['Métier', 'Implantation']);
   });
 
   it('chaque commande des menus existe', () => {

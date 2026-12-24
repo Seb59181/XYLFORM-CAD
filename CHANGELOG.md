@@ -5,6 +5,45 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.34.0 — 24 décembre 2026
+
+Xylform CAD 1.34.0 : des pièces mieux reconnues sur les plans d'architecte, et un menu
+Implantation qui conduit de l'import du DWG à la présentation imprimée.
+
+### Reconnaissance des pièces (`DETECTERPLAN`)
+
+- **Étiquettes de pièces** : quand le plan a un calque d'étiquettes (AREA, ROOM, PIECE, LOCAL…),
+  seuls ses textes nomment les pièces et donnent leur aire. Les noms d'appareils (« WC suspendu »,
+  « Douche 120x90 ») et les surfaces des logements ne nomment plus les pièces. Une étiquette posée
+  dans l'épaisseur d'un faux mur (bâti-support, habillage) revient à la pièce voisine, et chaque
+  texte va à la plus petite pièce qui le contient.
+- **Pièces coupées réunies** : un morceau sans nom séparé d'une pièce par un simple trait (limite de
+  carrelage, bord de receveur, trait de placard) lui est rattaché quand l'aire écrite sur le plan le
+  confirme.
+- **Portes** : un arc de porte n'ouvre qu'une baie (celle dont la largeur s'accorde au vantail, et
+  où le vantail fermé revient sur l'axe du mur) : plus de mur fantôme à travers une entrée à cause
+  d'une porte dans l'angle. Portes dessinées entrouvertes (45°) reconnues. Les bouts de bâti d'une
+  porte voisine ne font plus une « porte en traits ». Quand la cloison est trop courte pour être
+  reconnue, le vantail fermé de la porte ferme quand même la pièce.
+- Anneaux entre nus extérieurs et intérieurs d'un contour de murs écartés des pièces.
+- Sur un plan réel d'étage (96 pièces lues auparavant) : 51 aires conformes au plan au lieu de 36,
+  11 pièces sans nom au lieu de 26, et beaucoup moins de portes en trop (bâtis, trappes).
+
+### Parcours Implantation
+
+- **Nouveau menu Implantation** (module métier) : guide pas à pas, puis les étapes dans l'ordre :
+  bibliothèque, ouvrir le plan, lire le plan, nommer ou corriger une pièce, implanter
+  automatiquement, contrôler, légende des symboles, mise en page, impression ou PDF ; règles par
+  pièce, circuits et unifilaire.
+- **`IMPLANTATION` option Guide** (`G`) : ouvre le guide (ou l'écrit dans la ligne de commande sans
+  fenêtre). Les options Tout et Contrôle ne changent pas.
+- Le guide devient **Implantation : du plan DWG à la présentation imprimée** : étapes ajoutées pour
+  la légende (`BIBLIONOMENCLATURE`), la mise en page (`MISEENPAGE`, `CARTOUCHE`, `GESTMEP`, vérifiée
+  dans le dessin) et l'impression (`IMPRIMERPRES`).
+- Aide (F1) et notice complétées.
+
+---
+
 ## 1.33.0 — 24 décembre 2026
 
 Xylform CAD 1.33.0 : un guide pas à pas intégré au logiciel, du plan DWG à l'implantation

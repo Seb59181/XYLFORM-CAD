@@ -57,7 +57,7 @@ describe('interrupteur du module métier', () => {
     expect(shownMenus(app).some((m) => m.label === 'Métier')).toBe(false);
     expect(app.registry.resolve('TUYAU')).toBeNull();
     app.set('metier', true);
-    expect(shownMenus(app).map((m) => m.label).slice(-2)).toEqual(['Métier', 'Aide']);
+    expect(shownMenus(app).map((m) => m.label).slice(-3)).toEqual(['Métier', 'Implantation', 'Aide']);
     expect(app.registry.resolve('TUYAU')).not.toBeNull();
   });
 });

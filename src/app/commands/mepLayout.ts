@@ -7,6 +7,7 @@ import type { Vec3 } from '../../core/commands';
 import { centroid, inside, signedArea, ROOM_USAGES, usageOf } from '../../core/mep/building';
 import { checkLayout, dwellingRules, LAYOUT_LABELS, layoutKinds, roomRules, ruleLine, type LayoutPlaced } from '../../core/mep/layoutRules';
 import type { Entity } from '../../core/document/Document';
+import { tutorialById, tutorialText } from '../tutorials';
 import type { AppHost } from '../AppHost';
 import { getKeyword, kw } from './helpers';
 import { familyOfInsert } from './biblio';
@@ -137,8 +138,14 @@ export function layoutText(app: AppHost, q: LayoutQuery = {}): { text: string; i
   return { text: out.join('\n') };
 }
 
-const implantation = mepCmd('MEPLAYOUT', 'IMPLANTATION', ['REGLESIMPLANTATION', 'CONTROLEIMPLANTATION'], 'Règles d’implantation pièce par pièce (prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs, hauteurs de pose) et contrôle du plan équipé', async (ctx, app) => {
-  const mode = await getKeyword(ctx, 'Afficher', [kw('All', 'Tout', 'T', 'Règles et contrôle de chaque pièce'), kw('Check', 'Controle', 'C', 'Seulement ce qui manque')], 'All');
+const implantation = mepCmd('MEPLAYOUT', 'IMPLANTATION', ['REGLESIMPLANTATION', 'CONTROLEIMPLANTATION'], 'Règles d’implantation pièce par pièce (prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs, hauteurs de pose), contrôle du plan équipé, et option Guide : pas à pas du plan DWG à la présentation imprimée', async (ctx, app) => {
+  const mode = await getKeyword(ctx, 'Afficher', [kw('All', 'Tout', 'T', 'Règles et contrôle de chaque pièce'), kw('Check', 'Controle', 'C', 'Seulement ce qui manque'), kw('Guide', 'Guide', 'G', 'Guide pas à pas, du plan DWG à la présentation imprimée')], 'All');
+  if (mode === 'Guide') {
+    const t = tutorialById('plan-implantation')!;
+    if (app.ui.showGuide) app.ui.showGuide(t.id);
+    else ctx.print(tutorialText(app, t));
+    return;
+  }
   const r = layoutText(app, { controleSeul: mode === 'Check' });
   for (const line of r.text.split('\n')) if (line.trim()) ctx.print(line);
 });

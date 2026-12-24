@@ -870,7 +870,7 @@ const TABS: Tab[] = [
           { label: 'Fenêtre', icon: 'mep-window', cmd: 'FENETRE', tip: 'Fenêtre dans un mur : largeur, hauteur, allège, U' },
           { label: 'Porte-fenêtre', icon: 'mep-frenchwindow', cmd: 'PORTEFENETRE', tip: 'Porte-fenêtre dans un mur' },
           { label: 'Parois', icon: 'mep-paroi', cmd: 'PAROI', tip: 'Compositions des parois (couches et isolants) → coefficient U, appliqué aux murs choisis' },
-          { label: 'Guide', icon: 'help', cmd: 'PASAPAS', tip: 'Guide pas à pas : du plan DWG à l’implantation automatique, étape par étape, avec vérification dans le dessin (PASAPAS)' },
+          { label: 'Guide', icon: 'help', cmd: 'PASAPAS', tip: 'Guide pas à pas : du plan DWG à la présentation imprimée, étape par étape, avec vérification dans le dessin (PASAPAS)' },
         ],
       },
       {
