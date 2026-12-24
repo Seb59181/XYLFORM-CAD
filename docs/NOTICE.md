@@ -296,6 +296,37 @@ nombre de points, différentiels, chutes de tension, équipement des pièces), `
 (électricité, bouches VMC, entrées d'air, émetteurs) avec leur hauteur et leur emplacement, et
 contrôle ce qui est posé ; l'assistant IA s'en sert avec l'outil `xylform_implantation`.
 
+#### Lire un plan d'architecte et l'équiper automatiquement
+
+1. Ouvrez le plan DWG ou DXF de l'architecte (ou attachez-le en fond de plan), module métier actif.
+2. `DETECTERPLAN` lit le plan :
+   - **murs** : paires de traits parallèles (4,5 à 50 cm) sur les calques de murs, reconnus par leur
+     nom (MUR, CLOISON, VOILE, WALL…) ; les parois accolées (mur + doublage) font un seul mur. Si les
+     calques ne sont pas reconnus, l'option **Calques** (`C`) permet de les désigner ;
+   - **portes** (arc de débattement ou traits du calque des portes), **fenêtres** (traits dans la
+     baie) et **passages** (baie sans menuiserie) ;
+   - **pièces** : contours fermés au droit des ouvertures, noms lus sur le plan (« Séjour »,
+     « Chambre 2 », « SDB », « Dégt »…), usage déduit du nom, aire comparée à celle écrite sur le
+     plan. Balcons, loggias et terrasses sont écartés ;
+   - **unité** : mm, cm ou m, devinée d'après le plan (option **Unité** pour l'imposer) ; les unités
+     du dessin sont réglées en conséquence.
+   Le résultat est en couleur : murs extérieurs en rouge, intérieurs en bleu, portes en violet,
+   fenêtres en cyan, pièces par usage, **pièces sans nom en orange**. Choisissez une zone (deux
+   coins) quand le fichier contient plusieurs plans.
+3. Vérifiez et corrigez : `LOCAL` dans une pièce pour la renommer ou changer son usage, `MUR`,
+   `PORTE`, `FENETRE` pour compléter, `EFFACER` pour retirer. Relancer `DETECTERPLAN` remplace la
+   lecture précédente.
+4. `IMPLANTERAUTO` pose ce qui manque dans chaque pièce selon les règles d'`IMPLANTATION` :
+   commandes à côté des portes, émetteur sous la fenêtre, entrée d'air sur la menuiserie, bouche
+   d'extraction dans l'angle le plus éloigné de la porte, TV et RJ45 ensemble, prises du plan de
+   travail regroupées, autres prises réparties sur le pourtour, point lumineux et DAAF au plafond ;
+   puis le tableau, le DAAF et les circuits spécialisés du logement. Les symboles viennent de vos
+   bibliothèques (`BIBLIO`), sinon du module métier. Option **Électricité** ou **CVC** pour n'équiper
+   qu'un métier. `IMPLANTATION` `C` liste ensuite ce qui reste à compléter.
+
+La lecture dépend de la qualité du plan : calques mélangés, murs dessinés en un seul trait ou
+textes des pièces absents demandent des corrections à la main.
+
 #### Chemins de câbles fil et dalle marine
 
 `CHEMINCABLE` trace un chemin par son axe, à la hauteur de pose (2 500 mm par défaut). Deux
@@ -421,7 +452,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 
 <!-- INDEX-DEBUT : généré, ne pas modifier à la main -->
 
-337 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
+339 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
 
 ### Fichier
 
@@ -746,12 +777,14 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `CLIMAT` ◆ | `TEMPERATUREBASE` | Climat du projet : département et altitude → température extérieure de base ; ponts thermiques, relance, récupération de chaleur |
 | `CONFLITS` ◆ | `DETECTIONCONFLITS`, `COLLISIONS`, `SYNTHESE` | Détection des conflits : réseaux trop proches entre eux, réseau dans un mur, contre une poutre ou un poteau (solides nommés poutre/poteau ou classés IFC) ; traversées de murs = réservations à prévoir ; repérage et tableau |
 | `DEPERDITIONS` ◆ | `DEPERDITION`, `THERMIQUE`, `BILANTHERMIQUE` | Déperditions de base pièce par pièce (NF EN 12831) : transmission par les murs, baies, planchers et plafonds, renouvellement d’air, relance ; tableau, détail, CSV |
+| `DETECTERPLAN` ◆ | `RECONNAITREPLAN`, `DETECTERPIECES`, `LECTUREPLAN` | Lit un plan d’architecte (DWG/DXF ouvert ou fond de plan) : murs (traits parallèles des calques de murs), portes, fenêtres, pièces fermées au droit des portes, noms et usages lus sur le plan ; résultat en couleur à vérifier, puis IMPLANTERAUTO |
 | `DIMENSIONNER` ◆ | `DIMENSIONNEMENT`, `PERTESDECHARGE`, `CALCULRESEAU` | Dimensionnement des tuyaux et des gaines : débit (saisi, d’après la puissance ou les points de puisage), vitesse, pertes de charge linéaires et singulières, diamètre conseillé, application ; tableau ou CSV |
 | `DQE` ◆ | `DEVIS`, `DEVISQUANTITATIF`, `ESTIMATION_TRAVAUX` | Devis quantitatif estimatif à partir du métré : lots numérotés, prix unitaires (gardés sur ce poste), sous-totaux, TVA, TTC ; classeur .xlsx à formules, CSV ou tableau dans le dessin |
 | `EMETTEURS` ◆ | `RADIATEURS`, `PLANCHERCHAUFFANT`, `EMETTEUR` | Choix des émetteurs d’après les déperditions : radiateurs à panneaux (type, hauteur, longueur) ou plancher chauffant (pas, longueur de tube, boucles), régime d’eau, débits ; étiquettes des pièces, tableau ou CSV |
 | `FENETRE` ◆ | `FEN` | Fenêtre dans un mur : cliquez sur le mur (côté d’ouverture pour une porte) ; largeur, hauteur, allège et U réglables |
 | `GAINE` ◆ | `GAINES`, `CONDUIT`, `VENTILATION` | Gaine de ventilation 3D (soufflage, reprise, extraction, air neuf, rejet) : ronde ou rectangulaire, hauteur d’axe ; part d’une gaine existante en reprenant son réseau (piquage) |
 | `IMPLANTATION` ◆ | `REGLESIMPLANTATION`, `CONTROLEIMPLANTATION` | Règles d’implantation pièce par pièce (prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs, hauteurs de pose) et contrôle du plan équipé |
+| `IMPLANTERAUTO` ◆ | `IMPLANTATIONAUTO`, `EQUIPERPIECES`, `EQUIPERAUTO` | Pose automatiquement ce qui manque dans chaque pièce (LOCAL ou DETECTERPLAN) selon les règles d’implantation : prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs ; symboles des bibliothèques, sinon ceux du module métier |
 | `LOCAL` ◆ | `PIECEMETIER`, `LOCAUX` | Pièce : clic à l’intérieur d’un espace fermé par des murs → contour, nom, usage, consigne, hauteur, plancher, plafond, ventilation ; étiquette avec l’aire |
 | `MAQUETTE3D` ◆ | `MAQUETTE`, `MODELE3DMETIER` | Volumes 3D des murs (ouvertures soustraites), des tuyaux, des gaines (coudes, réductions et transitions compris) et des chemins de câbles, sur le calque Métier-3D ; relancer la commande les régénère |
 | `METRES` ◆ | `QUANTITATIF` | Métré des objets métier : murs (longueurs, surfaces nettes), menuiseries, pièces, tuyaux par réseau et diamètre, raccords, chemins de câbles, appareils ; tableau ou CSV |

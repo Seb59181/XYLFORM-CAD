@@ -213,6 +213,8 @@ export function roomRequirements(usage: string, areaM2: number): { sockets: numb
   switch (usage) {
     case 'sejour':
       return { sockets: Math.min(7, Math.max(5, Math.ceil(areaM2 / 4))), lights: 1 };
+    case 'sejourcuisine':
+      return { sockets: Math.min(7, Math.max(5, Math.ceil(Math.max(0, areaM2 - 8) / 4))) + 6, lights: 2 };
     case 'chambre':
     case 'bureau':
       return { sockets: 3, lights: 1 };

@@ -5,6 +5,50 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.32.0 — 24 décembre 2026
+
+Xylform CAD 1.32.0 : un plan d'architecte ouvert se lit tout seul (murs, portes, fenêtres, pièces
+nommées) et s'équipe pièce par pièce en électricité et en CVC.
+
+### Lecture d'un plan d'architecte (module métier)
+
+- **Nouvelle commande `DETECTERPLAN`** (alias `RECONNAITREPLAN`, `LECTUREPLAN`) sur un DWG/DXF ouvert
+  ou un fond de plan :
+  - **murs** reconnus aux paires de traits parallèles (4,5 à 50 cm) des calques de murs, devinés
+    d'après leur nom (MUR, CLOISON, VOILE, WALL…, calques « en coupe » préférés aux contours vus) ;
+    mur et doublage accolés font un seul mur ; option **Calques** pour les désigner à la main ;
+  - **portes** (arc de débattement, en arc ou en polyligne, ou traits du calque des portes ; largeur
+    du vantail), **fenêtres** (traits dans la baie) et **passages** ; la baie est franchie et le mur
+    continue au-dessus, y compris pour une porte contre un mur en retour ;
+  - **pièces** fermées au droit des ouvertures, noms lus sur le plan (« Séjour », « Chambre 2 »,
+    « SDB », « Dégt », « Rgt »…) et usage déduit, aire comparée à celle écrite sur le plan, poteaux
+    et gaines isolés retirés de l'aire ; balcons, loggias et terrasses écartés ;
+  - murs **extérieurs / intérieurs / sur local non chauffé** d'après les pièces de chaque côté ;
+  - **unité devinée** (mm, cm ou m) d'après la lecture qui reconnaît le mieux les pièces, unités du
+    dessin réglées en conséquence ; option **Unité** pour l'imposer ; lecture d'une zone (deux coins)
+    quand le fichier contient plusieurs plans.
+- Résultat **en couleur** à vérifier (murs extérieurs en rouge, intérieurs en bleu, portes en violet,
+  fenêtres en cyan, pièces par usage, pièces sans nom en orange), **Garder** ou **Annuler** ; une
+  nouvelle lecture remplace la précédente. Les objets créés sont des murs, ouvertures et pièces du
+  module métier : déperditions, métré, maquette 3D et implantation s'en servent directement.
+- À l'ouverture d'un DWG/DXF qui a des calques de murs, la ligne de commande propose la lecture.
+- Nouvel usage de pièce **Séjour avec cuisine ouverte** (règles du séjour et de la cuisine réunies).
+
+### Implantation automatique
+
+- **Nouvelle commande `IMPLANTERAUTO`** (alias `IMPLANTATIONAUTO`, `EQUIPERPIECES`) : pose ce qui
+  manque dans chaque pièce selon les règles d'`IMPLANTATION` : commandes à côté des portes, émetteur
+  sous la fenêtre, entrée d'air sur la menuiserie, bouche d'extraction dans l'angle le plus éloigné
+  de la porte, TV et RJ45 ensemble, prises du plan de travail regroupées, autres prises réparties sur
+  le pourtour, point lumineux et DAAF au plafond, puis le tableau, le DAAF et les circuits
+  spécialisés du logement ; hauteurs de pose des règles.
+- Symboles pris dans les **bibliothèques** installées (appareil électrique, nom et mots-clés), sinon
+  ceux du module métier ; options **Électricité** et **CVC** ; `IMPLANTATION` contrôle ensuite.
+- Boutons **Lire le plan** et **Implanter auto** dans l'onglet Métier, entrées dans le menu Métier ;
+  scripts et connexion IA : `DETECTERPLAN "" G` puis `IMPLANTERAUTO T`.
+
+---
+
 ## 1.31.0 — 23 décembre 2026
 
 Xylform CAD 1.31.0 : l'assistant IA équipe un plan pièce par pièce en suivant les règles

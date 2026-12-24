@@ -153,6 +153,7 @@ export const OPENING_LABELS: Record<OpeningType, string> = { door: 'Porte', wind
 /** Usages des pièces : consigne (°C), renouvellement d'air (vol/h). */
 export const ROOM_USAGES: { id: string; label: string; tInt: number; airChange: number }[] = [
   { id: 'sejour', label: 'Séjour', tInt: 20, airChange: 0.5 },
+  { id: 'sejourcuisine', label: 'Séjour avec cuisine ouverte', tInt: 20, airChange: 1 },
   { id: 'chambre', label: 'Chambre', tInt: 18, airChange: 0.5 },
   { id: 'cuisine', label: 'Cuisine', tInt: 20, airChange: 1.5 },
   { id: 'sdb', label: 'Salle de bains', tInt: 22, airChange: 1.5 },

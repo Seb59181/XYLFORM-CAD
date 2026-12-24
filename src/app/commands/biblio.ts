@@ -317,6 +317,27 @@ async function placeSymbol(ctx: CommandContext, app: AppHost, req: PlaceRequest,
   ctx.print(count ? `${count} × ${family.name}${solids.length ? ' (pièces 3D indépendantes, modifiables)' : ''}.` : 'Aucun symbole posé.');
 }
 
+/**
+ * Poses calculées (implantation automatique) : copies du bloc 2D du symbole, sans saisie, avec
+ * l'appareil électrique compté par les calculs. Les volumes 3D du symbole ne sont pas posés.
+ * Renvoie les poignées créées (à appeler dans une transaction).
+ */
+export function placeFamilyAt(app: AppHost, lib: BiblioLibrary, family: BiblioFamily, poses: { at: Vec3; rot: number }[], layer?: string): string[] {
+  const sym = symbolFor(family, defaultSettings(family).variant);
+  if (!sym.entities.length) return [];
+  const def = blockFor(app, lib, sym.block, sym.entities);
+  const unit = unitScale(lib.units, app.sysvars.INSUNITS);
+  const layerName = layer?.trim() || sym.layer;
+  if (!app.doc.layer(layerName)) app.doc.addLayer(layerName, lib.layers.find((l) => l.name === layerName)?.color ?? '#ffffff');
+  const out: string[] = [];
+  for (const p of poses) {
+    const mep: DeviceInfo | undefined = family.device && app.settings.metier ? { kind: 'device', device: family.device, circuit: '', power: DEVICES[family.device].power } : undefined;
+    const h = app.addEntity({ type: 'UNDERLAY', ref: def.id, position: p.at, scale: unit, rotation: normAngle(p.rot), bounds: def.bounds, layer: layerName, ...(mep ? { mep } : {}) } as NewEntity);
+    out.push(h);
+  }
+  return out;
+}
+
 /** Texte d'une variante : ses valeurs (ou le nom du bloc s'il n'y en a pas). */
 export function variantText(family: BiblioFamily, sym: BiblioSymbol): string {
   const vals = family.params.map((p) => sym.variant[p.label]).filter(Boolean);

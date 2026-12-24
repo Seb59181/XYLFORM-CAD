@@ -863,6 +863,7 @@ const TABS: Tab[] = [
         large: [
           { label: 'Mur', icon: 'mep-wall', cmd: 'MUR', tip: 'Murs par leur axe : épaisseur, hauteur, extérieur / intérieur / sur local non chauffé, composition et coefficient U (MUR)' },
           { label: 'Pièce', icon: 'mep-room', cmd: 'LOCAL', tip: 'Clic dans une pièce fermée par des murs : nom, usage, consigne, hauteur, plancher et plafond ; étiquette avec l’aire (LOCAL)' },
+          { label: 'Lire le plan', icon: 'mep-check', cmd: 'DETECTERPLAN', tip: 'Plan d’architecte ouvert (DWG/DXF) : murs, portes, fenêtres et pièces reconnus, noms et aires lus sur le plan, résultat en couleur à vérifier (DETECTERPLAN)' },
         ],
         small: [
           { label: 'Porte', icon: 'mep-door', cmd: 'PORTE', tip: 'Porte dans un mur : largeur, hauteur, sens d’ouverture, U' },
@@ -918,6 +919,7 @@ const TABS: Tab[] = [
           { label: 'Affecter un circuit', icon: 'mep-circuit', cmd: 'CIRCUIT', tip: 'Range les appareils choisis sur un circuit (C1, C2…) ou automatiquement (option Auto)' },
           { label: 'Chemin de câbles', icon: 'mep-tray', cmd: 'CHEMINCABLE', tip: 'Chemin de câbles par son axe : largeur, hauteur de pose' },
           { label: 'Unifilaire', icon: 'mep-singleline', cmd: 'UNIFILAIRE', tip: 'Schéma unifilaire du tableau dessiné à partir des circuits' },
+          { label: 'Implanter auto', icon: 'mep-socket', cmd: 'IMPLANTERAUTO', tip: 'Pose ce qui manque dans chaque pièce selon les règles d’implantation : prises, éclairage, commandes, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs (IMPLANTERAUTO)' },
           { label: 'Implantation', icon: 'mep-check', cmd: 'IMPLANTATION', tip: 'Équipements à poser dans chaque pièce (prises, éclairage, RJ45, TV, DAAF, bouches VMC, entrées d’air, émetteurs) avec hauteurs et emplacements, et contrôle du plan équipé (IMPLANTATION)' },
         ],
       },
