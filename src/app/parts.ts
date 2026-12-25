@@ -11,6 +11,8 @@ import type { Affine, KernelRequest, ProfileDef, SolidResult } from '../kernel/p
 import type { AppHost } from './AppHost';
 import { maxThreadGap, threadProfile } from '../core/geometry/threads';
 import { featureId } from '../core/document/Document';
+import { newComponentId, type ComponentInfo, type Port, type TechProps } from '../core/components';
+import { POOL_PARTS, isPoolPart, poolFields } from './poolParts';
 
 export type PartValues = Record<string, number | string>;
 
@@ -63,6 +65,10 @@ export interface PartDef {
   previewValues?: (v: PartValues) => PartValues;
   /** Message affiché après l'insertion (mode d'emploi). */
   note?: (v: PartValues) => string;
+  /** Points de raccordement du premier solide (repère local) : la pièce devient un composant raccordable. */
+  ports?: (v: PartValues) => Port[];
+  /** Propriétés techniques données à la pièce posée (DN, débit, puissance). */
+  tech?: (v: PartValues) => TechProps;
 }
 
 type Kernel = (req: KernelRequest) => Promise<SolidResult>;
@@ -608,6 +614,16 @@ const elbowDef = (a: number, label: string): PartDef => ({
   title: (v) => `Coude PVC Ø${v.D} ${v.a}°${v.bout === 'MF' ? ' MF' : ''}`,
   preview: elbowPreview,
   build: async (k, v) => [{ result: await pvcElbow(k, { ...pvcDims(v), R: num(v, 'R'), a: num(v, 'a'), male: v.bout === 'MF' }) }],
+  ports: (v) => {
+    const D = num(v, 'D'), Ls = num(v, 'Ls'), R = num(v, 'R'), t = (num(v, 'a') * Math.PI) / 180;
+    const dir = P(-Math.sin(t), 0, Math.cos(t));
+    const E = P(-R + R * Math.cos(t), 0, Ls + R * Math.sin(t));
+    return [
+      { id: 'A', name: 'Emboîture A', at: P(0, 0, 0), dir: P(0, 0, -1), dn: D, kind: 'eau' },
+      { id: 'B', name: v.bout === 'MF' ? 'Bout mâle B' : 'Emboîture B', at: add(E, dir, Ls), dir, dn: D, kind: 'eau' },
+    ];
+  },
+  tech: (v) => ({ dn: num(v, 'D') }),
 });
 
 const teeDef = (a: number, id: string, name: string, description: string, icon: string): PartDef => ({
@@ -627,6 +643,20 @@ const teeDef = (a: number, id: string, name: string, description: string, icon: 
   title: (v) => `Té PVC ${v.D}×${v.d} ${v.a}°`,
   preview: teePreview,
   build: async (k, v) => [{ result: await pvcTee(k, { ...pvcDims(v), d: num(v, 'd'), a: num(v, 'a') }) }],
+  ports: (v) => {
+    const D = num(v, 'D'), e = num(v, 'e'), Ls = num(v, 'Ls'), d = num(v, 'd'), t = (num(v, 'a') * Math.PI) / 180;
+    const sn = Math.sin(t), cot = Math.cos(t) / sn, ro = D / 2 + e, rob = d / 2 + e;
+    const zc = Ls + e + Math.max(rob * sn, rob / sn - ro * cot);
+    const H = zc + ro * cot + rob / sn + e + Ls;
+    const s0 = ro / sn + rob * cot + e;
+    const dir = P(sn, 0, Math.cos(t));
+    return [
+      { id: 'A', name: 'Passage bas', at: P(0, 0, 0), dir: P(0, 0, -1), dn: D, kind: 'eau' },
+      { id: 'B', name: 'Passage haut', at: P(0, 0, H), dir: P(0, 0, 1), dn: D, kind: 'eau' },
+      { id: 'C', name: 'Piquage', at: add(P(0, 0, zc), dir, s0 + Ls), dir, dn: d, kind: 'eau' },
+    ];
+  },
+  tech: (v) => ({ dn: num(v, 'D') }),
 });
 
 const PLUMBING: PartDef[] = [
@@ -1035,6 +1065,11 @@ const sleevePart: PartDef = {
     const ro = D / 2 + e, rs = (D + jeu) / 2, rb = D / 2 - e, H = 2 * Ls + 2 * e;
     return [{ result: await revolveRZ(k, [[rs, 0], [ro, 0], [ro, H], [rs, H], [rs, Ls + 2 * e], [rb, Ls + 2 * e], [rb, Ls], [rs, Ls]]) }];
   },
+  ports: (v) => [
+    { id: 'A', name: 'Emboîture A', at: P(0, 0, 0), dir: P(0, 0, -1), dn: num(v, 'D'), kind: 'eau' },
+    { id: 'B', name: 'Emboîture B', at: P(0, 0, 2 * num(v, 'Ls') + 2 * num(v, 'e')), dir: P(0, 0, 1), dn: num(v, 'D'), kind: 'eau' },
+  ],
+  tech: (v) => ({ dn: num(v, 'D') }),
 };
 
 const reducerPart: PartDef = {
@@ -1069,6 +1104,15 @@ const reducerPart: PartDef = {
     const z1 = Ls, z2 = Ls + t, H = z2 + ls;
     return [{ result: await revolveRZ(k, [[rs, 0], [ro, 0], [ro, z1], [ro2, z2], [ro2, H], [rs2, H], [rs2, z2], [rb, z2], [rb, z1 + e], [rs, z1]]) }];
   },
+  ports: (v) => {
+    const D = num(v, 'D'), e = num(v, 'e'), Ls = num(v, 'Ls'), d = num(v, 'd');
+    const t = Math.max(2 * e, D / 2 + e - (d / 2 + e));
+    return [
+      { id: 'A', name: 'Grand Ø', at: P(0, 0, 0), dir: P(0, 0, -1), dn: D, kind: 'eau' },
+      { id: 'B', name: 'Petit Ø', at: P(0, 0, Ls + t + num(v, 'ls')), dir: P(0, 0, 1), dn: d, kind: 'eau' },
+    ];
+  },
+  tech: (v) => ({ dn: num(v, 'D') }),
 };
 
 const capPart: PartDef = {
@@ -1088,6 +1132,8 @@ const capPart: PartDef = {
     const ro = D / 2 + e, rs = (D + jeu) / 2, H = Ls + 1.5 * e;
     return [{ result: await revolveRZ(k, [[0, H], [0, Ls], [rs, Ls], [rs, 0], [ro, 0], [ro, H]]) }];
   },
+  ports: (v) => [{ id: 'A', name: 'Emboîture', at: P(0, 0, 0), dir: P(0, 0, -1), dn: num(v, 'D'), kind: 'eau' }],
+  tech: (v) => ({ dn: num(v, 'D') }),
 };
 
 const clampPart: PartDef = {
@@ -1836,6 +1882,7 @@ export const PARTS: PartDef[] = [
   rackPart,
   springPart,
   snapBoxPart,
+  ...POOL_PARTS,
 ];
 
 export const partById = (id: string) => PARTS.find((p) => p.id === id);
@@ -1936,6 +1983,8 @@ export async function insertPart(app: AppHost, ctx: CommandContext | undefined, 
       const history = threaded ? [{ kind: 'part' as const, part: def.id, values: v, index: i, matrix: m, realThread: true, id: featureId(), name }] : undefined;
       const h = app.addSolid(r, name, undefined, ctx, history);
       if (threaded && real) app.doc.replaceEntity(h, { threadsReal: true });
+      const comp = partComponent(def, v0, m, i);
+      if (comp) app.doc.replaceEntity(h, { comp });
       handles.push(h);
     });
   });
@@ -1943,4 +1992,27 @@ export async function insertPart(app: AppHost, ctx: CommandContext | undefined, 
   const note = def.note?.(v);
   if (note) ctx?.print(note);
   return handles;
+}
+
+/**
+ * Composant d'une pièce posée (`index` : solide de la pièce) : identifiant neuf, points de
+ * raccordement et propriétés techniques du catalogue. Undefined pour une pièce sans points ni
+ * propriétés (visserie…).
+ */
+export function partComponent(def: PartDef, v: PartValues, m: Affine, index = 0): ComponentInfo | undefined {
+  const ports = index === 0 ? def.ports?.(v) : undefined;
+  const tech = def.tech?.(v);
+  if (!ports?.length && !tech) return undefined;
+  const pool = isPoolPart(def);
+  const fields = poolFields(def, v);
+  return {
+    id: newComponentId(),
+    ...(pool ? { type: def.poolType } : {}),
+    category: pool ? 'Équipement de bassin' : def.category,
+    ...(tech ?? {}),
+    ...(fields ? { fields } : {}),
+    ...(ports?.length ? { ports } : {}),
+    matrix: m,
+    part: { id: def.id, values: v },
+  };
 }

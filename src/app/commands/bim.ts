@@ -7,6 +7,7 @@
  */
 import type { CommandContext, CommandDefinition, Vec3 } from '../../core/commands';
 import type { Entity, LayerDef, NewEntity } from '../../core/document/Document';
+import { componentIfcProps } from '../../core/components';
 import { classFromType, classify, IFC_CLASSES, ifcLabel, isIfcGuid, layerForClass, type IfcClass } from '../../core/bim';
 import { materialById } from '../../core/materials';
 import { cleanMesh } from '../../core/mesh/MeshCleaner';
@@ -200,6 +201,7 @@ const exportIfc = cmd('EXPORTIFC', 'EXPORTIFC', ['IFCOUT', 'EIFC', 'EXPORTBIM'],
         volume: s.display.solidCount ? s.display.volume * k ** 3 : undefined,
         area: s.display.area * k * k,
         size: cls === 'IfcDoor' || cls === 'IfcWindow' ? { length: L, width: L, height: size.h } : { length: L, width: W, height: size.h },
+        ...(s.comp ? { props: componentIfcProps(s.comp) } : {}),
       };
     }
     step(0.92, 'écriture du fichier IFC');

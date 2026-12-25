@@ -53,6 +53,7 @@ export const MATERIALS: RenderMaterial[] = [
   { id: 'paint-powder', label: 'Thermolaquage (peinture poudre)', group: 'Peintures', metalness: 0, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.35 },
   { id: 'paint-epoxy', label: 'Résine époxy de sol', group: 'Peintures', metalness: 0, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.1 },
   { id: 'glass', label: 'Verre', group: 'Autres', color: '#dff0ff', metalness: 0, roughness: 0.02, clearcoat: 1, opacity: 0.25, transmission: 1, ior: 1.5, attenuation: 3 },
+  { id: 'eau', label: 'Eau (bassin)', group: 'Autres', color: '#2b7fc4', metalness: 0, roughness: 0.03, clearcoat: 1, opacity: 0.42, transmission: 0.85, ior: 1.33, attenuation: 1.2 },
   { id: 'frosted', label: 'Verre dépoli', group: 'Autres', color: '#eef4f8', metalness: 0, roughness: 0.3, opacity: 0.45, transmission: 1, ior: 1.5, attenuation: 3 },
   { id: 'emissive', label: 'Matière lumineuse (LED, néon)', group: 'Autres', metalness: 0, roughness: 0.5, emissive: 4 },
   { id: 'woodlight', label: 'Bois clair', group: 'Autres', color: '#c49a6c', metalness: 0, roughness: 0.75 },
