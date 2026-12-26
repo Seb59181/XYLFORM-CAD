@@ -21,6 +21,7 @@ import { assocPoint } from '../entities/geometry';
 import { DEFAULT_RENDER_ENV, type FogSettings, type LightDef, type RenderEnvironment, type TextureDef, type TextureMapping } from '../render';
 import type { SunSettings } from '../sun';
 import type { BimInfo } from '../bim';
+import type { CategoryDef, ComponentInfo, WaterInfo } from '../components';
 import type { MepInfo } from '../mep/types';
 
 export interface LayerDef {
@@ -167,7 +168,7 @@ export type Entity =
       breakSize?: number;
     })
   /** `primitive` : primitive d'origine (cotes modifiables dans la palette Propriétés). */
-  | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo; biblio?: BiblioCopy })
+  | (EntityBase & { type: '3DSOLID'; name: string; shapeId: string; display: DisplayMesh; primitive?: PrimitiveDef; history?: Feature[]; material?: string; texture?: TextureMapping; threadsReal?: boolean; bim?: BimInfo; biblio?: BiblioCopy; comp?: ComponentInfo; water?: WaterInfo })
   /**
    * Fond de plan (référence externe) : instance d'une définition `UnderlayDef` du document,
    * placée par point d'insertion, échelle, rotation (radians) et symétrie éventuelle ; `attrs` :
@@ -608,6 +609,7 @@ interface Snapshot {
   underlays: Record<string, UnderlayDef>;
   parameters: Record<string, string>;
   props: Record<string, string>;
+  categories: CategoryDef[];
   lights: LightDef[];
   textures: Record<string, TextureDef>;
   renderEnv: RenderEnvironment;
@@ -658,6 +660,8 @@ export class DrawingDocument {
   pageSetups: PageSetup[] = [];
   /** Propriétés du dessin (PROPSDESSIN) : valeurs des champs %<TITRE>%, %<AUTEUR>%… */
   props: Record<string, string> = {};
+  /** Catégories personnalisées des composants techniques (CATEGORIES). */
+  categories: CategoryDef[] = [];
   /** Groupes nommés (GROUPE). */
   groups: NamedGroup[] = [];
   /** Sélection par groupe active (Ctrl+Maj+A bascule). */
@@ -744,7 +748,7 @@ export class DrawingDocument {
   }
 
   private snapshot(label: string): Snapshot {
-    return { entities: [...this.entities.values()], groups: this.groups, constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, pageSetups: this.pageSetups, underlays: this.underlays, parameters: this.parameters, props: this.props, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
+    return { entities: [...this.entities.values()], groups: this.groups, constraints: [...this.constraints], joints: this.joints, sheets: this.sheets, layouts: this.layouts, pageSetups: this.pageSetups, underlays: this.underlays, parameters: this.parameters, props: this.props, categories: this.categories, lights: this.lights, textures: this.textures, renderEnv: this.renderEnv, label };
   }
 
   private pushUndo(label: string): void {
@@ -787,6 +791,7 @@ export class DrawingDocument {
     if (s.parameters !== this.parameters) this.paramsVersion++;
     this.parameters = s.parameters;
     this.props = s.props;
+    this.categories = s.categories;
     this.groups = s.groups;
     for (const h of before) if (!this.entities.has(h)) this.pendingChange.removed.add(h);
     for (const h of this.entities.keys()) this.pendingChange.touched.add(h);
@@ -1125,6 +1130,13 @@ export class DrawingDocument {
     if (!this.openTx) this.emit();
   }
 
+  /** Remplace les catégories personnalisées des composants (annulable). */
+  setCategories(list: CategoryDef[], label = 'Catégories'): void {
+    this.touch(label);
+    this.categories = list.map((c) => ({ ...c }));
+    if (!this.openTx) this.emit();
+  }
+
   /** Remplace les groupes nommés (annulable). */
   setGroups(groups: NamedGroup[], label = 'Groupes'): void {
     this.touch(label);
@@ -1420,6 +1432,7 @@ export class DrawingDocument {
     layerStates?: Record<string, LayerDef[]>;
     parameters?: Record<string, string>;
     props?: Record<string, string>;
+    categories?: CategoryDef[];
     groups?: NamedGroup[];
     underlays?: Record<string, UnderlayDef>;
     joints?: Joint[];
@@ -1447,6 +1460,7 @@ export class DrawingDocument {
     this.layerStates = data.layerStates ?? {};
     this.parameters = data.parameters ?? {};
     this.props = data.props ?? {};
+    this.categories = (Array.isArray(data.categories) ? data.categories : []).filter((c) => c && typeof c.name === 'string' && c.name.trim());
     this.groups = (Array.isArray(data.groups) ? data.groups : []).flatMap((g) => {
       const handles = Array.isArray(g?.handles) ? g.handles.filter((h) => this.entities.has(h)) : [];
       return g?.name && handles.length ? [{ name: String(g.name), ...(g.description ? { description: String(g.description) } : {}), handles, selectable: g.selectable !== false, ...(g.table?.data?.cells ? { table: g.table } : {}) }] : [];

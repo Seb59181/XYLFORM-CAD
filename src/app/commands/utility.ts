@@ -2,6 +2,7 @@
  * Vues et navigation (ZOOM, VUE, STYLEVISUEL…), requêtes (DIST, AIRE, ID, LISTE, PROPMASSE),
  * presse-papiers, réglages de dessin (ACCROBJ, GRILLE, ORTHO…), calques et utilitaires.
  */
+import { placeComponent, placeWater } from '../../core/components';
 import { toLocal } from '../../core/ucs';
 import { ask, type CommandContext, type CommandDefinition, type Vec3 } from '../../core/commands';
 import { placeBiblio, placeHistory, placePrimitive, type Entity, type LayerDef, type NamedView, type NewEntity } from '../../core/document/Document';
@@ -649,7 +650,7 @@ async function paste(ctx: CommandContext, app: AppHost, clip: { entities: Entity
     for (const e of clip.entities) {
       if (e.type === '3DSOLID') {
         const r = moved[solids.indexOf(e)]!;
-        out.push(app.doc.addEntity({ ...strip(e), shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), biblio: placeBiblio(e.biblio, m, fresh) } as NewEntity));
+        out.push(app.doc.addEntity({ ...strip(e), shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), biblio: placeBiblio(e.biblio, m, fresh), comp: placeComponent(e.comp, m, fresh), water: placeWater(e.water, m) } as NewEntity));
       } else out.push(app.doc.addEntity({ ...strip(e), ...transformEntity(e, m) } as NewEntity));
     }
   });

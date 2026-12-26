@@ -429,6 +429,28 @@ gaines et leurs raccords, chemins de câbles, appareils.
 > dimensionnement sont des valeurs usuelles résumées : elles aident à concevoir mais ne remplacent
 > pas les normes, DTU et catalogues des fabricants pour un dossier réel.
 
+### 15.9 Bassins et composants techniques (aquatechnique)
+
+- `BASSIN` crée un bassin (rectangle, rond ou contour dessiné) : paroi et fond en béton, sur le
+  calque BASSIN. `EQUIPBASSIN` (menu **Insertion › Bassin et composants techniques**) pose un
+  équipement générique paramétrique : bonde de fond, skimmer, buse de refoulement, pompe, filtre,
+  stérilisateur UV, diffuseur d'air, pompe à air. Ses cotes (diamètre, DN, débit, puissance…) se
+  changent ensuite avec `MODIFCOMPOSANT` ou le bouton **Modifier…** des Propriétés.
+- Chaque équipement est un **composant** : identifiant unique, catégorie, référence, fabricant, DN,
+  débit, puissance, prix et champs libres (`PROPTECH`, ou directement dans les Propriétés). Tout
+  solide 3D peut devenir un composant. `CATEGORIES` gère vos catégories (couleur, champs proposés).
+- **Points de raccordement** : position, direction et diamètre (`POINTRACCORD` : sur une face, à un
+  point, lister, retirer). Les raccords PVC de la bibliothèque ont déjà les leurs.
+- `RACCORDER` emboîte deux points (DN et sens de l'eau contrôlés), `ASSEMBLERAUTO` raccorde tout un
+  groupe d'un coup, `RELIERTUYAU` tire un tube entre deux points éloignés, `RELATION` note un lien
+  libre (alimente, commande…), `ECLATER` écarte l'assemblage (vue éclatée) puis le rétablit.
+- `EAU` remplit le bassin jusqu'au niveau voulu et donne le **volume** et le **temps de
+  renouvellement** (débit des pompes). Les options Animation, Circulation et Bulles animent la
+  surface, les jets des buses, l'aspiration et les bulles des diffuseurs dans la vue 3D. Les pertes
+  de charge ne sont pas calculées.
+- `LISTECOMPOSANTS` liste les composants, ou les écrit en CSV ou en JSON. L'export IFC garde les
+  propriétés et les raccordements de chaque composant.
+
 ## 16. Scripts et intelligence artificielle
 
 - `SCRIPT` exécute un fichier de commandes (`.xscr`) : une commande par ligne, objets nommés
@@ -485,7 +507,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 
 <!-- INDEX-DEBUT : généré, ne pas modifier à la main -->
 
-341 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
+354 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
 
 ### Fichier
 
@@ -569,18 +591,31 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | Commande | Alias | Rôle |
 |---|---|---|
 | `AJOUTSYMBOLE` | `NOUVEAUSYMBOLE` | Ajoute des objets du dessin à vos symboles (onglet « Mes symboles » de la palette Bibliothèques) |
+| `ASSEMBLERAUTO` | `ASSEMBLAGEAUTO`, `AUTOASSEMBLAGE` | Assemblage automatique : les composants choisis se raccordent entre eux par leurs points libres de même diamètre |
+| `BASSIN` | `CUVE`, `NOUVEAUBASSIN` | Bassin à parois : rectangle, rond ou contour fermé, profondeur et épaisseurs (l’eau se remplit ensuite avec EAU) |
+| `CATEGORIES` | `CATEGORIE`, `CATEGORIESCOMPOSANTS` | Catégories personnalisées des composants : nom, couleur et champs proposés |
 | `CHAMP` | `INSERERCHAMP`, `CHAMPS` | Texte à champ : titre, auteur, indice, date, nom du fichier… mis à jour tout seul (code %<NOM>% aussi utilisable dans tout texte) |
 | `CONTRAINTE3D` | `ASSEMBLAGE`, `COAXIAL`, `CONTRAINDRE3D`, `POSITIONNER` | Contraintes d’assemblage : plaquer deux faces, les aligner, mettre deux axes en coïncidence ou insérer (axe + appui) ; la première pièce désignée se déplace |
 | `DEFATT` | `ATT`, `ATTRIBUT`, `DEFATTRIBUT` | Définition d’attribut : texte variable d’un bloc (n° de pièce, puissance, référence…), demandé à chaque insertion et extrait par EXTRATTRIB |
+| `EAU` | `NIVEAUEAU`, `REMPLIRBASSIN`, `ANIMEREAU` | Eau d’un bassin : remplissage au niveau voulu, volume et temps de renouvellement, animation de la circulation et des bulles |
+| `ECLATER` | `VUEECLATEE`, `ECLATE` | Vue éclatée : écarte les pièces d’un assemblage (Rétablir les remet en place) |
+| `EQUIPBASSIN` | `EQUIPEMENTBASSIN`, `COMPOSANTBASSIN` | Pose un équipement de bassin réglable (bonde, skimmer, buse, pompe, filtre, UV, diffuseur, pompe à air) avec ses points de raccordement |
 | `EXTRATTRIB` | `EATTEXT`, `EXTRACTION`, `DATAEXTRACTION`, `NOMENCLATUREBLOCS` | Extraction des attributs et comptage des blocs : tableau CSV (tableur), une ligne par copie ou par valeurs identiques |
 | `INSERER` | `I`, `INSERERBLOC` | Pose une copie liée d’un bloc : point, échelle, rotation |
 | `INSERERPIECE` |  | Insère la pièce réglée dans la bibliothèque |
 | `LIAISON` | `JNT`, `ASSEMBLER` | Assemblage : liaison pivot ou glissière entre des corps (charnière, couvercle, tiroir…) |
+| `LISTECOMPOSANTS` | `NOMENCLATURECOMPOSANTS`, `EQUIPEMENTS` | Liste des composants techniques (identifiant, catégorie, propriétés, points, raccordements) ; export CSV ou JSON |
 | `LUMIERE` | `LAMPE`, `NOUVELLELUMIERE` | Pose une source de lumière (ampoule, projecteur ou soleil) réglable en couleur et en intensité |
 | `MESCOMPOSANTS` | `MCO`, `BIBLIOBLOCS`, `COMPOSANTS` | Mes composants : vos symboles de la bibliothèque (ajouter un bloc du dessin, insérer, supprimer) |
 | `MODIFATT` | `ATE`, `EATTEDIT`, `MODIFATTRIBUTS` | Modifie les valeurs des attributs d’une copie de bloc (double-clic aussi) |
+| `MODIFCOMPOSANT` | `COTESCOMPOSANT`, `MODIFEQUIPEMENT` | Modifie les cotes d’un équipement du catalogue (reconstruit à la même place, identifiant et propriétés gardés) |
+| `POINTRACCORD` | `PORT`, `RACCORDEMENT`, `POINTRACCORDEMENT` | Ajoute (ou retire) un point de raccordement sur un solide : position, direction, diamètre et nature |
 | `POLY3D` | `P3D`, `POLYLIGNE3D` | Polyligne 3D : segments droits entre des points quelconques de l’espace (tuyauteries, chemins de balayage, trajectoires de caméra) |
+| `PROPTECH` | `FICHETECHNIQUE`, `IDENTIFIANT`, `PROPRIETESTECHNIQUES` | Propriétés techniques d’un composant 3D : identifiant unique, catégorie, référence, fabricant, DN, débit, puissance, prix et champs libres |
+| `RACCORDER` | `RACCORDERPOINTS`, `EMBOITER` | Raccorde deux composants par leurs points de raccordement : le premier vient se placer sur le second (diamètres égaux) |
 | `REFEXT` | `XREF`, `XR`, `ER`, `FONDSDEPLAN` | Ouvre la palette de gestion des fonds de plan |
+| `RELATION` | `RELATIONS`, `LIEN` | Relation entre deux objets (alimente, commande, contenu dans…) ; Lister montre les relations d’un composant |
+| `RELIERTUYAU` | `RELIER`, `TUYAUENTREPOINTS` | Tuyau entre deux points de raccordement (tracé droit ou à angles droits), raccordé aux deux bouts |
 | `SYMBOLES` | `PALETTEOUTILS`, `TOOLPALETTE`, `SYM` | Vos symboles : onglet « Mes symboles » de la palette Bibliothèques (depuis la 1.18.0, une seule bibliothèque) |
 | `TEXTE` | `TX`, `DT`, `DTEXT` | Crée du texte sur une ligne |
 | `TEXTE3D` | `T3D`, `GRAVER`, `EMBOSSER` | Texte en relief : posé sur le plan de travail, gravé dans une face ou embossé sur une face |
