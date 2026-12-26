@@ -640,4 +640,11 @@ export const FAQ: FaqEntry[] = [
     a: 'Tapez le nom ou l’alias d’une commande (par exemple `L` pour `LIGNE`) puis Entrée ; l’autocomplétion propose la suite. Entrée ou Espace répète la dernière commande. Les noms internationaux marchent avec un tiret bas (_LINE), et une apostrophe lance une commande pendant une autre (’ZOOM).',
     cmds: ['AIDE'],
   },
+  {
+    id: 'bassin-composants',
+    title: 'Concevoir un bassin et ses équipements (filtration, pompes, eau)',
+    q: ['bassin', 'piscine', 'aquarium', 'pompe filtre uv', 'skimmer bonde buse', 'raccorder deux composants', 'point de raccordement', 'assemblage automatique', 'vue eclatee', 'volume d eau', 'temps de renouvellement', 'proprietes techniques', 'identifiant unique'],
+    a: '`BASSIN` crée le bassin, `EQUIPBASSIN` pose une bonde, un skimmer, une buse, une pompe, un filtre, un UV ou un diffuseur d’air (menu **Insertion › Bassin et composants techniques**). Chaque équipement a un identifiant unique, des propriétés techniques et libres (`PROPTECH`) et des **points de raccordement** (`POINTRACCORD`). `RACCORDER` ou `ASSEMBLERAUTO` les emboîtent, `RELIERTUYAU` tire un tube, `ECLATER` fait la vue éclatée. `EAU` remplit le bassin et donne le volume et le temps de renouvellement, avec l’animation de l’eau.',
+    cmds: ['EQUIPBASSIN', 'BASSIN', 'EAU', 'ASSEMBLERAUTO'],
+  },
 ];

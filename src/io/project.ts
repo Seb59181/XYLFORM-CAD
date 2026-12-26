@@ -10,6 +10,7 @@ import type { NamedUcs, UcsFrame } from '../core/ucs';
 import type { PlotStyle } from '../core/plotStyles';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Entity, DimStyleDef, DrawingSheet, PageSetup, PrintLayout, Joint, NamedGroup, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
+import type { CategoryDef } from '../core/components';
 import type { Constraint } from '../core/constraints/types';
 import type { AppHost } from '../app/AppHost';
 import type { DisplayMesh, SolidResult } from '../kernel/protocol';
@@ -32,6 +33,8 @@ interface ProjectJson {
   parameters: Record<string, string>;
   /** Propriétés du dessin / valeurs des champs (Xylform CAD ≥ 1.10). */
   props?: Record<string, string>;
+  /** Catégories personnalisées des composants (Xylform CAD ≥ 1.37). */
+  categories?: CategoryDef[];
   /** Groupes nommés (Xylform CAD ≥ 1.10). */
   groups?: NamedGroup[];
   sysvars: Record<string, unknown>;
@@ -107,6 +110,7 @@ export async function saveProject(app: AppHost, doc: AppHost['doc'] = app.doc): 
     layerStates: doc.layerStates,
     parameters: doc.parameters,
     ...(Object.keys(doc.props).length ? { props: doc.props } : {}),
+    ...(doc.categories.length ? { categories: doc.categories } : {}),
     ...(doc.groups.length ? { groups: doc.groups.map((g) => ({ ...g, handles: g.handles.filter((h) => !!doc.get(h)) })).filter((g) => g.handles.length) } : {}),
     sysvars: { ...doc.sysvars },
     ...(doc.joints.length ? { joints: doc.joints } : {}),
@@ -240,6 +244,7 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     layerStates: json.layerStates,
     parameters: json.parameters,
     props: json.props,
+    categories: json.categories,
     groups: json.groups,
     underlays,
     joints: json.joints,

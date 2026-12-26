@@ -3,6 +3,8 @@
  * sélection, les réglages (barre d'état) et l'interface. C'est l'objet reçu par chaque commande
  * dans `ctx.document`. Il ne dépend pas de React : l'interface s'abonne à ses événements.
  */
+import { placeComponent, placeWater } from '../core/components';
+import { waterFx, type WaterFxScene } from './aquatics';
 import { suggestCommands } from './help';
 import { ScriptRunner, type ScriptReport } from './script/ScriptRunner';
 import { CommandCancelled, CommandProcessor, CommandRegistry, ask, type CommandContext, type CommandDefinition, type PromptSpec } from '../core/commands';
@@ -341,6 +343,8 @@ export interface ViewportApi {
    * coordonnées du dessin et couleur RVB (0–1) par sommet ; null efface.
    */
   setAnalysis(layers: { positions: Float32Array; colors: Float32Array }[] | null): void;
+  /** Animation de l'eau (surfaces, bulles, circulation) ; null l'arrête. */
+  setWaterFx?(fx: WaterFxScene | null): void;
 }
 
 export interface MeshExportSettings {
@@ -606,6 +610,24 @@ export class AppHost {
   readonly selection: SelectionSet;
   settings: Settings;
   viewport: ViewportApi | null = null;
+  /** Animation de l'eau en marche (EAU › Animation). */
+  waterFxOn = false;
+  private offWaterFx: (() => void) | null = null;
+
+  /** Met en marche ou arrête l'animation de l'eau ; elle suit les changements du dessin. */
+  setWaterFx(on: boolean): void {
+    this.waterFxOn = on;
+    this.offWaterFx?.();
+    this.offWaterFx = null;
+    if (!on) return void this.viewport?.setWaterFx?.(null);
+    const push = () => this.viewport?.setWaterFx?.(this.waterFxOn ? waterFx(this) : null);
+    push();
+    let t: ReturnType<typeof setTimeout> | null = null;
+    this.offWaterFx = this.on('doc', () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(push, 150);
+    });
+  }
   ui: UiApi = fallbackUi;
 
   /** Historique affiché de la ligne de commande. */
@@ -1501,7 +1523,7 @@ export class AppHost {
     const fresh = opts.copy ? new Map<string, string>() : undefined;
     this.doc.transaction(opts.label, () => {
       for (const e of ents) {
-        const patch = e.type === '3DSOLID' ? { ...solidPatch.get(e.handle)!, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), threadsReal: e.threadsReal, biblio: placeBiblio(e.biblio, m, fresh) } : transformEntity(e, m);
+        const patch = e.type === '3DSOLID' ? { ...solidPatch.get(e.handle)!, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), threadsReal: e.threadsReal, biblio: placeBiblio(e.biblio, m, fresh), comp: placeComponent(e.comp, m, fresh), water: placeWater(e.water, m) } : transformEntity(e, m);
         if (opts.copy) {
           const { handle: _h, ...rest } = e;
           out.push(this.doc.addEntity({ ...rest, ...patch } as NewEntity));
@@ -1537,7 +1559,7 @@ export class AppHost {
           const { handle: _h, ...rest } = e;
           if (e.type === '3DSOLID') {
             const r = results[k]![solids.indexOf(e)]!;
-            out.push(this.doc.addEntity({ ...rest, shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), biblio: placeBiblio(e.biblio, m, fresh) } as NewEntity));
+            out.push(this.doc.addEntity({ ...rest, shapeId: r.shapeId, display: r.display, primitive: placePrimitive(e.primitive, m), history: placeHistory(e.history, m), biblio: placeBiblio(e.biblio, m, fresh), comp: placeComponent(e.comp, m, fresh), water: placeWater(e.water, m) } as NewEntity));
           } else out.push(this.doc.addEntity({ ...rest, ...transformEntity(e, m) } as NewEntity));
           copied.set(e.handle, out[out.length - 1]!);
         }
@@ -1582,7 +1604,7 @@ export class AppHost {
     await this.ensureKernel(ctx);
     const results = await Promise.all(solids.map((s) => this.kernel.solid({ op: 'transform', shapeId: s.shapeId, matrix: m })));
     this.doc.transaction(`Piloter ${j.name}`, () => {
-      solids.forEach((s, i) => this.doc.replaceEntity(s.handle, { shapeId: results[i]!.shapeId, display: results[i]!.display, primitive: placePrimitive(s.primitive, m), history: placeHistory(s.history, m), biblio: placeBiblio(s.biblio, m) }));
+      solids.forEach((s, i) => this.doc.replaceEntity(s.handle, { shapeId: results[i]!.shapeId, display: results[i]!.display, primitive: placePrimitive(s.primitive, m), history: placeHistory(s.history, m), biblio: placeBiblio(s.biblio, m), comp: placeComponent(s.comp, m), water: placeWater(s.water, m) }));
       this.doc.updateJoint(id, { value: v });
       // liaisons portées par les pièces déplacées (charnière sur un volet…)
       this.moveJointsWith(new Set(j.parts), m, id);

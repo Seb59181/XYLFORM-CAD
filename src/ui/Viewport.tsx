@@ -201,7 +201,17 @@ export function Viewport() {
         }
         vp.requestRender();
       },
+      setWaterFx: (fx) => {
+        if (!fx) return void waterFx?.set(null);
+        void import('../render/WaterFx').then(({ WaterFx }) => {
+          waterFx ??= new WaterFx(vp);
+          waterFx.set(fx);
+        });
+      },
     };
+    let waterFx: import('../render/WaterFx').WaterFx | null = null;
+    // animation de l'eau déjà en marche (changement d'onglet, vue recréée)
+    if (app.waterFxOn) setTimeout(() => app.setWaterFx(true), 0);
     setTimeout(() => app.syncSection(true), 0);
     let analysis: THREE.Group | null = null;
     let section: { origin: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number } } | null = null;
@@ -222,6 +232,7 @@ export function Viewport() {
     // zoom initial confortable sur une zone de travail de 200 mm
     vp.frameBox(new THREE.Box3(new THREE.Vector3(-20, -20, 0), new THREE.Vector3(180, 120, 0)), 1);
     return () => {
+      waterFx?.dispose();
       offSettings();
       live?.dispose();
       offLiveDoc?.();

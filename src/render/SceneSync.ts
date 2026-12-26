@@ -332,6 +332,16 @@ export class SceneSync {
 
   private solidMat(color: string, surface: boolean, material?: string, texture?: TextureDef, mapping?: TextureMapping): THREE.Material {
     const style = this.app.settings.visualStyle;
+    if (material === 'eau' && style !== 'technical' && !isRenderStyle(style)) {
+      // eau d'un bassin : translucide dans tous les styles (on voit les équipements immergés)
+      const key = `eau|${color}|${style}`;
+      let w = this.meshMats.get(key);
+      if (!w) {
+        w = new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness: 0.05, clearcoat: 1, transparent: true, opacity: style === 'xray' ? 0.2 : 0.38, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+        this.meshMats.set(key, w);
+      }
+      return w;
+    }
     const rich = style === 'realistic' || isRenderStyle(style);
     const own = materialById(material);
     const lib = rich ? (own ?? (texture ? DEFAULT_TEXTURED : undefined)) : undefined;

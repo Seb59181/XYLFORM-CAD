@@ -214,6 +214,31 @@ INSERERSYMBOLE "Bloc essai" 2000,0 3000,0 ""
 Les changements des bibliothèques (ajout, import) restent sur l'ordinateur : `xylform_annuler`
 n'annule que le dessin.
 
+### Bassins et composants techniques (Xylform CAD ≥ 1.37)
+
+Un composant est un solide avec un identifiant unique (`XC-…`), des propriétés techniques
+(référence, fabricant, DN, débit, puissance, prix, catégorie, champs libres) et des points de
+raccordement (position, direction sortante, DN, nature : `eau`, `entree`, `sortie`, `air`…). Deux
+points se raccordent s'ils ont le même DN et des natures accordées (sortie → entrée). Les
+équipements de bassin et les raccords PVC de PIECES en ont déjà ; `POINTRACCORD` en ajoute à
+n'importe quel solide.
+
+| Commande | Réponses | Exemple |
+|---|---|---|
+| `EQUIPBASSIN` | équipement (`Bonde`, `Skimmer`, `Buse`, `Pompe`, `Filtre`, `UV`, `Diffuseur`, `PompeAir`), cotes `clé=valeur` (pompe : `Q` débit m³/h, `W` puissance, `dna` / `dnr` DN aspiration / refoulement), point d'insertion, rotation autour de Z | `pompe = EQUIPBASSIN Pompe Q=12 W=550 0,0,0 0` |
+| `MODIFCOMPOSANT` | équipement, nouvelles cotes `clé=valeur` (reconstruit à la même place) | `MODIFCOMPOSANT $pompe Q=15` |
+| `POINTRACCORD` | face (`$nom:droite`…) ou `Point` puis solide, position et direction `+X`…`-Z` ; DN ; nature `Eau`, `Entree`, `Sortie`, `Air`, `Electrique` ; nom du point | `POINTRACCORD Point $bloc 5100,50,50 +X 40 Sortie refoulement` |
+| `RACCORDER` | composant à déplacer, son point, composant fixe, son point, rotation autour de l'axe | `RACCORDER $filtre entree $pompe refoulement 0` |
+| `ASSEMBLERAUTO` | composants, composant de base (fixe) ; les autres se raccordent par leurs points libres de même DN | `ASSEMBLERAUTO $pompe,$filtre,$uv $pompe` |
+| `RELIERTUYAU` | premier composant, son point, second composant, son point (tube PVC à angles droits) | `RELIERTUYAU $uv sortie $buse entree` |
+| `PROPTECH` | composants, puis `reference=` `fabricant=` `dn=` `debit=` `puissance=` `prix=` `categorie=` `champs="Nom=valeur ; Nom2=valeur"` | `PROPTECH $pompe reference=P-12 fabricant=Générique prix=420 categorie=Pompage` |
+| `CATEGORIES` | `Nouvelle` nom couleur champs (séparés par `;`), `Supprimer` nom, `Lister` | `CATEGORIES Nouvelle Filtration #2a9d8f "Média ; Volume"` |
+| `RELATION` | `Ajouter` / `Retirer` : objet de départ, objet d'arrivée, type ; `Lister` : composant | `RELATION Ajouter $pompe $filtre alimente` |
+| `ECLATER` | `Eclater` : pièces, écartement, `Radial` / `Vertical` ; `Retablir` | `ECLATER Eclater $pompe,$filtre,$uv 0.6 Radial` · `ECLATER Retablir` |
+| `BASSIN` | `Rectangle` coin (haut des parois), longueur, largeur ; `Rond` centre, Ø ; `Contour` polyligne fermée ; puis profondeur, épaisseur des parois, du fond | `bassin = BASSIN Rectangle 0,-6000,0 4000 2500 1200 200 200` |
+| `EAU` | `Remplir` bassin, niveau z ; `Bilan` (volume, temps de renouvellement) ; `Animation` `Marche`/`Arret` ; `Circulation`, `Bulles` | `EAU Remplir $bassin -200` · `EAU Bilan` |
+| `LISTECOMPOSANTS` | `Lister`, `Csv` ou `Json` (fichier) | `LISTECOMPOSANTS Lister` |
+
 ## 5. Exemple complet
 
 ```

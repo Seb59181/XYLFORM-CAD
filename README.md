@@ -288,6 +288,17 @@ Les valeurs climatiques, les règles électriques, les puissances des radiateurs
 dimensionnement sont des valeurs usuelles résumées : elles ne remplacent pas les textes des normes,
 les DTU et les catalogues des fabricants pour un dossier réel.
 
+### Bassins et composants techniques (1.37)
+
+- `BASSIN` crée le bassin ; `EQUIPBASSIN` (menu **Insertion › Bassin et composants techniques**) pose
+  des équipements génériques paramétriques : bonde, skimmer, buse, pompe, filtre, UV, diffuseur
+  d'air, pompe à air.
+- Chaque composant a un identifiant unique, une catégorie, des propriétés techniques (référence,
+  fabricant, DN, débit, puissance, prix) et libres (`PROPTECH`), des points de raccordement
+  (`POINTRACCORD`) et des relations (`RELATION`).
+- `RACCORDER`, `ASSEMBLERAUTO` et `RELIERTUYAU` assemblent ; `ECLATER` fait la vue éclatée ; `EAU`
+  remplit le bassin, calcule volume et temps de renouvellement et anime l'eau, les jets et les bulles.
+
 ### Blocs dynamiques (1.25)
 
 `BLOCDYN` (onglet **Insertion › Blocs › Bloc dynamique**) pose des symboles paramétrés : porte,

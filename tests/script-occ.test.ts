@@ -98,6 +98,25 @@ capot = BOITE 600,0,0 640,30,5
 COULEUR $capot #2a9d8f
 NOMOBJET $capot "Capot avant"
 CLASSEIFC $plaque Dalle
+pompe = EQUIPBASSIN Pompe Q=12 W=550 0,0,0 0
+MODIFCOMPOSANT $pompe Q=15
+filtre = EQUIPBASSIN Filtre 2000,0,0 0
+uv = EQUIPBASSIN UV 0,3000,0 0
+buse = EQUIPBASSIN Buse 3000,3000,0 0
+bloc = BOITE 5000,0,0 5100,100,100
+POINTRACCORD Point $bloc 5100,50,50 +X 40 Sortie refoulement
+RACCORDER $filtre entree $pompe refoulement 0
+ASSEMBLERAUTO $pompe,$filtre,$uv $pompe
+RELIERTUYAU $uv sortie $buse entree
+PROPTECH $pompe reference=P-12 fabricant=Générique prix=420 categorie=Pompage
+CATEGORIES Nouvelle Filtration #2a9d8f "Média ; Volume"
+RELATION Ajouter $pompe $filtre alimente
+ECLATER Eclater $pompe,$filtre,$uv 0.6 Radial
+ECLATER Retablir
+bassin = BASSIN Rectangle 0,-6000,0 4000 2500 1200 200 200
+EAU Remplir $bassin -200
+EAU Bilan
+LISTECOMPOSANTS Lister
 VUE ISOSE
 VUE Dessus
 ZOOM E

@@ -5,6 +5,33 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.37.0 — 25 décembre 2026
+
+Xylform CAD 1.37.0 : conception de bassins et de leurs équipements techniques, avec assemblage
+automatique, points de raccordement, propriétés techniques et animation de l'eau.
+
+- **Équipements de bassin paramétriques** (`EQUIPBASSIN`, menu **Insertion › Bassin et composants
+  techniques**) : bonde de fond, skimmer, buse de refoulement, pompe, filtre, stérilisateur UV,
+  diffuseur d'air et pompe à air, avec leurs cotes, DN, débit et puissance réglables
+  (`MODIFCOMPOSANT` ou bouton **Modifier…** des Propriétés). `BASSIN` crée le bassin (rectangle,
+  rond ou contour).
+- **Identifiant unique et propriétés techniques** sur tout solide 3D : référence, fabricant, DN,
+  débit, puissance, prix et champs libres (`PROPTECH`, ou directement dans les Propriétés),
+  **catégories personnalisées** (`CATEGORIES`) et **relations** entre objets (`RELATION`). Tout est
+  enregistré dans le `.xcad`, listé par `LISTECOMPOSANTS` (CSV, JSON) et écrit à l'export IFC.
+- **Points de raccordement** (position, direction, diamètre, nature : eau, entrée, sortie, air…) :
+  `POINTRACCORD` ; les raccords PVC d'évacuation de la bibliothèque ont maintenant les leurs.
+- **Assemblage automatique** : `RACCORDER` emboîte deux points (DN et sens de l'eau contrôlés),
+  `ASSEMBLERAUTO` raccorde un groupe entier, `RELIERTUYAU` tire un tube entre deux points.
+  **Vues éclatées** : `ECLATER` (radiale ou verticale), puis rétablir.
+- **Eau** : `EAU` remplit le bassin jusqu'au niveau voulu, donne le volume et le temps de
+  renouvellement selon le débit des pompes, et anime la surface, la circulation (jets, aspiration)
+  et les bulles dans la vue 3D. Les pertes de charge ne sont pas calculées.
+- Scripts et connexion IA : les commandes de bassin et de composants sont dans la consigne des
+  scripts.
+
+---
+
 ## 1.36.0 — 24 décembre 2026
 
 Xylform CAD 1.36.0 : les pièces d'un plan reçu se reconnaissent mieux, pour une implantation

@@ -19,6 +19,8 @@ import { dynFields, setDynParams } from '../../app/commands/dynblocks';
 import { dynFamily, dynSummary } from '../../core/dynblocks';
 import { OPENING_LABELS } from '../../core/mep/building';
 import { MATERIALS } from '../../core/materials';
+import { portKindLabel, TECH_FIELDS, usedPorts, worldPorts, type ComponentInfo } from '../../core/components';
+import { relationsOf, setComponent } from '../../app/aquatics';
 import { ANNOT_SCALES, scaleChoice } from '../../app/commands/dimensions';
 
 const DEG = Math.PI / 180;
@@ -76,6 +78,88 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       </div>
       {open && children}
     </div>
+  );
+}
+
+/** Composant technique : identifiant, catégorie, propriétés, champs libres, points, relations. */
+function ComponentRows({ app, e }: { app: AppHost; e: Extract<Entity, { type: '3DSOLID' }> }) {
+  const c = e.comp;
+  const patch = (p: Partial<ComponentInfo>) => setComponent(app, e.handle, p);
+  if (!c)
+    return (
+      <Row label="Composant technique">
+        <button className="pp-mini" title="Donne un identifiant unique et des propriétés techniques à ce solide (PROPTECH)" onClick={() => patch({})}>
+          Faire un composant
+        </button>
+      </Row>
+    );
+  const numText = (v: number | undefined) => (v === undefined ? '' : String(v));
+  const parseNum = (t: string) => {
+    const n = Number(t.trim().replace(',', '.'));
+    return t.trim() && Number.isFinite(n) ? n : undefined;
+  };
+  const used = usedPorts(c);
+  const rels = relationsOf(app, e);
+  return (
+    <>
+      <Row label="Identifiant">
+        <span className="pp-ro" title="Identifiant unique, conservé à l’enregistrement, aux déplacements et à l’export IFC">
+          {c.id}
+        </span>
+      </Row>
+      <Row label="Catégorie">
+        <input className="pp-input" list={`cats-${e.handle}`} defaultValue={c.category ?? ''} key={`cat-${c.category ?? ''}`} onBlur={(ev) => ev.target.value !== (c.category ?? '') && patch({ category: ev.target.value.trim() || undefined })} onKeyDown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()} />
+        <datalist id={`cats-${e.handle}`}>
+          {app.doc.categories.map((x) => (
+            <option key={x.name} value={x.name} />
+          ))}
+        </datalist>
+      </Row>
+      {TECH_FIELDS.map((f) => (
+        <Row key={f.key} label={`${f.label}${f.unit ? ` (${f.unit})` : ''}`}>
+          <TextInput value={f.numeric ? numText(c[f.key] as number | undefined) : String(c[f.key] ?? '')} onCommit={(t) => patch({ [f.key]: f.numeric ? parseNum(t) : t.trim() || undefined } as Partial<ComponentInfo>)} />
+        </Row>
+      ))}
+      {Object.entries(c.fields ?? {}).map(([k, v]) => (
+        <Row key={`f-${k}`} label={k}>
+          <TextInput value={v} onCommit={(t) => patch({ fields: { ...c.fields, [k]: t } })} />
+          <button className="pp-mini" title="Retirer ce champ" onClick={() => patch({ fields: Object.fromEntries(Object.entries(c.fields ?? {}).filter(([x]) => x !== k)) })}>
+            ✕
+          </button>
+        </Row>
+      ))}
+      <Row label="Nouveau champ">
+        <TextInput
+          value=""
+          onCommit={(t) => {
+            const m = /^([^=]+)=(.*)$/.exec(t);
+            const [k, v] = m ? [m[1]!.trim(), m[2]!.trim()] : [t.trim(), ''];
+            if (k) patch({ fields: { ...(c.fields ?? {}), [k]: v } });
+          }}
+        />
+      </Row>
+      {!!c.ports?.length && (
+        <Row label="Raccordements">
+          <span className="pp-ro" title={worldPorts(c).map((p) => `${p.id}${p.name ? ` « ${p.name} »` : ''} : DN ${p.dn}, ${portKindLabel(p.kind)}${used.has(p.id) ? ', raccordé' : ''}`).join('\n')}>
+            {c.ports.map((p) => `${p.id} DN${p.dn}${used.has(p.id) ? ' ✓' : ''}`).join(', ')}
+          </span>
+        </Row>
+      )}
+      {!!rels.length && (
+        <Row label="Relations">
+          <span className="pp-ro" title={rels.map((r) => `${r.type} ${r.direction === 'vers' ? '→' : '←'} ${r.other?.name ?? r.otherId}`).join('\n')}>
+            {rels.length} ({[...new Set(rels.map((r) => r.type))].join(', ')})
+          </span>
+        </Row>
+      )}
+      {c.part && (
+        <Row label="Cotes">
+          <button className="pp-mini" title="Modifier les cotes de l’équipement (MODIFCOMPOSANT)" onClick={() => app.run('MODIFCOMPOSANT')}>
+            Modifier…
+          </button>
+        </Row>
+      )}
+    </>
   );
 }
 
@@ -475,6 +559,7 @@ function Geometry({ app, e }: { app: AppHost; e: Entity }) {
               ))}
             </select>
           </Row>
+          <ComponentRows app={app} e={e} />
           {e.primitive && !e.history && <PrimitiveRows app={app} e={e} op={e.primitive.op} />}
           {d.solidCount > 0 && (
             <Row label="Volume">
