@@ -5,6 +5,18 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.37.1 — 29 décembre 2026
+
+Xylform CAD 1.37.1 : les plans chargés de symboles redeviennent fluides au zoom et au déplacement.
+
+- **Symboles posés (fonds de plan de blocs) dessinés par lots** : leurs traits et leurs hachures
+  pleines sont regroupés par couleur pour tout le dessin, au lieu d'un objet par hachure et par
+  symbole. Sur un plan d'implantation électrique de 748 symboles (17 700 petites hachures), on passe
+  de 18 500 objets tracés à une soixantaine, et d'environ 400 ms à 2 ms par image. L'affichage est
+  inchangé ; les hachures en dégradé restent tracées une par une.
+
+---
+
 ## 1.37.0 — 25 décembre 2026
 
 Xylform CAD 1.37.0 : conception de bassins et de leurs équipements techniques, avec assemblage
