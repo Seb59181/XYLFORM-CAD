@@ -83,11 +83,15 @@ interface Rec {
   fillBatch: string | null;
   /** Les triangles de `fills` sont ceux d'une hachure pleine (lot de remplissages translucides). */
   hatch?: boolean;
+  /** Fond de plan vectoriel : traits et hachures pleines par couleur (relatifs à l'origine), rangés dans des lots communs. */
+  ulParts?: Map<string, { segs?: Float32Array; tris?: Float32Array }>;
+  ulBatches?: string[];
 }
 
 interface Batch {
   key: string;
-  kind: 'line' | 'glyph' | 'fill' | 'hatch';
+  /** `ulline` / `ulhatch` : traits et hachures pleines de tous les fonds de plan, par couleur. */
+  kind: 'line' | 'glyph' | 'fill' | 'hatch' | 'ulline' | 'ulhatch';
   color: string;
   width: number;
   /** Niveau d'ordre de tracé des traits du lot. */
@@ -721,6 +725,9 @@ export class SceneSync {
 
   /** Lots : traits au rang du niveau, textes (et flèches de cote) devant les traits du niveau. */
   private batchOrder(b: Batch): number {
+    // fonds de plan : derrière tout le dessin, comme leurs anciens objets (hachures sous les traits)
+    if (b.kind === 'ulhatch') return -0.92;
+    if (b.kind === 'ulline') return -0.9;
     const base = this.levelSlot(b.level);
     // hachures pleines : derrière les traits du niveau (comme typeRank)
     if (b.kind === 'hatch') return base - 0.4 * this.levelWidth;
@@ -956,7 +963,7 @@ export class SceneSync {
       const b = this.pointBatches.get(r.pointBatch);
       if (b) b.handles.delete(h), (b.dirty = true);
     }
-    for (const k of [r.glyphBatch, r.fillBatch]) {
+    for (const k of [r.glyphBatch, r.fillBatch, ...(r.ulBatches ?? [])]) {
       const b = k ? this.batches.get(k) : undefined;
       if (b) b.handles.delete(h), (b.dirty = true);
     }
@@ -1038,7 +1045,8 @@ export class SceneSync {
         (b.obj as THREE.Mesh).geometry.dispose();
         b.obj = null;
       }
-      const pick = (r: Rec | undefined) => (b.kind === 'line' ? r?.segs : b.kind === 'glyph' ? r?.glyphs : r?.fills);
+      const pick = (r: Rec | undefined) =>
+        b.kind === 'line' ? r?.segs : b.kind === 'glyph' ? r?.glyphs : b.kind === 'ulline' ? r?.ulParts?.get(b.color)?.segs : b.kind === 'ulhatch' ? r?.ulParts?.get(b.color)?.tris : r?.fills;
       let n = 0;
       for (const h of b.handles) n += pick(this.recs.get(h))?.length ?? 0;
       if (!n) continue;
@@ -1053,17 +1061,17 @@ export class SceneSync {
         const m = new THREE.Mesh(glyphGeometry(arr, this.atlas), this.glyphMat());
         m.raycast = () => undefined;
         obj = m;
-      } else if (b.kind === 'fill' || b.kind === 'hatch') {
+      } else if (b.kind === 'fill' || b.kind === 'hatch' || b.kind === 'ulhatch') {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-        const m = new THREE.Mesh(g, b.kind === 'hatch' ? this.hatchMat(b.color, b.level > 0) : this.fillMat(b.color));
+        const m = new THREE.Mesh(g, b.kind === 'fill' ? this.fillMat(b.color) : this.hatchMat(b.color, b.kind === 'hatch' && b.level > 0));
         m.raycast = () => undefined;
         obj = m;
       } else {
         const geo = new LineSegmentsGeometry();
         geo.setPositions(arr);
         const guide = b.key.startsWith('guide|');
-        obj = new LineSegments2(geo, this.lineMat(b.color, b.width, guide ? { opacity: 0.75 } : {}));
+        obj = new LineSegments2(geo, this.lineMat(b.color, b.width, guide ? { opacity: 0.75 } : b.kind === 'ulline' ? { underlay: true } : {}));
         if (guide) obj.userData.noBounds = true;
       }
       obj.name = `Lot ${b.key}`;
@@ -1321,6 +1329,7 @@ export class SceneSync {
       if (!a) byColor.set(c, (a = []));
       return a;
     };
+    const fillsBy = new Map<string, number[]>();
     ents.forEach((x, i) => {
       const color = shade(x.color ?? '#ffffff');
       switch (x.type) {
@@ -1335,7 +1344,14 @@ export class SceneSync {
           return;
         }
         case 'HATCH':
-          if (x.pattern === 'SOLID' || x.pattern === 'GRADIENT') {
+          if (x.pattern === 'SOLID') {
+            const t = this.hatchTriangles(x);
+            if (t.length) {
+              let a = fillsBy.get(color);
+              if (!a) fillsBy.set(color, (a = []));
+              for (const v of t) a.push(v);
+            }
+          } else if (x.pattern === 'GRADIENT') {
             const hm = this.hatchMesh(x, color);
             hm.userData.ownMaterial = true;
             hm.renderOrder = -0.92;
@@ -1346,12 +1362,21 @@ export class SceneSync {
           segmentsOf(polys[i]!, segsFor(color));
       }
     });
-    for (const [color, arr] of byColor) {
-      const geo = new LineSegmentsGeometry();
-      geo.setPositions(arr);
-      const obj = new LineSegments2(geo, this.lineMat(color, 1, { underlay: true }));
-      obj.renderOrder = -0.9;
-      g.add(obj);
+    // traits et hachures pleines : lots communs à tous les fonds de plan (un tracé par couleur,
+    // au lieu d'un objet par hachure et par symbole posé)
+    const parts = new Map<string, { segs?: Float32Array; tris?: Float32Array }>();
+    const part = (c: string) => {
+      let p = parts.get(c);
+      if (!p) parts.set(c, (p = {}));
+      return p;
+    };
+    for (const [color, arr] of byColor) if (arr.length) part(color).segs = this.relative(arr);
+    for (const [color, arr] of fillsBy) part(color).tris = this.relative(arr);
+    rec.ulParts = parts;
+    rec.ulBatches = [];
+    for (const [color, p] of parts) {
+      if (p.segs) rec.ulBatches.push(this.addTo(this.batches, `ul|line|${color}`, color, 1, e.handle, 0, 'ulline'));
+      if (p.tris) rec.ulBatches.push(this.addTo(this.batches, `ul|hatch|${color}`, color, 0, e.handle, 0, 'ulhatch'));
     }
     return g;
   }
