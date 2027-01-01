@@ -31,6 +31,53 @@ vous êtes arrêté.
 - **Plusieurs dessins** : un onglet par dessin sous le ruban, Ctrl+Tab pour passer de l'un à
   l'autre, `FERMER`, `FERMERTOUT`. Copier / coller fonctionne d'un dessin à l'autre.
 
+### 1.1 Projets partagés : plusieurs plans, plusieurs personnes
+
+Un **projet** regroupe tous les plans d'une affaire dans un dossier, par exemple sur un disque
+réseau ou un NAS. Plusieurs personnes ouvrent le même projet en même temps ; chacune ne modifie que
+les plans qu'elle a ouverts.
+
+- **Barre Projet** à gauche de la vue : l'arborescence du projet. Le bouton ‹ la masque (une
+  languette « Projet » reste pour la rouvrir), `PROJET` aussi ; son bord droit règle sa largeur.
+  Menu **Fichier › Projet partagé**, ou bouton ⋯ en haut de la barre.
+- **Créer** : `PROJETNOUVEAU` demande le nom, l'arborescence de départ (Plans Archi avec fdp 1 et
+  fdp 2, Plan Elec avec Elec1 et Elec2, Plan CVC avec CVC1 et CVC2 ; ou celle du projet ouvert ; ou
+  vide) puis le dossier. **Ouvrir** : `PROJETOUVRIR` (dossier qui contient `projet.json`), ou un
+  projet récent dans la barre.
+- **Ranger** : clic droit sur un dossier › Nouveau plan, Nouveau sous-dossier, Importer des plans
+  (DWG, DXF, PDF, .xcad) ; sur un plan › Ouvrir, Ouvrir en lecture seule, Dupliquer, Renommer,
+  Supprimer (les plans vont dans la corbeille du projet). Glissez un plan ou un dossier pour le
+  ranger ; déposez des fichiers DWG ou PDF de l'Explorateur sur un dossier pour en faire des plans.
+- **Ouvrir un plan** : double-clic. Il s'ouvre dans un onglet (✎ devant son nom) et se
+  **verrouille** : les autres voient 🔒 avec votre nom, votre poste et l'heure. `ENREG` (Ctrl+S)
+  l'enregistre dans le projet. Fermer l'onglet le libère.
+- **Plan déjà ouvert par quelqu'un** : il s'ouvre en **lecture seule** (🔒 sur l'onglet, bandeau
+  jaune au-dessus de la vue). Regarder, mesurer, imprimer, copier vers un autre dessin : oui ;
+  modifier : non. **Recharger** apparaît quand son propriétaire enregistre une nouvelle version,
+  **Passer en modification** quand il ferme le plan, **Enregistrer une copie** garde votre version
+  comme nouveau plan à côté.
+- **Poste planté ou réseau coupé** : un verrou sans nouvelles depuis 5 minutes peut être forcé à
+  l'ouverture, après confirmation. Le travail de l'autre poste n'est jamais écrit par-dessus : il
+  pourra seulement l'enregistrer en copie.
+- **Qui fait quoi** : le bas de la barre liste les personnes qui ont le projet ouvert ;
+  `PROJETINFO` écrit l'arborescence avec les verrous.
+- **Sauvegarde en un seul fichier** : `PROJETSAUVER` écrit tout le projet (arborescence et plans)
+  dans un fichier **.xprojet**, même pendant que d'autres travaillent (dernière version enregistrée
+  de chaque plan). `PROJETRESTAURER` le rouvre dans un nouveau dossier. Chaque jour, la première
+  ouverture fait une sauvegarde automatique dans le dossier `sauvegardes` du projet (les 10
+  dernières sont gardées).
+- **Travailler hors du bureau** : `PROJETSORTIR` passe tous les plans en lecture seule pour les
+  autres et enregistre une sauvegarde à emporter ; au retour, `PROJETRENTRER` avec la sauvegarde
+  modifiée remplace les plans du bureau (les anciens vont dans la corbeille).
+- **Fond de plan lié** : dans un plan élec ou CVC, `PROJETFDP` (ou clic droit sur fdp 1 ›
+  Attacher comme fond de plan lié) affiche un autre plan du projet en fond de plan. Quand il change,
+  Xylform le signale et `PROJETMAJFDP` le met à jour.
+- **Options** (`PROJETOPTIONS`) : nom affiché aux autres (nom de session Windows par défaut),
+  rechargement automatique des plans en lecture seule, nombre de sauvegardes automatiques.
+- À éviter : les dossiers synchronisés avec un stockage en ligne ; les verrous n'y arrivent pas à
+  temps sur les autres postes. Préférez un partage réseau ou un NAS. Dans la version navigateur, le projet reste dans le navigateur, pour une
+  seule personne : pensez à le sauvegarder.
+
 ## 2. L'écran
 
 | Zone | Rôle |
@@ -507,7 +554,7 @@ gaines et leurs raccords, chemins de câbles, appareils.
 
 <!-- INDEX-DEBUT : généré, ne pas modifier à la main -->
 
-354 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
+367 commandes, rangées par menu. Les commandes marquées ◆ appartiennent au module métier (Outils › Options › Module métier).
 
 ### Fichier
 
@@ -545,6 +592,19 @@ gaines et leurs raccords, chemins de câbles, appareils.
 | `NOUVEAU` | `NV`, `QNEW` | Nouveau dessin dans un nouvel onglet, à partir du gabarit par défaut (Ctrl+N ; GABARITS pour en choisir un autre) |
 | `OUVRIR` | `OU` | Ouvre un dessin .xcad (ou .sebcad), DXF, DWG, STEP, IGES, STL, 3MF, OBJ ou IFC dans un nouvel onglet (Ctrl+O) |
 | `PAQUET` | `PAQUETTRANSMISSION`, `TRANSMETTRE` | Paquet de transmission : un ZIP avec le dessin, une copie DXF, le PDF des présentations, les images des fonds de plan et un rapport |
+| `PROJET` | `PROJECT`, `BARREPROJET` | Affiche ou masque la barre Projet à gauche (arborescence du projet partagé) |
+| `PROJETFDP` | `PRFDP`, `PROJETLIER` | Attache un autre plan du projet comme fond de plan lié (mis à jour quand ce plan change) |
+| `PROJETFERMER` | `PRFERMER` | Ferme le projet partagé et ses plans ouverts (les verrous sont rendus) |
+| `PROJETINFO` | `PRINFO` | Arborescence du projet, plans verrouillés et personnes connectées |
+| `PROJETMAJFDP` | `PRMAJFDP` | Met à jour les fonds de plan liés à des plans du projet qui ont changé |
+| `PROJETNOUVEAU` | `PRNOUVEAU` | Crée un projet partagé dans un dossier (réseau ou NAS) : Plans Archi, Plan Elec, Plan CVC… |
+| `PROJETOPTIONS` | `PROPTIONS` | Options des projets partagés : nom affiché sur les verrous, rechargement des plans en lecture seule, sauvegardes automatiques |
+| `PROJETOUVRIR` | `PROUVRIR` | Ouvre un projet partagé (dossier qui contient projet.json) ; plusieurs personnes peuvent l’ouvrir en même temps |
+| `PROJETPLAN` | `PRPLAN` | Ouvre un plan du projet par son chemin (ex. Plan Elec/Elec1) : verrouillé pour vous, ou en lecture seule s’il est pris |
+| `PROJETRENTRER` | `PRRENTRER` | Rentre le projet sorti : les plans de la sauvegarde rapportée remplacent ceux du bureau (anciens dans la corbeille) |
+| `PROJETRESTAURER` | `PRRESTAURER` | Restaure une sauvegarde de projet (.xprojet) dans un nouveau dossier et l’ouvre |
+| `PROJETSAUVER` | `PRSAUVER`, `PROJETSAUVEGARDER` | Sauvegarde tout le projet (arborescence et plans) dans un seul fichier .xprojet |
+| `PROJETSORTIR` | `PRSORTIR` | Sort le projet pour travailler hors du bureau : sauvegarde à emporter, plans en lecture seule pour les autres jusqu’au retour |
 | `PROPSDESSIN` | `PROPRIETESDESSIN`, `PROPDESSIN`, `INFOSDESSIN` | Propriétés du dessin (titre, projet, client, auteur, indice…) : valeurs des champs du cartouche et des textes |
 | `PURGER` | `PU` | Supprime les calques vides |
 | `RECUPDESSIN` | `RECUPERER`, `RECOVER` | Récupère les copies de secours (sauvegarde automatique), chacune dans un onglet |

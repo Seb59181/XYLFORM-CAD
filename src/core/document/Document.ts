@@ -481,7 +481,7 @@ export interface Bounds {
 }
 
 /** « block » : bloc / composant du dessin (BLOC), copies liées par INSERER. */
-export type UnderlayKind = 'dwg' | 'dxf' | 'pdf' | 'image' | 'block';
+export type UnderlayKind = 'dwg' | 'dxf' | 'pdf' | 'image' | 'block' | 'plan';
 
 /**
  * Définition d'un fond de plan : contenu d'un DWG/DXF (entités dans leurs propres coordonnées,
@@ -517,6 +517,11 @@ export interface UnderlayDef {
   loadedAt: number;
   /** Bloc dynamique : définition générée pour une famille (voir core/dynblocks), masquée des listes de blocs. */
   dyn?: string;
+  /**
+   * Fond de plan lié à un autre plan du même projet partagé (kind `plan`) : identifiant du plan et
+   * date de sa version chargée ; PROJETMAJFDP recharge les liens plus anciens que le plan.
+   */
+  projectPlan?: { id: string; mtime: number };
 }
 
 export type EntityType = Entity['type'];
@@ -636,6 +641,12 @@ export class DrawingDocument {
   version = 0;
   /** Le document a des modifications non enregistrées. */
   dirty = false;
+  /**
+   * Plan en lecture seule (plan d'un projet partagé ouvert par quelqu'un d'autre) : texte de la
+   * raison ; toute modification est refusée avec ce message. Afficher, zoomer, masquer un calque
+   * restent possibles.
+   */
+  readOnly: string | null = null;
   fileName = 'Dessin1.xcad';
 
   constraints: Constraint[] = [];
@@ -726,7 +737,7 @@ export class DrawingDocument {
 
   private emit(): void {
     this.version++;
-    this.dirty = true;
+    if (!this.readOnly) this.dirty = true;
     const change = this.pendingChange;
     this.pendingChange = { touched: new Set(), removed: new Set() };
     for (const fn of this.listeners) fn(change);
@@ -758,6 +769,7 @@ export class DrawingDocument {
   }
 
   private touch(label: string): void {
+    if (this.readOnly) throw new ReadOnlyError(this.readOnly);
     if (this.openTx) return;
     if (this.group) {
       if (!this.group.pushed) this.pushUndo(this.group.label), (this.group.pushed = true);
@@ -1506,6 +1518,13 @@ export class DrawingDocument {
   /** Notification après une modification externe (ex. variable système). */
   changed(): void {
     this.emit();
+  }
+}
+
+/** Modification refusée : le dessin est en lecture seule. */
+export class ReadOnlyError extends Error {
+  constructor(reason: string) {
+    super(`Plan en lecture seule (${reason}) : modification impossible.`);
   }
 }
 

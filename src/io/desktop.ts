@@ -55,6 +55,13 @@ export interface DesktopApi {
   onCloseRequest?(cb: () => Promise<boolean>): void;
   /** Fichiers ouverts par double-clic dans l'Explorateur (au démarrage ou application déjà lancée). */
   onOpenFile(cb: (file: DesktopFile) => void): void;
+  /**
+   * Fichiers d'un projet partagé (verrous exclusifs, écriture sûre, nom de session) ; absent des
+   * versions < 1.38.0. Opérations : read, write, createExclusive, remove, rename, mkdir, stat, list, identity.
+   */
+  projectFs?(op: string, ...args: unknown[]): Promise<unknown>;
+  /** Choix d'un dossier (projet) ; null si annulé. Absent des versions < 1.38.0. */
+  pickFolder?(opts: { title: string }): Promise<string | null>;
 }
 
 export const desktop: DesktopApi | null = (globalThis as { sebcadDesktop?: DesktopApi }).sebcadDesktop ?? null;

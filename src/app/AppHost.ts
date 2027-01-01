@@ -28,9 +28,11 @@ import type { StandardView, Workspace } from '../render/CadViewport';
 import type { SaveHandle } from '../io/fileAccess';
 import type { Autosaver } from '../io/autosave';
 import { MEP_MODULE } from '../core/mep/types';
+import type { LockInfo } from '../core/project/locks';
+import type { ProjectSession } from './project/session';
 
 export type VisualStyle = 'realistic' | 'render' | 'photo' | 'shaded' | 'wireframe' | 'xray' | 'technical' | 'sketch';
-export type HostEvent = 'log' | 'prompt' | 'input' | 'settings' | 'selection' | 'kernel' | 'command' | 'cursor' | 'doc' | 'constraints' | 'tabs' | 'hover' | 'task';
+export type HostEvent = 'log' | 'prompt' | 'input' | 'settings' | 'selection' | 'kernel' | 'command' | 'cursor' | 'doc' | 'constraints' | 'tabs' | 'hover' | 'task' | 'project';
 
 /** Disposition des fenêtres de vue : une seule, deux (côte à côte / l'une sur l'autre), trois, quatre. */
 export type ViewportLayout = '1' | '2v' | '2h' | '3' | '4';
@@ -57,8 +59,26 @@ export interface DocTab {
   selection: string[];
   elevation: number;
   constraintStatus: { dof: number; ok: boolean; message?: string };
+  /** Plan du projet partagé ouvert dans cet onglet (barre Projet). */
+  plan?: PlanLink;
   /** Désabonnement du document. */
   off(): void;
+}
+
+/** Onglet ouvert sur un plan du projet partagé. */
+export interface PlanLink {
+  /** Identifiant du plan dans l'arborescence. */
+  id: string;
+  /** Ouvert en lecture seule (verrouillé par quelqu'un d'autre). */
+  readOnly: boolean;
+  /** Qui tient le plan (lecture seule). */
+  holder?: LockInfo;
+  /** Date du fichier du plan au chargement. */
+  mtime: number;
+  /** Lecture seule : une version plus récente a été enregistrée. */
+  newer?: boolean;
+  /** Lecture seule : le plan vient d'être libéré. */
+  free?: boolean;
 }
 export type PanelName = 'properties' | 'layers' | 'params' | 'underlays' | 'browser' | 'parts' | 'symbols' | 'biblio';
 
@@ -158,6 +178,17 @@ export interface Settings {
   sceneTabs?: boolean;
   /** Menu sur mesure dans la barre de menus (vide = masqué). */
   customMenu: { label: string; items: string[] };
+  /** Barre Projet à gauche (arborescence du projet partagé) affichée, et sa largeur (px). */
+  projectBar?: boolean;
+  projectBarWidth?: number;
+  /** Nom affiché sur les verrous des plans (vide : nom de session Windows). */
+  projectUser?: string;
+  /** Lecture seule : rechargement automatique quand le propriétaire enregistre (sinon bouton « Recharger »). */
+  projectAutoReload?: boolean;
+  /** Sauvegarde automatique du projet partagé, une par jour, les N dernières gardées (0 = aucune). */
+  projectBackups?: number;
+  /** Projets ouverts récemment (dossiers). */
+  recentProjects?: { name: string; dir: string }[];
 }
 
 /** Réglages d'apparence ; chaîne vide = valeur par défaut du thème. */
@@ -225,6 +256,12 @@ const DEFAULT_SETTINGS: Settings = {
   autoUpdate: true,
   appearance: DEFAULT_APPEARANCE,
   customMenu: { label: 'Mon menu', items: [] },
+  projectBar: true,
+  projectBarWidth: 250,
+  projectUser: '',
+  projectAutoReload: false,
+  projectBackups: 10,
+  recentProjects: [],
 };
 
 /** Fond de l'image du lancer de rayons. */
@@ -602,6 +639,8 @@ export class AppHost {
   layoutOpen: string | null = null;
   /** Écran épuré (Ctrl+0) : ruban et onglets masqués, toute la place au dessin. */
   cleanScreen = false;
+  /** Projet partagé ouvert (barre Projet à gauche), sinon null. */
+  project: ProjectSession | null = null;
   readonly kernel: KernelClient;
   readonly registry = new CommandRegistry();
   readonly processor: CommandProcessor;
@@ -829,7 +868,7 @@ export class AppHost {
 
   /** Le dessin est vierge (jamais modifié, sans fichier) : ouvrir un fichier peut le remplacer. */
   isBlank(tab: DocTab = this.activeTab): boolean {
-    return tab.doc.size === 0 && !tab.doc.dirty && !tab.fileHandle && !tab.doc.canUndo;
+    return tab.doc.size === 0 && !tab.doc.dirty && !tab.fileHandle && !tab.doc.canUndo && !tab.plan;
   }
 
   /** Ouvre un nouvel onglet de dessin vide (à droite de l'onglet actif) et l'active. */
@@ -940,6 +979,11 @@ export class AppHost {
     if (i < 0) return;
     this.docs.splice(i, 1);
     tab.off();
+    // plan du projet partagé : le verrou est rendu, les autres peuvent le modifier
+    if (tab.plan && !tab.plan.readOnly && this.project) {
+      const planId = tab.plan.id;
+      void this.project.unlockPlan(planId).then(() => this.emit('project'), () => undefined);
+    }
     const others = new Set<string>(keepShapes);
     for (const t of this.docs) for (const e of t.doc.all()) if (e.type === '3DSOLID') others.add(e.shapeId);
     const release = [...new Set(tab.doc.all().filter((e): e is Extract<Entity, { type: '3DSOLID' }> => e.type === '3DSOLID').map((e) => e.shapeId))].filter((id) => !others.has(id));

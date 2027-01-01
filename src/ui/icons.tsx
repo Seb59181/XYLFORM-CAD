@@ -1666,6 +1666,31 @@ export const ICONS: Record<string, JSX.Element> = {
       <path d="M18 6l5 5" />
     </>
   ),
+  project: (
+    <>
+      <path d="M4 9h9l2 3h13v14H4z" fill={F3} />
+      <path d="M9 17h14M9 21h10" stroke={A} />
+    </>
+  ),
+  folder: <path d="M4 9h9l2 3h13v14H4z" fill={F2} />,
+  'folder-open': (
+    <>
+      <path d="M4 9h9l2 3h11v3" fill={F3} />
+      <path d="M4 26l4-11h21l-4 11z" fill={F1} />
+    </>
+  ),
+  plan: (
+    <>
+      <path d="M8 3h11l6 6v20H8z" fill="#2b323c" />
+      <path d="M19 3v6h6M11 14h11M11 18h11M11 22h7" />
+    </>
+  ),
+  'project-save': (
+    <>
+      <path d="M4 9h9l2 3h13v14H4z" fill={F3} />
+      <path d="M16 14v8M12 18l4 4 4-4" stroke={G} strokeWidth={2} />
+    </>
+  ),
   browser: (
     <>
       <path d="M7 5v20M7 10h5M7 18h5M7 25h5M15 14v6h4" strokeOpacity={0.7} />

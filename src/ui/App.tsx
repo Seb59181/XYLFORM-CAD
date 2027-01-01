@@ -26,6 +26,7 @@ import { StatusBar } from './StatusBar';
 import { desktop } from '../io/desktop';
 import { confirmQuit } from '../app/commands/files';
 import { Viewport } from './Viewport';
+import { PlanBanner, ProjectBar } from './ProjectBar';
 import { installHelpLocator } from './helpLocate';
 
 // l'aide par questions indique où trouver chaque commande (menus, ruban)
@@ -65,11 +66,17 @@ export function App() {
         <TitleBar />
         <Chrome />
         <div className="main">
-          <Viewport />
-          <Palette />
-          <PropertiesWindow />
-          <LayoutEditor />
-          <StartPage />
+          <ProjectBar />
+          <div className="main-rest">
+            <div className="main-view">
+              <PlanBanner />
+              <Viewport />
+            </div>
+            <Palette />
+            <PropertiesWindow />
+            <LayoutEditor />
+            <StartPage />
+          </div>
         </div>
         <StatusBar />
         <UiRoot />

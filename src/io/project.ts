@@ -9,12 +9,14 @@
 import type { NamedUcs, UcsFrame } from '../core/ucs';
 import type { PlotStyle } from '../core/plotStyles';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { Entity, DimStyleDef, DrawingSheet, PageSetup, PrintLayout, Joint, NamedGroup, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
+import type { Entity, NewEntity, DimStyleDef, DrawingSheet, PageSetup, PrintLayout, Joint, NamedGroup, NamedView, LayerDef, SectionPlaneDef, UnderlayDef } from '../core/document/Document';
 import type { CategoryDef } from '../core/components';
 import type { Constraint } from '../core/constraints/types';
 import type { AppHost } from '../app/AppHost';
 import type { DisplayMesh, SolidResult } from '../kernel/protocol';
 import { hasRealThread } from '../app/history';
+import { transformEntity, underlayMatrix } from '../core/entities/geometry';
+import { multiply, type Affine } from '../core/math/affine';
 import { decodeDisplay, encodeDisplay, hasMesh } from './meshCache';
 import { sanitizeEnv, sanitizeLight, type LightDef, type RenderEnvironment, type TextureDef } from '../core/render';
 
@@ -264,4 +266,52 @@ export async function loadProject(app: AppHost, data: Uint8Array, fileName: stri
     renderEnv: sanitizeEnv(json.renderEnv),
   });
   app.applyUcs?.();
+}
+
+/**
+ * Dessin 2D d'un plan .xcad, sans le noyau 3D (fond de plan lié entre plans d'un projet) :
+ * objets du dessin, fonds de plan et blocs qu'il contient mis à plat dans ses coordonnées.
+ * Les solides et les fonds de plan en image ne sont pas repris.
+ */
+export function readPlanContent(data: Uint8Array): { entities: NewEntity[]; layers: { name: string; color: string; visible: boolean }[]; units?: number; skipped: number } {
+  const files = unzipSync(data);
+  const raw = files['document.json'];
+  if (!raw) throw new Error('Plan invalide (document.json absent).');
+  const json = JSON.parse(strFromU8(raw)) as ProjectJson;
+  const defs = new Map<string, { entities?: NewEntity[]; layers?: { name: string; color: string; visible: boolean }[] }>();
+  for (const u of json.underlays ?? []) {
+    const bin = u.content && !u.image ? files[u.content] : undefined;
+    if (bin) defs.set(u.id, JSON.parse(strFromU8(bin)) as { entities?: NewEntity[] });
+    else defs.set(u.id, {});
+  }
+  const out: NewEntity[] = [];
+  let skipped = 0;
+  const layerNames = new Set<string>();
+  const flatten = (list: (NewEntity | Entity)[], m: Affine | null, depth: number) => {
+    for (const e of list) {
+      if (e.type === '3DSOLID' || 'brep' in e) {
+        skipped++;
+        continue;
+      }
+      if (e.type === 'UNDERLAY') {
+        const def = defs.get(e.ref);
+        if (!def?.entities || depth > 6) {
+          skipped++;
+          continue;
+        }
+        const inner = underlayMatrix(e);
+        flatten(def.entities, m ? multiply(m, inner) : inner, depth + 1);
+        continue;
+      }
+      const { handle: _h, ...rest } = e as Entity;
+      const placed = (m ? { ...rest, ...transformEntity({ ...rest, handle: '' } as Entity, m) } : rest) as NewEntity & { handle?: string };
+      delete placed.handle;
+      if (placed.layer) layerNames.add(placed.layer);
+      out.push(placed as NewEntity);
+    }
+  };
+  flatten(json.entities as (Entity | StoredSolid)[] as Entity[], null, 0);
+  const layers = (json.layers ?? []).filter((l) => layerNames.has(l.name)).map((l) => ({ name: l.name, color: l.color, visible: l.visible && !l.frozen }));
+  for (const n of layerNames) if (!layers.some((l) => l.name === n)) layers.push({ name: n, color: '#ffffff', visible: true });
+  return { entities: out, layers, units: Number(json.sysvars?.INSUNITS) || undefined, skipped };
 }

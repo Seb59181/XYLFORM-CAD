@@ -18,6 +18,34 @@ export interface FaqEntry {
 
 export const FAQ: FaqEntry[] = [
   {
+    id: 'projet-partage',
+    title: 'Travailler à plusieurs sur un projet (plans archi, élec, CVC)',
+    q: ['gestion de projet', 'projet partage', 'travailler a plusieurs', 'plusieurs personnes sur le meme projet', 'partager un projet sur le reseau', 'nas', 'arborescence des plans', 'creer un dossier de plans', 'barre projet', 'plans archi elec cvc'],
+    a: 'Un **projet** regroupe tous les plans d’une affaire dans un dossier (disque réseau ou NAS), affiché dans la **barre Projet à gauche** (`PROJET` l’affiche ou la masque). `PROJETNOUVEAU` le crée avec Plans Archi (fdp 1, fdp 2), Plan Elec (Elec1, Elec2), Plan CVC (CVC1, CVC2) ; clic droit dans la barre : nouveau dossier, sous-dossier, plan, importer un DWG ou un PDF, renommer, supprimer ; glisser-déposer pour ranger. Plusieurs personnes ouvrent le même projet (`PROJETOUVRIR`) ; double-clic sur un plan pour l’ouvrir. Un plan ouvert est **verrouillé** : les autres voient 🔒 et le nom de la personne, et ne peuvent l’ouvrir qu’en **lecture seule**.',
+    cmds: ['PROJETNOUVEAU', 'PROJETOUVRIR', 'PROJET'],
+  },
+  {
+    id: 'plan-verrouille',
+    title: 'Plan verrouillé ou en lecture seule',
+    q: ['plan verrouille', 'lecture seule', 'je ne peux pas modifier le plan', 'qui a ouvert le plan', 'cadenas', 'deverrouiller un plan', 'forcer le verrou', 'plan bloque apres un plantage'],
+    a: 'Un plan du projet ouvert par quelqu’un d’autre s’ouvre en **lecture seule** : un bandeau jaune dit qui l’a ouvert et depuis quand. Vous pouvez regarder, mesurer, imprimer, copier. **Recharger** apparaît quand il enregistre une nouvelle version, **Passer en modification** quand il ferme le plan ; **Enregistrer une copie** garde votre version à côté. Si son poste a planté (plus de nouvelles depuis 5 minutes), l’ouverture propose de **forcer le déverrouillage**. `PROJETINFO` liste les plans verrouillés et les personnes connectées.',
+    cmds: ['PROJETINFO', 'PROJETOPTIONS'],
+  },
+  {
+    id: 'projet-sauvegarde',
+    title: 'Sauvegarder tout un projet en un seul fichier',
+    q: ['sauvegarder le projet', 'sauvegarde du projet', 'un seul fichier', 'archiver le projet', 'envoyer le projet', 'restaurer une sauvegarde', 'emporter le projet', 'travailler a la maison', 'sortir le projet'],
+    a: '`PROJETSAUVER` met tout le projet (arborescence et plans) dans un seul fichier **.xprojet**, même pendant que d’autres travaillent ; `PROJETRESTAURER` le rouvre dans un nouveau dossier. Une sauvegarde automatique est faite chaque jour dans le dossier « sauvegardes » du projet (les 10 dernières, réglable dans `PROJETOPTIONS`). Pour travailler hors du bureau : `PROJETSORTIR` (les autres passent en lecture seule), puis `PROJETRENTRER` au retour.',
+    cmds: ['PROJETSAUVER', 'PROJETRESTAURER', 'PROJETSORTIR'],
+  },
+  {
+    id: 'fdp-lie',
+    title: 'Fond de plan archi lié dans les plans élec et CVC',
+    q: ['fond de plan lie', 'mettre a jour le fond de plan', 'le plan archi a change', 'attacher le plan archi', 'reference entre plans'],
+    a: 'Dans un plan du projet, `PROJETFDP` (ou clic droit sur un plan de la barre › **Attacher comme fond de plan lié**) affiche un autre plan du projet comme fond de plan. Quand ce plan est enregistré à nouveau, Xylform le signale à l’ouverture et `PROJETMAJFDP` met le fond de plan à jour.',
+    cmds: ['PROJETFDP', 'PROJETMAJFDP'],
+  },
+  {
     id: 'guides-pas-a-pas',
     title: 'Suivre un guide pas à pas',
     q: ['guide pas a pas', 'tutoriel', 'par ou commencer', 'comment equiper un plan etape par etape', 'je debute avec le module metier', 'mode d emploi de l implantation'],

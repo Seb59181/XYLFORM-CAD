@@ -127,6 +127,12 @@ async function dispatch(app: AppHost, req: McpRequest, writer: McpWriter | null)
     case 'xylform_etat':
       return text(drawingState(app));
 
+    case 'xylform_projet': {
+      const { projectMcp } = await import('./mcpProject');
+      const r = await projectMcp(app, a);
+      return text(r.text, !!r.isError);
+    }
+
     case 'xylform_bibliotheque': {
       const r = await biblioInfo({
         recherche: typeof a.recherche === 'string' ? a.recherche : undefined,
