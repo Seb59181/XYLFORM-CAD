@@ -29,7 +29,8 @@ const tabPath = (t: DocTab) => (t.fileHandle && 'path' in t.fileHandle ? t.fileH
 
 function tabTitle(t: DocTab): string {
   const p = tabPath(t);
-  return `${p ?? t.doc.fileName}${t.doc.dirty ? ' (modifié)' : ''}\n${t.doc.size} objet(s)`;
+  const plan = t.plan ? (t.plan.readOnly ? `\nPlan du projet en lecture seule${t.plan.holder ? ` : ouvert par ${t.plan.holder.user}` : ''}` : '\nPlan du projet : verrouillé pour vous (les autres le voient en lecture seule)') : '';
+  return `${p ?? t.doc.fileName}${t.doc.dirty ? ' (modifié)' : ''}\n${t.doc.size} objet(s)${plan}`;
 }
 
 /** Nom affiché : sans l'extension .xcad (ou .sebcad). */
@@ -125,6 +126,7 @@ export function DocTabs() {
               }}
             >
               <span className="dt-name">
+                {t.plan && <span className={`dt-plan ${t.plan.readOnly ? 'ro' : 'rw'}`}>{t.plan.readOnly ? '🔒' : '✎'}</span>}
                 {shortName(t.doc.fileName)}
                 {t.doc.dirty && <span className="dt-dirty">*</span>}
               </span>

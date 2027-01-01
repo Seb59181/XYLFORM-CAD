@@ -31,6 +31,7 @@ import { clipboardShapeIds } from './utility';
 import { isScriptFile, openScriptFile } from './script';
 import { readIfcEntities } from './bim';
 import { analyzeMeshes, describeChecks, drawingUnit, findOverlaps, overlapGroups, showAnalysis } from '../printCheck';
+import { closeProject, detachPlanTab, savePlanTab } from '../project/controller';
 import { cmd, exportSet, fmt, getDistance, getKeyword, getNumber, isBody, isSolid, kw, selectObjects } from './helpers';
 
 type Solid3D = Extract<Entity, { type: '3DSOLID' }>;
@@ -68,7 +69,10 @@ export async function closeTab(app: AppHost, tab: DocTab, print: (m: string) => 
  */
 export async function confirmQuit(app: AppHost): Promise<boolean> {
   const dirty = app.docs.filter((t) => t.doc.dirty && t.doc.size > 0);
-  if (!dirty.length) return true;
+  if (!dirty.length) {
+    if (app.project) await closeProject(app, { keepTabs: true });
+    return true;
+  }
   const print = (m: string) => app.log(m);
   const start = app.tab;
   const names = dirty.map((t) => `« ${t.doc.fileName} »`).join(', ');
@@ -98,6 +102,8 @@ export async function confirmQuit(app: AppHost): Promise<boolean> {
     app.autosave?.forget(t);
   }
   if (app.docs.includes(start)) app.activate(start);
+  // projet partagé : verrous rendus, présence retirée
+  if (app.project) await closeProject(app, { keepTabs: true });
   return true;
 }
 
@@ -391,6 +397,9 @@ const open = cmd('OPEN', 'OUVRIR', ['OU'], 'Ouvre un dessin .xcad (ou .sebcad), 
 
 /** Enregistre le dessin actif ; false si annulé. */
 async function saveActive(app: AppHost, ask: boolean, print: (m: string) => void): Promise<boolean> {
+  // plan d'un projet partagé : écrit dans le projet (si je tiens son verrou)
+  if (app.tab.plan && app.project && !ask) return savePlanTab(app, print);
+  const planTab = app.tab.plan ? app.tab : null;
   print(`Enregistrement de « ${app.doc.fileName} »…`);
   const end = app.ui.busy(`Enregistrement de « ${app.doc.fileName} »…`);
   try {
@@ -405,6 +414,8 @@ async function saveActive(app: AppHost, ask: boolean, print: (m: string) => void
     app.fileHandle = target.handle ?? null;
     app.doc.fileName = target.name;
     app.doc.dirty = false;
+    // Enregistrer sous… un plan du projet : l'onglet devient un dessin ordinaire, le plan est libéré
+    if (planTab) await detachPlanTab(app, planTab);
     if (target.handle && 'path' in target.handle) {
       addRecent(target.name, target.handle.path);
       scheduleRecentThumb(app, target.name, target.handle.path, 0);

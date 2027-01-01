@@ -27,6 +27,7 @@ const INSTRUCTIONS = [
   'Après chaque script, lis le compte rendu : en cas d’erreur, corrige la ligne en cause et relance seulement la suite.',
   'Vérifie le résultat avec xylform_capture (image) ou xylform_etat (dimensions et volumes), puis exporte avec xylform_exporter (stl ou 3mf ; ifc pour un logiciel BIM).',
   'Pour les symboles et pièces des bibliothèques (CVC, électricité, pièces 3D…), cherche-les avec xylform_bibliotheque puis pose-les par script : INSERERSYMBOLE "Bibliothèque › Nom" puis les points d’insertion.',
+  'Pour un projet partagé (plusieurs plans : archi, élec, CVC), xylform_projet donne l’arborescence et ouvre un plan ; un plan verrouillé par quelqu’un d’autre s’ouvre en lecture seule et ne se modifie pas.',
   'Pour équiper un plan (électricité, ventilation, chauffage), appelle xylform_implantation : il donne pour chaque pièce (LOCAL) les équipements à poser, leurs hauteurs et emplacements, et ce qui manque déjà ; pose les symboles trouvés avec xylform_bibliotheque, puis rappelle xylform_implantation pour contrôler. Sur un plan d’architecte ouvert sans pièces, lance d’abord le script DETECTERPLAN "" G (murs, portes, fenêtres et pièces reconnus) ; IMPLANTERAUTO T pose d’un coup ce qui manque.',
   'Les fenêtres des commandes se remplissent sur la ligne du script avec clé=valeur (ex. nom="Coude 45" onglet=CVC), les fichiers avec fichier="C:\\…" ou dossier="C:\\…".',
   'Une suppression (bibliothèque, gabarit…) est toujours confirmée à l’écran par la personne : n’en lance une que si elle te l’a demandée.',
@@ -89,6 +90,22 @@ const TOOLS = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'xylform_projet',
+    title: 'Projet partagé',
+    description:
+      'Projet partagé ouvert dans Xylform CAD (barre Projet) : action="arbre" (défaut) donne l’arborescence (dossiers, plans), les plans verrouillés par d’autres personnes et le plan actif ; action="ouvrir" plan="Plan Elec/Elec1" ouvre un plan dans un onglet (verrouillé pour l’utilisateur, ou en lecture seule s’il est déjà ouvert par quelqu’un : un plan en lecture seule ne peut pas être modifié par script) ; action="nouveau_dossier" ou "nouveau_plan" avec dans="Plan Elec" (vide : racine) et nom="RDC". Un plan ouvert et modifié s’enregistre dans le projet avec la ligne ENREG d’un script.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['arbre', 'ouvrir', 'nouveau_dossier', 'nouveau_plan'], description: 'Action (défaut : arbre).' },
+        plan: { type: 'string', description: 'Plan à ouvrir : chemin « Dossier/Sous-dossier/Plan » ou nom seul.' },
+        dans: { type: 'string', description: 'Dossier parent pour nouveau_dossier / nouveau_plan (chemin ; vide : racine du projet).' },
+        nom: { type: 'string', description: 'Nom du nouveau dossier ou plan.' },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: 'xylform_etat',

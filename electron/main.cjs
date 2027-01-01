@@ -14,6 +14,7 @@ const fsSync = require('fs');
 const path = require('path');
 const updater = require('./updater.cjs');
 const mcp = require('./mcp.cjs');
+const projectFs = require('./projectFs.cjs');
 const { execFile } = require('child_process');
 
 /**
@@ -273,6 +274,12 @@ if (!app.requestSingleInstanceLock()) {
         filters: [{ name: opts.description, extensions: opts.extensions.map((x) => x.replace(/^\./, '')) }, { name: 'Tous les fichiers', extensions: ['*'] }],
       });
       return r.canceled ? null : r.filePath;
+    });
+    // projets partagés : verrous exclusifs, écriture sûre, nom de session (electron/projectFs.cjs)
+    ipcMain.handle('project-fs', (_e, op, ...args) => projectFs.run(op, ...args));
+    ipcMain.handle('pick-folder', async (_e, opts) => {
+      const r = await dialog.showOpenDialog(win, { title: (opts && opts.title) || 'Choisir un dossier', properties: ['openDirectory', 'createDirectory'] });
+      return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
     });
     ipcMain.handle('check-updates', (_e, manual) => updater.check(!!manual));
     ipcMain.handle('app-info', () => ({ version: app.getVersion(), packaged: app.isPackaged, portable: !!process.env.PORTABLE_EXECUTABLE_FILE, updates: updater.available() }));

@@ -10,7 +10,7 @@ import { bindUnderlay, reloadUnderlay, underlayKindLabel, zoomUnderlay } from '.
 import { Icon } from '../icons';
 import { useHost } from '../context';
 
-const KIND_ICON: Record<UnderlayDef['kind'], string> = { dwg: 'dwg', dxf: 'dxf', pdf: 'pdf', image: 'image', block: 'block' };
+const KIND_ICON: Record<UnderlayDef['kind'], string> = { dwg: 'dwg', dxf: 'dxf', pdf: 'pdf', image: 'image', block: 'block', plan: 'plan' };
 
 const size = (d: UnderlayDef) => {
   const w = d.bounds.max.x - d.bounds.min.x, h = d.bounds.max.y - d.bounds.min.y;

@@ -1121,6 +1121,8 @@ export class Interaction {
    * s'il en fait partie) suit le curseur ; le point de base est accroché aux objets.
    */
   private startDragMove(x: number, y: number): boolean {
+    // plan en lecture seule (projet partagé) : rien ne se déplace
+    if (this.app.doc.readOnly) return false;
     const hit = this.hitTest(x, y);
     if (!hit) return false;
     const app = this.app;

@@ -68,6 +68,9 @@ describe('aide par questions', () => {
     ['combien de filament', /filament/i],
     ['faire une boîte creuse', /coque/i],
     ['récupérer mon dessin après un plantage', /plantage|RECUP/i],
+    ['travailler à plusieurs sur le même projet', /PROJET/],
+    ['le plan est en lecture seule', /lecture seule/i],
+    ['sauvegarder tout le projet dans un seul fichier', /PROJETSAUVER/],
   ];
   for (const [q, re] of cases)
     it(`« ${q} »`, () => {

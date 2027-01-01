@@ -5,6 +5,51 @@ sont téléchargeables sur <https://github.com/Seb59181/XYLFORM-CAD/releases>.
 
 ---
 
+## 1.38.0 — 1er janvier 2027
+
+Xylform CAD 1.38.0 : projets partagés. Tous les plans d'une affaire (archi, élec, CVC…) dans un
+projet, affiché dans une barre à gauche ; plusieurs personnes ouvrent le projet en même temps, un
+plan ouvert est verrouillé pour les autres, qui le voient en lecture seule.
+
+- **Barre Projet** (`PROJET`, menu **Fichier › Projet partagé**) : arborescence du projet à gauche
+  de la vue, masquable (une languette reste pour la rouvrir) et redimensionnable. Dossiers et
+  sous-dossiers sans limite, plans ; clic droit pour créer, importer, dupliquer, renommer,
+  supprimer ; glisser-déposer pour ranger, ou pour déposer des DWG, DXF et PDF comme nouveaux plans.
+  En bas : les personnes qui ont le projet ouvert.
+- **Nouveau projet** (`PROJETNOUVEAU`) : dans un dossier, sur un partage réseau ou un NAS, avec
+  l'arborescence de départ Plans Archi (fdp 1, fdp 2), Plan Elec (Elec1, Elec2), Plan CVC (CVC1,
+  CVC2), celle du projet ouvert, ou vide. `PROJETOUVRIR`, projets récents, `PROJETFERMER`.
+- **Plan verrouillé** : un plan ouvert (double-clic) est réservé à la personne qui l'a ouvert ; les
+  autres voient 🔒 avec son nom, son poste et l'heure. Deux postes qui demandent le même plan à la
+  même seconde ne peuvent pas l'obtenir tous les deux. `ENREG` écrit le plan dans le projet sans
+  jamais laisser un fichier à moitié écrit ; fermer l'onglet le libère.
+- **Lecture seule** : un plan pris par quelqu'un d'autre s'ouvre quand même, avec un bandeau qui dit
+  qui l'a ouvert. Toute modification est refusée avec un message clair. **Recharger** quand son
+  propriétaire enregistre une nouvelle version (ou rechargement automatique, `PROJETOPTIONS`),
+  **Passer en modification** quand il le ferme, **Enregistrer une copie** à côté de l'original.
+- **Verrou orphelin** : un poste planté ou débranché ne donne plus de nouvelles ; après 5 minutes,
+  son verrou peut être forcé, avec confirmation. S'il revient, son travail n'écrase jamais celui de
+  l'autre : il lui est proposé de l'enregistrer en copie dans le projet.
+- **Arborescence à plusieurs** : deux personnes peuvent créer, renommer ou ranger des dossiers en
+  même temps sans perdre les changements de l'autre ; supprimer un plan ouvert par quelqu'un est
+  refusé. Les plans supprimés vont dans la corbeille du projet.
+- **Sauvegarde du projet en un seul fichier** (`PROJETSAUVER`) : arborescence et plans dans un
+  fichier `.xprojet`, même pendant que d'autres travaillent ; `PROJETRESTAURER` le rouvre dans un
+  nouveau dossier. Sauvegarde automatique une fois par jour dans le dossier `sauvegardes` du projet
+  (les 10 dernières gardées, réglable).
+- **Sortir / rentrer le projet** (`PROJETSORTIR`, `PROJETRENTRER`) : pour travailler hors du
+  bureau, tous les plans passent en lecture seule pour les autres jusqu'au retour ; la sauvegarde
+  rapportée remplace alors les plans du bureau (les anciens vont dans la corbeille).
+- **Fonds de plan liés entre plans** (`PROJETFDP`, `PROJETMAJFDP`) : un plan élec ou CVC affiche
+  le plan archi du projet en fond de plan ; quand celui-ci est enregistré à nouveau, Xylform le
+  signale et le met à jour d'une commande.
+- **Verrous et personnes connectées** (`PROJETINFO`) ; **options** (`PROJETOPTIONS`) : nom affiché
+  aux autres, rechargement automatique, nombre de sauvegardes automatiques.
+- **Assistant IA** : nouvel outil MCP `xylform_projet` (arborescence, verrous, ouverture d'un plan,
+  création de dossiers et de plans) ; un plan en lecture seule ne peut pas être modifié par script.
+
+---
+
 ## 1.37.1 — 29 décembre 2026
 
 Xylform CAD 1.37.1 : les plans chargés de symboles redeviennent fluides au zoom et au déplacement.

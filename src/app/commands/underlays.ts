@@ -17,10 +17,13 @@ type Underlay = Extract<Entity, { type: 'UNDERLAY' }>;
 export const UNDERLAY_LAYER = 'Fonds de plan';
 const DEFAULT_FADE = 50;
 
-const KIND_LABEL: Record<UnderlayDef['kind'], string> = { dwg: 'DWG', dxf: 'DXF', pdf: 'PDF', image: 'Image', block: 'Bloc' };
+const KIND_LABEL: Record<UnderlayDef['kind'], string> = { dwg: 'DWG', dxf: 'DXF', pdf: 'PDF', image: 'Image', block: 'Bloc', plan: 'Plan du projet' };
 export const underlayKindLabel = (d: UnderlayDef) => KIND_LABEL[d.kind];
 
 let nextId = 1;
+export function newUnderlayId(app: AppHost): string {
+  return newId(app);
+}
 function newId(app: AppHost): string {
   while (app.doc.underlays[`U${nextId}`]) nextId++;
   return `U${nextId++}`;
@@ -45,7 +48,6 @@ async function readContent(ctx: CommandContext, app: AppHost, file: File, page?:
 /** ATTACHER : charge le fichier, puis demande point d'insertion, échelle et rotation. */
 export async function attachUnderlay(ctx: CommandContext, app: AppHost, file: File): Promise<void> {
   const content = await readContent(ctx, app, file);
-  const wasEmpty = app.doc.size === 0;
   const def: UnderlayDef = {
     id: newId(app),
     name: uniqueUnderlayName(baseName(file.name), Object.values(app.doc.underlays).map((u) => u.name)),
@@ -58,7 +60,13 @@ export async function attachUnderlay(ctx: CommandContext, app: AppHost, file: Fi
     ...content,
   };
   delete (def as { pages?: number }).pages;
-  const autoScale = def.kind === 'dwg' || def.kind === 'dxf' ? unitScale(def.units, app.sysvars.INSUNITS) : 1;
+  await placeUnderlayDef(ctx, app, def);
+}
+
+/** Demande point d'insertion, échelle et rotation, puis pose la définition de fond de plan. */
+export async function placeUnderlayDef(ctx: CommandContext, app: AppHost, def: UnderlayDef): Promise<void> {
+  const wasEmpty = app.doc.size === 0;
+  const autoScale = def.kind === 'dwg' || def.kind === 'dxf' || def.kind === 'plan' ? unitScale(def.units, app.sysvars.INSUNITS) : 1;
   if (def.entities) ctx.print(`${def.entities.length} objet(s), ${def.layers?.length ?? 0} calque(s).`);
   if (autoScale !== 1) ctx.print(`Unités du fond : ${UNIT_NAME[def.units ?? 0] ?? def.units} → échelle ${fmt(autoScale)} pour le dessin en ${UNIT_NAME[app.sysvars.INSUNITS] ?? 'unités'}.`);
   if (def.kind === 'pdf') ctx.print(`Page ${def.page} à l’échelle 1:1 (${fmt(def.bounds.max.x, 1)} × ${fmt(def.bounds.max.y, 1)}).`);
@@ -89,6 +97,12 @@ export async function attachUnderlay(ctx: CommandContext, app: AppHost, file: Fi
 export async function reloadUnderlay(app: AppHost, id: string, pick = false): Promise<void> {
   const def = app.doc.underlays[id];
   if (!def) return;
+  // fond de plan lié à un plan du projet partagé : relu dans le projet
+  if (def.projectPlan && !pick) {
+    const { refreshLinkedUnderlays } = await import('./project');
+    await refreshLinkedUnderlays(app, [id]);
+    return;
+  }
   let file: File | null = null;
   if (desktop && def.path && !pick) {
     try {

@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('sebcadDesktop', {
   writeFile: (p, data) => ipcRenderer.invoke('write-file', p, data),
   listDir: (dir) => ipcRenderer.invoke('list-dir', dir),
   saveDialog: (opts) => ipcRenderer.invoke('save-dialog', opts),
+  projectFs: (op, ...args) => ipcRenderer.invoke('project-fs', op, ...args),
+  pickFolder: (opts) => ipcRenderer.invoke('pick-folder', opts),
   appInfo: () => ipcRenderer.invoke('app-info'),
   checkUpdates: (manual) => ipcRenderer.invoke('check-updates', manual),
   onUpdateStatus: (cb) => {
